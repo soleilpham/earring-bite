@@ -1,0 +1,56 @@
+{#
+  Markup components shared across the reports.
+
+  Each replaces a shape that was hand-written on many pages: the numbered
+  section heading, the KPI card strip, the three callout flavours, the
+  horizontally scrollable table, and the source/re-bake footer that every baked
+  report ends with.
+
+  Call as:  {% import "_macros.html" as ui %}  then  {{ ui.section(3, "Title") }}
+#}
+
+{# Numbered section heading. The number lives in a data attribute because the
+   badge renders it via ::before -- writing it as text produced two spellings. #}
+{% macro section(n, title) -%}
+<h2><span class="section-badge" data-n="{{ n }}"></span>{{ title }}</h2>
+{%- endmacro %}
+
+{# KPI strip. `cards` is a list of (value, label) or (value, label, class). #}
+{% macro kpis(cards) -%}
+<div class="kpi">
+  {%- for c in cards %}
+  <div class="card">
+    <div class="v{% if c|length > 2 %} {{ c[2] }}{% endif %}">{{ c[0] }}</div>
+    <div class="l">{{ c[1] }}</div>
+  </div>
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
+{# The three callout flavours. `kind` is "note" (neutral), "warn" (red) or
+   "callout" (amber). #}
+{% macro callout(kind='note') -%}
+<div class="{{ kind }}">{{ caller() }}</div>
+{%- endmacro %}
+
+{# A table that scrolls horizontally instead of forcing the page to. Wide
+   result tables were breaking the page's own layout on narrow screens. #}
+{% macro table(id='', cls='dt') -%}
+<div class="tblscroll"><table class="{{ cls }}"{% if id %} id="{{ id }}"{% endif %}>{{ caller() if caller is defined else '' }}</table></div>
+{%- endmacro %}
+
+{# Status chip filled in by SR.status(). #}
+{% macro status(id='live', text='loading…') -%}
+<div class="live-status" id="{{ id }}">{{ text }}</div>
+{%- endmacro %}
+
+{# The footer every baked report ends with: where the numbers came from and how
+   to regenerate them. Written out by hand on each page, with the re-bake
+   command sometimes missing -- which is how a stale payload goes unnoticed. #}
+{% macro source(src, baker=None, note=None) -%}
+<p class="subtitle" style="margin-top:20px; font-size:12px; color:var(--text-muted)">
+  Source: <code>{{ src }}</code>{% if baker %}, baked into a static payload by
+  <code>{{ baker }}</code> — re-run it after any new results land{% endif %}.
+  {%- if note %} {{ note }}{% endif %}
+</p>
+{%- endmacro %}

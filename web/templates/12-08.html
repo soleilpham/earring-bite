@@ -1,0 +1,317 @@
+{% extends "_base.html" %}
+{% block title %}12-08 — Feature correlation: 30 channels vs. timing, and vs. each other{% endblock %}
+{% block head %}
+<style>
+  .rpos { color: #b3312f; font-weight: 600; }
+  .rneg { color: #1c5cab; font-weight: 600; }
+  .heat-wrap { overflow-x: auto; margin-top: 10px; }
+  .heat-tooltip {
+    position: absolute; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+    font-size: 11.5px; padding: 5px 8px; border-radius: 6px; opacity: 0; transition: opacity .1s;
+    white-space: nowrap; z-index: 5;
+  }
+  .heat-tooltip.show { opacity: 1; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>12-08 — feature correlation: the 30 channels vs. timing, and vs. each other</h1>
+    <p class="subtitle">Two questions, computed directly from the cached <code>food_prediction</code> window
+      data (<code>food_prediction/cache/w8_raw.npy</code>, target=<code>group</code>, 8s windows, 3,000 windows
+      sampled across all 10 participants — the same cache <code>food_prediction.explore</code> uses, run fresh
+      for this page): for each of the 30 raw channels in <code>food_prediction/config.py</code>'s
+      <code>FEATURES</code> list, (1) how correlated is its <b>raw per-sample value</b> with two timing
+      variables — <b>elapsed_s</b> ("actual": real seconds since that participant's first eating window) and
+      <b>block_idx</b> ("how far away": which numbered bite-block, 1..K, the window falls in) — and (2) how
+      correlated is every channel with every other channel. <b>This is a different, complementary measurement
+      to the site's existing <code>/26-07</code> and <code>/11-08</code> confound numbers</b>, which correlate
+      per-window <i>summary statistics</i> (max, median, etc. — far smoother, higher |r|) averaged
+      <i>within participant first</i>; this page correlates raw per-sample values pooled straight across
+      participants — see the methodology callout below before comparing the two.</p>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">channels</div><div class="v">30</div><div class="s">food_prediction.config.FEATURES, full list</div></div>
+      <div class="kpi"><div class="k">windows sampled</div><div class="v">3,000</div><div class="s">of 29,746 eating windows, target=group @ 8s</div></div>
+      <div class="kpi"><div class="k">strongest timing correlation</div><div class="v">+0.180</div><div class="s">ppg_ir vs. block_idx ("how far away")</div></div>
+      <div class="kpi"><div class="k">strongest pair correlation</div><div class="v">0.996</div><div class="s">ppg_ir_wander ↔ ppg_ir_residual</div></div>
+    </div>
+
+    <div class="callout">
+      <b>Methodology note — why these numbers look smaller than the site's other confound tables.</b>
+      <code>/26-07</code>'s and <code>/11-08</code>'s "timing-confound |r|" numbers are computed on
+      per-window <i>summary features</i> (e.g. <code>ppg_green__max</code>) and averaged within participant
+      before pooling, specifically to avoid between-participant offsets inflating the number
+      (<code>food_prediction/explore.py</code>'s <code>confound()</code>). This page instead correlates the
+      <i>raw sample stream</i> itself, pooled directly across participants — the same flattening
+      <code>explore.redundancy()</code> already uses for its channel-to-channel check, just also applied against
+      the two timing variables. Raw per-sample noise dilutes |r| relative to a smoothed per-window statistic, so
+      a channel scoring 0.18 here can legitimately be the same channel scoring 0.35 in the summary-feature
+      version — they are not the same measurement and shouldn't be read as disagreeing.
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>1. Each of the 30 channels vs. timing — "actual" and "how far away"</h2>
+      <p class="desc">Pearson r of each channel's raw sample values against <b>elapsed_s</b> (actual seconds
+        into the session) and <b>block_idx</b> (how many bite-blocks in — a discrete "distance" measure).
+        Sorted by whichever of the two is larger in magnitude.</p>
+      <div id="timing-bars"></div>
+      <table class="dt" style="margin-top:14px">
+        <thead><tr><th>Channel</th><th class="num">r vs. elapsed_s (actual)</th><th class="num">r vs. block_idx (how far away)</th></tr></thead>
+        <tbody id="timing-table-body"></tbody>
+      </table>
+      <div class="callout">
+        <b>ppg_ir and ppg_green are the two channels most tied to session timing</b> (both raw PPG channels,
+        r≈0.12–0.18 against both timing variables, same direction on both) — consistent with the confound
+        picture every other report on this dataset has already found: PPG drifts slowly with things like skin
+        temperature and sensor contact over a session, so it carries session-position information whether or
+        not the model wants it to. <code>acc_z</code> is the only non-PPG channel in the top 3, and only
+        against elapsed time, not block position — likely posture drift (e.g. slouching over the course of a
+        long sitting) rather than anything food-related. Every other channel sits under |r|=0.09.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>2. Channel-to-channel correlation — full 32×32 matrix (30 channels + the 2 timing variables)</h2>
+      <p class="desc">Signed Pearson r, same pooled raw-sample computation as above. The two timing variables
+        from section 1 (<code>elapsed_s</code>, <code>block_idx</code>) are included as two extra rows/columns
+        so their relationship to every channel — and to each other — sits in the same matrix instead of a
+        separate table. Diverging scale: blue = negative, red = positive, gray = ~0. Hover any cell for the
+        exact value.</p>
+      <div class="heat-wrap"><div id="heatmap" style="position:relative"></div></div>
+      <details class="tablewrap" style="margin-top:14px">
+        <summary>Pairs with |r| ≥ 0.5 (23 of 496 unique off-diagonal pairs) ▾</summary>
+        <table class="dt" style="margin-top:10px">
+          <thead><tr><th>Channel A</th><th>Channel B</th><th class="num">r</th></tr></thead>
+          <tbody id="pairs-table-body"></tbody>
+        </table>
+      </details>
+      <div class="callout bad">
+        <b>Ten near-duplicate pairs, exactly as <code>explore.py</code>'s own docstring warns</b>
+        ("ten of the thirty channels are derived from the other twenty by subtraction"). The four strongest
+        (|r| ≥ 0.97) are the wander/residual/magnitude decomposition of the same two raw PPG channels:
+        <code>ppg_ir_wander↔ppg_ir_residual</code> (0.996), <code>ppg_green_wander↔ppg_green_residual</code>
+        (0.992), and both against <code>ppg_residual_mag</code> (−0.98, −0.97 — negative because
+        <code>_mag</code> is built from the residual's magnitude, not its signed value). A model given all 30
+        channels is effectively given ~20 independent signals wearing 30 names — worth remembering before
+        reading "N channels contributed" as evidence of N independent physiological findings anywhere else on
+        this site. <b>The 5th-strongest pair in the whole matrix is the two timing variables against each
+        other</b> (<code>elapsed_s↔block_idx</code>, r=+0.889) — expected (both measure "how far into the
+        session"), and a useful sanity check that the timing variables themselves are behaving as designed.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>3. The top 10 timing-correlated channels — how each one actually drifts</h2>
+      <p class="desc">Section 1 gave each channel a single correlation number; this shows the shape behind that
+        number. For the 10 channels with the largest |r| against <code>block_idx</code> ("how far away" — which
+        of the 6 bite-blocks the window falls in), each panel plots that channel's own mean raw value
+        (z-scored so all 10 panels share one y-axis) at every block position, 1 through 6. A straight-ish rising
+        or falling line is exactly what a nonzero correlation looks like in practice; a flat or wiggly line
+        despite a "significant" r means the correlation is small and mostly noise, even if it cleared the
+        table in section 1.</p>
+      <div id="top10-grid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-top:12px"></div>
+      <div class="callout">
+        <b>ppg_ir and ppg_green both drift in a genuine, near-monotonic line from block 1 to block 6</b> — this
+        is the clearest visual confirmation of the confound story on this page: it isn't a couple of noisy
+        windows dragging the correlation up, the raw PPG signal is really, gradually rising across the whole
+        session. <code>ppg_mag_no_wander</code> is the one channel here that runs the <i>opposite</i> direction
+        (falling from block 1 to 6) — expected, since it's a high-pass-filtered version of the same PPG signal
+        built specifically to remove this kind of slow drift; it still ranks in the top 10 because the filter
+        doesn't remove all of it. Most of the other 7 panels are visibly noisier/flatter than their r-value
+        alone might suggest — <code>acc_mag</code> and <code>ppg_mag_no_heartbeat_and_wander</code> in
+        particular wiggle up and down rather than trend, consistent with their near-zero r (0.03, 0.01) landing
+        in this top-10 list mostly because everything below them is even smaller, not because they show a real
+        session-position effect.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>4. The top 10 channels most correlated with elapsed time</h2>
+      <p class="desc">Same idea as section 3, now ranked and plotted against <code>elapsed_s</code> ("actual" —
+        real seconds since the participant's first eating window) instead of <code>block_idx</code>. The two
+        rankings mostly overlap but aren't identical — <code>acc_x</code> and <code>acc_y</code> place here but
+        not in the block-ranked top 10, and the order shifts (e.g. <code>acc_z</code> jumps to #2). Elapsed
+        time runs continuously from 0 to ~4,034s, so each panel bins it into 10 equal-count deciles (~300
+        windows each) rather than the 6 discrete blocks section 3 used, and plots the mean z-scored channel
+        value per decile.</p>
+      <div id="top10-elapsed-grid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-top:12px"></div>
+      <div class="callout">
+        <b><code>ppg_ir</code> is again the clearest, most consistent driver</b> — a steady climb from
+        decile 1 to decile 9, the same rising pattern as against <code>block_idx</code>, confirming this is one
+        real, continuous drift rather than an artifact of how the 6 blocks happen to be spaced in time.
+        <code>acc_z</code>, which barely showed up against block position, has the single sharpest swing here
+        (+0.28 to −0.48 across the session) — a channel that moves with raw elapsed time more than with which
+        numbered bite it is, consistent with something like posture settling over a long sitting rather than
+        anything tied to food transitions. <code>jerk_mag</code> and <code>acc_mag</code> are the two noisiest
+        panels — visibly zig-zagging rather than trending, which is the same "this r-value is mostly noise"
+        pattern flagged for them in section 3.
+      </div>
+    </div>
+
+    <p class="subtitle" style="margin-top:20px; font-size:12px; color:var(--text-muted)">
+      Source: computed live from <code>food_prediction/cache/w8_raw.npy</code> +
+      <code>food_prediction/cache/w8_meta.npz</code> via <code>food_prediction.harness.get_window(8)</code>,
+      <code>food_prediction.evaluate.timing_features()</code>, and <code>food_prediction.features.build_features()</code>
+      — 3,000 windows sampled with seed=0, target=<code>group</code>. Not baked from any existing
+      <code>results/*.json</code>; this is a fresh computation, not a re-read of a prior run.
+    </p>
+{% endblock %}
+{% block scripts %}
+<script>
+const DATA = {"timing":[{"channel":"ppg_ir","elapsed_r":0.1704,"block_r":0.1795,"combined":0.1795},{"channel":"ppg_green","elapsed_r":0.1185,"block_r":0.1556,"combined":0.1556},{"channel":"acc_z","elapsed_r":-0.1281,"block_r":-0.0097,"combined":0.1281},{"channel":"pos_mag","elapsed_r":0.0211,"block_r":0.0899,"combined":0.0899},{"channel":"ppg_mag_no_wander","elapsed_r":-0.0555,"block_r":-0.0763,"combined":0.0763},{"channel":"ppg_irgreen_dist_env","elapsed_r":0.0537,"block_r":0.0689,"combined":0.0689},{"channel":"jerk_mag","elapsed_r":0.0193,"block_r":0.0336,"combined":0.0336},{"channel":"acc_mag","elapsed_r":0.0326,"block_r":-0.0042,"combined":0.0326},{"channel":"ppg_mag_no_heartbeat_and_wander","elapsed_r":-0.0093,"block_r":-0.0138,"combined":0.0138},{"channel":"acc_y","elapsed_r":-0.0099,"block_r":0.0134,"combined":0.0134},{"channel":"acc_x","elapsed_r":-0.0105,"block_r":0.0067,"combined":0.0105},{"channel":"ppg_residual_mag","elapsed_r":-0.0048,"block_r":0.0012,"combined":0.0048},{"channel":"ppg_green_no_heartbeat_and_wander","elapsed_r":-0.0006,"block_r":-0.002,"combined":0.002},{"channel":"ppg_green_no_wander","elapsed_r":-0.0002,"block_r":-0.0011,"combined":0.0011},{"channel":"ppg_ir_no_wander","elapsed_r":0.0005,"block_r":0.0007,"combined":0.0007},{"channel":"ppg_ir_no_heartbeat_and_wander","elapsed_r":0.0003,"block_r":0.0005,"combined":0.0005},{"channel":"ppg_ir_heartbeat","elapsed_r":0.0005,"block_r":0.0005,"combined":0.0005},{"channel":"jerk_x","elapsed_r":-0.0003,"block_r":0.0004,"combined":0.0004},{"channel":"jerk_y","elapsed_r":-0.0002,"block_r":-0.0004,"combined":0.0004},{"channel":"ppg_green_heartbeat","elapsed_r":0.0003,"block_r":0.0003,"combined":0.0003},{"channel":"jerk_z","elapsed_r":0.0001,"block_r":0.0,"combined":0.0001},{"channel":"pos_x","elapsed_r":0.0,"block_r":0.0,"combined":0.0},{"channel":"pos_y","elapsed_r":0.0,"block_r":-0.0,"combined":0.0},{"channel":"pos_z","elapsed_r":-0.0,"block_r":-0.0,"combined":0.0},{"channel":"ppg_ir_wander","elapsed_r":0.0,"block_r":0.0,"combined":0.0},{"channel":"ppg_green_wander","elapsed_r":-0.0,"block_r":-0.0,"combined":0.0},{"channel":"ppg_ir_residual","elapsed_r":0.0,"block_r":0.0,"combined":0.0},{"channel":"ppg_green_residual","elapsed_r":-0.0,"block_r":-0.0,"combined":0.0},{"channel":"ppg_irgreen_dist_nhw","elapsed_r":-0.0,"block_r":-0.0,"combined":0.0},{"channel":"ppg_irgreen_dist_hb","elapsed_r":0.0,"block_r":0.0,"combined":0.0}],"matrix_names":["ppg_ir","ppg_green","acc_x","acc_y","acc_z","pos_x","pos_y","pos_z","jerk_x","jerk_y","jerk_z","ppg_ir_no_wander","ppg_ir_no_heartbeat_and_wander","ppg_green_no_wander","ppg_green_no_heartbeat_and_wander","ppg_mag_no_wander","ppg_mag_no_heartbeat_and_wander","pos_mag","acc_mag","jerk_mag","ppg_ir_wander","ppg_green_wander","ppg_ir_heartbeat","ppg_green_heartbeat","ppg_ir_residual","ppg_green_residual","ppg_residual_mag","ppg_irgreen_dist_nhw","ppg_irgreen_dist_hb","ppg_irgreen_dist_env","elapsed_s (actual)","block_idx (how far away)"],"matrix":[[1.0,0.4999,0.2726,-0.2046,0.1908,0.0006,0.0004,-0.0014,-0.1255,0.0013,-0.0027,0.0343,0.0252,0.0103,0.007,-0.1796,-0.0593,-0.0026,-0.0596,-0.1307,0.2545,0.1586,0.0245,0.0079,0.2556,0.1583,-0.2482,0.0057,0.0096,0.1401,0.1704,0.1795],[0.4999,1.0,0.0135,0.1139,0.2183,0.0022,-0.0004,-0.0019,-0.0371,0.0001,-0.0011,0.0073,0.0038,0.0339,0.0298,-0.0616,0.0334,-0.0109,-0.0575,-0.0193,0.0908,0.1475,0.0069,0.0203,0.091,0.1488,-0.0701,-0.0195,-0.0081,0.3386,0.1185,0.1556],[0.2726,0.0135,1.0,-0.4197,0.2647,-0.133,0.0398,0.0347,0.1856,-0.0143,0.0221,-0.0004,0.0007,-0.0024,-0.0,-0.1031,-0.0478,0.0917,-0.481,-0.0208,-0.1474,-0.0858,-0.0013,-0.0032,-0.147,-0.0855,0.1401,0.0042,-0.003,0.1091,-0.0105,0.0067],[-0.2046,0.1139,-0.4197,1.0,0.0433,0.0278,-0.1012,0.0004,-0.0064,0.0672,0.0024,0.0027,0.0004,-0.0024,-0.001,-0.0215,-0.0135,-0.0522,0.2052,0.0201,0.0014,0.0027,0.0036,-0.0024,0.0017,0.0023,-0.001,0.0031,-0.0016,-0.0048,-0.0099,0.0134],[0.1908,0.2183,0.2647,0.0433,1.0,0.0384,-0.0056,-0.161,0.0217,0.0024,0.1047,0.0008,0.0082,0.0056,0.0036,-0.0476,-0.0143,0.0951,-0.3173,0.0251,0.0028,0.0069,-0.0074,0.0046,0.0021,0.0074,0.0119,0.0102,-0.0139,0.0852,-0.1281,-0.0097],[0.0006,0.0022,-0.133,0.0278,0.0384,1.0,-0.3091,-0.2849,-0.001,-0.0001,-0.0011,-0.0007,-0.0006,0.0046,0.0081,0.0004,0.001,-0.0138,0.0183,0.0062,0.0024,0.0146,-0.0004,-0.0008,0.0024,0.0144,-0.0017,-0.0065,0.0018,0.001,0.0,0.0],[0.0004,-0.0004,0.0398,-0.1012,-0.0056,-0.3091,1.0,-0.0014,-0.001,-0.0006,0.0006,-0.0019,-0.0012,0.0034,0.0035,-0.0065,-0.0067,-0.0036,-0.0206,-0.0085,0.0018,-0.0036,-0.0015,0.0016,0.0017,-0.0033,-0.0031,-0.0079,-0.0012,-0.0007,0.0,-0.0],[-0.0014,-0.0019,0.0347,0.0004,-0.161,-0.2849,-0.0014,1.0,0.0009,-0.0001,-0.0007,-0.0062,-0.0086,-0.0079,-0.0126,-0.008,-0.0064,-0.0086,0.0187,-0.0243,-0.0047,-0.0115,-0.0002,0.0002,-0.0047,-0.0114,0.0006,0.0023,0.0008,-0.0013,-0.0,-0.0],[-0.1255,-0.0371,0.1856,-0.0064,0.0217,-0.001,-0.001,0.0009,1.0,-0.0987,0.1631,0.0003,-0.0013,-0.0002,-0.0008,-0.0059,-0.0032,0.0097,-0.5459,0.1848,-0.4936,-0.2647,0.0017,0.0004,-0.4914,-0.2624,0.4954,-0.0021,0.0022,-0.0008,-0.0003,0.0004],[0.0013,0.0001,-0.0143,0.0672,0.0024,-0.0001,-0.0006,-0.0001,-0.0987,1.0,0.0332,0.0004,0.0005,-0.0002,-0.0,0.002,0.001,0.0008,0.056,0.0016,0.0041,0.0056,0.0,-0.0002,0.0041,0.0055,-0.0042,-0.0017,-0.0002,0.0002,-0.0002,-0.0004],[-0.0027,-0.0011,0.0221,0.0024,0.1047,-0.0011,0.0006,-0.0007,0.1631,0.0332,1.0,-0.0033,-0.0028,-0.0009,0.0012,-0.0007,0.0003,-0.0002,-0.0779,-0.0084,-0.0089,-0.0032,-0.002,-0.0023,-0.0091,-0.0035,0.0087,-0.0047,0.0017,0.0003,0.0001,0.0],[0.0343,0.0073,-0.0004,0.0027,0.0008,-0.0007,-0.0019,-0.0062,0.0003,0.0004,-0.0033,1.0,0.7393,0.2121,0.06,-0.4473,-0.5245,0.0001,0.0004,-0.0092,0.0051,0.0153,0.7083,0.238,0.0687,0.0456,-0.0023,0.2259,0.2824,-0.0164,0.0005,0.0007],[0.0252,0.0038,0.0007,0.0004,0.0082,-0.0006,-0.0012,-0.0086,-0.0013,0.0005,-0.0028,0.7393,1.0,0.0549,0.0857,-0.5781,-0.641,-0.0009,-0.0038,-0.0022,0.0072,0.0214,0.0483,0.0003,0.0115,0.0212,-0.0045,0.283,0.0291,-0.0085,0.0003,0.0005],[0.0103,0.0339,-0.0024,-0.0024,0.0056,0.0046,0.0034,-0.0079,-0.0002,-0.0002,-0.0009,0.2121,0.0549,1.0,0.6848,0.1168,0.0456,-0.003,0.0007,-0.0134,0.0121,0.0729,0.2571,0.7703,0.0351,0.1709,0.0063,-0.3191,-0.3159,0.0561,-0.0002,-0.0011],[0.007,0.0298,-0.0,-0.001,0.0036,0.0081,0.0035,-0.0126,-0.0008,-0.0,0.0012,0.06,0.0857,0.6848,1.0,0.0755,0.0319,-0.0037,-0.0018,-0.0065,0.0188,0.1136,-0.0008,0.0628,0.0186,0.1206,0.0048,-0.4751,-0.0293,0.0526,-0.0006,-0.002],[-0.1796,-0.0616,-0.1031,-0.0215,-0.0476,0.0004,-0.0065,-0.008,-0.0059,0.002,-0.0007,-0.4473,-0.5781,0.1168,0.0755,1.0,0.8045,0.0457,0.0401,0.0207,0.0082,-0.0033,-0.0574,0.0939,0.0031,0.0087,0.019,-0.0556,-0.0426,0.0788,-0.0555,-0.0763],[-0.0593,0.0334,-0.0478,-0.0135,-0.0143,0.001,-0.0067,-0.0064,-0.0032,0.001,0.0003,-0.5245,-0.641,0.0456,0.0319,0.8045,1.0,0.0404,-0.0008,0.0185,0.0048,-0.0005,-0.106,0.0345,-0.0048,0.0039,0.0144,-0.0471,-0.0376,0.1051,-0.0093,-0.0138],[-0.0026,-0.0109,0.0917,-0.0522,0.0951,-0.0138,-0.0036,-0.0086,0.0097,0.0008,-0.0002,0.0001,-0.0009,-0.003,-0.0037,0.0457,0.0404,1.0,-0.0619,0.0495,-0.0195,-0.0131,0.0011,-0.0008,-0.0194,-0.013,0.0292,-0.0,0.0007,-0.0037,0.0211,0.0899],[-0.0596,-0.0575,-0.481,0.2052,-0.3173,0.0183,-0.0206,0.0187,-0.5459,0.056,-0.0779,0.0004,-0.0038,0.0007,-0.0018,0.0401,-0.0008,-0.0619,1.0,-0.1386,0.5092,0.2736,0.0046,0.0025,0.5075,0.2716,-0.5175,-0.0038,0.0055,-0.0892,0.0326,-0.0042],[-0.1307,-0.0193,-0.0208,0.0201,0.0251,0.0062,-0.0085,-0.0243,0.1848,0.0016,-0.0084,-0.0092,-0.0022,-0.0134,-0.0065,0.0207,0.0185,0.0495,-0.1386,1.0,-0.3479,-0.1819,-0.0114,-0.0126,-0.3475,-0.182,0.3547,-0.0125,0.0038,-0.004,0.0193,0.0336],[0.2545,0.0908,-0.1474,0.0014,0.0028,0.0024,0.0018,-0.0047,-0.4936,0.0041,-0.0089,0.0051,0.0072,0.0121,0.0188,0.0082,0.0048,-0.0195,0.5092,-0.3479,1.0,0.6214,0.0001,0.0001,0.996,0.6163,-0.9782,-0.008,-0.0,0.0028,0.0,0.0],[0.1586,0.1475,-0.0858,0.0027,0.0069,0.0146,-0.0036,-0.0115,-0.2647,0.0056,-0.0032,0.0153,0.0214,0.0729,0.1136,-0.0033,-0.0005,-0.0131,0.2736,-0.1819,0.6214,1.0,0.0002,0.0005,0.6189,0.9918,-0.5212,-0.0778,0.0001,0.0106,-0.0,-0.0],[0.0245,0.0069,-0.0013,0.0036,-0.0074,-0.0004,-0.0015,-0.0002,0.0017,0.0,-0.002,0.7083,0.0483,0.2571,-0.0008,-0.0574,-0.106,0.0011,0.0046,-0.0114,0.0001,0.0002,1.0,0.3528,0.0898,0.0454,0.0014,0.0384,0.3883,-0.0154,0.0005,0.0005],[0.0079,0.0203,-0.0032,-0.0024,0.0046,-0.0008,0.0016,0.0002,0.0004,-0.0002,-0.0023,0.238,0.0003,0.7703,0.0628,0.0939,0.0345,-0.0008,0.0025,-0.0126,0.0001,0.0005,0.3528,1.0,0.0318,0.1285,0.0045,-0.0212,-0.407,0.0308,0.0003,0.0003],[0.2556,0.091,-0.147,0.0017,0.0021,0.0024,0.0017,-0.0047,-0.4914,0.0041,-0.0091,0.0687,0.0115,0.0351,0.0186,0.0031,-0.0048,-0.0194,0.5075,-0.3475,0.996,0.6189,0.0898,0.0318,1.0,0.6179,-0.9741,-0.0045,0.0349,0.0014,0.0,0.0],[0.1583,0.1488,-0.0855,0.0023,0.0074,0.0144,-0.0033,-0.0114,-0.2624,0.0055,-0.0035,0.0456,0.0212,0.1709,0.1206,0.0087,0.0039,-0.013,0.2716,-0.182,0.6163,0.9918,0.0454,0.1285,0.6179,1.0,-0.5163,-0.0799,-0.052,0.0144,-0.0,-0.0],[-0.2482,-0.0701,0.1401,-0.001,0.0119,-0.0017,-0.0031,0.0006,0.4954,-0.0042,0.0087,-0.0023,-0.0045,0.0063,0.0048,0.019,0.0144,0.0292,-0.5175,0.3547,-0.9782,-0.5212,0.0014,0.0045,-0.9741,-0.5163,1.0,-0.0026,0.0017,0.0031,-0.0048,0.0012],[0.0057,-0.0195,0.0042,0.0031,0.0102,-0.0065,-0.0079,0.0023,-0.0021,-0.0017,-0.0047,0.2259,0.283,-0.3191,-0.4751,-0.0556,-0.0471,-0.0,-0.0038,-0.0125,-0.008,-0.0778,0.0384,-0.0212,-0.0045,-0.0799,-0.0026,1.0,0.0593,-0.0343,-0.0,-0.0],[0.0096,-0.0081,-0.003,-0.0016,-0.0139,0.0018,-0.0012,0.0008,0.0022,-0.0002,0.0017,0.2824,0.0291,-0.3159,-0.0293,-0.0426,-0.0376,0.0007,0.0055,0.0038,-0.0,0.0001,0.3883,-0.407,0.0349,-0.052,0.0017,0.0593,1.0,-0.0228,0.0,0.0],[0.1401,0.3386,0.1091,-0.0048,0.0852,0.001,-0.0007,-0.0013,-0.0008,0.0002,0.0003,-0.0164,-0.0085,0.0561,0.0526,0.0788,0.1051,-0.0037,-0.0892,-0.004,0.0028,0.0106,-0.0154,0.0308,0.0014,0.0144,0.0031,-0.0343,-0.0228,1.0,0.0537,0.0689],[0.1704,0.1185,-0.0105,-0.0099,-0.1281,0.0,0.0,-0.0,-0.0003,-0.0002,0.0001,0.0005,0.0003,-0.0002,-0.0006,-0.0555,-0.0093,0.0211,0.0326,0.0193,0.0,-0.0,0.0005,0.0003,0.0,-0.0,-0.0048,-0.0,0.0,0.0537,1.0,0.8886],[0.1795,0.1556,0.0067,0.0134,-0.0097,0.0,-0.0,-0.0,0.0004,-0.0004,0.0,0.0007,0.0005,-0.0011,-0.002,-0.0763,-0.0138,0.0899,-0.0042,0.0336,0.0,-0.0,0.0005,0.0003,0.0,-0.0,0.0012,-0.0,0.0,0.0689,0.8886,1.0]],"pairs":[{"a":"ppg_ir_wander","b":"ppg_ir_residual","r":0.996},{"a":"ppg_green_wander","b":"ppg_green_residual","r":0.9918},{"a":"ppg_ir_wander","b":"ppg_residual_mag","r":-0.9782},{"a":"ppg_ir_residual","b":"ppg_residual_mag","r":-0.9741},{"a":"elapsed_s (actual)","b":"block_idx (how far away)","r":0.8886},{"a":"ppg_mag_no_wander","b":"ppg_mag_no_heartbeat_and_wander","r":0.8045},{"a":"ppg_green_no_wander","b":"ppg_green_heartbeat","r":0.7703},{"a":"ppg_ir_no_wander","b":"ppg_ir_no_heartbeat_and_wander","r":0.7393},{"a":"ppg_ir_no_wander","b":"ppg_ir_heartbeat","r":0.7083},{"a":"ppg_green_no_wander","b":"ppg_green_no_heartbeat_and_wander","r":0.6848},{"a":"ppg_ir_no_heartbeat_and_wander","b":"ppg_mag_no_heartbeat_and_wander","r":-0.641},{"a":"ppg_ir_wander","b":"ppg_green_wander","r":0.6214},{"a":"ppg_green_wander","b":"ppg_ir_residual","r":0.6189},{"a":"ppg_ir_residual","b":"ppg_green_residual","r":0.6179},{"a":"ppg_ir_wander","b":"ppg_green_residual","r":0.6163},{"a":"ppg_ir_no_heartbeat_and_wander","b":"ppg_mag_no_wander","r":-0.5781},{"a":"jerk_x","b":"acc_mag","r":-0.5459},{"a":"ppg_ir_no_wander","b":"ppg_mag_no_heartbeat_and_wander","r":-0.5245},{"a":"ppg_green_wander","b":"ppg_residual_mag","r":-0.5212},{"a":"acc_mag","b":"ppg_residual_mag","r":-0.5175},{"a":"ppg_green_residual","b":"ppg_residual_mag","r":-0.5163},{"a":"acc_mag","b":"ppg_ir_wander","r":0.5092},{"a":"acc_mag","b":"ppg_ir_residual","r":0.5075}]};
+
+// diverging blue -> gray -> red, matching the dataviz skill's diverging spec
+// (blue/red poles, neutral gray midpoint); interpolated in RGB.
+function lerp(a, b, t) { return a + (b - a) * t; }
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function rgbToHex([r, g, b]) { return "#" + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, "0")).join(""); }
+const BLUE = hexToRgb("#184f95"), GRAY = hexToRgb("#f0efec"), RED = hexToRgb("#d03b3b");
+function divergingColor(v) {
+  const t = Math.max(-1, Math.min(1, v));
+  const [from, to, tt] = t < 0 ? [BLUE, GRAY, t + 1] : [GRAY, RED, t];
+  return rgbToHex(from.map((c, i) => lerp(c, to[i], tt)));
+}
+
+// ---- section 1: timing bars (top 12 by |r|) ----
+const top12 = [...DATA.timing].sort((a, b) => b.combined - a.combined).slice(0, 12);
+SR.barChart(document.getElementById("timing-bars"), {
+  items: top12.map(r => ({
+    label: r.channel,
+    value: Math.abs(r.elapsed_r) >= Math.abs(r.block_r) ? r.elapsed_r : r.block_r,
+    color: divergingColor((Math.abs(r.elapsed_r) >= Math.abs(r.block_r) ? r.elapsed_r : r.block_r) * 3),
+  })),
+  yFmt: v => SR.fmt(v, 3),
+});
+
+// ---- section 1: full timing table ----
+const ttbody = document.getElementById("timing-table-body");
+DATA.timing.forEach((r, i) => {
+  const tr = document.createElement("tr");
+  if (i < 3) tr.className = "best";
+  const fmtR = (v) => `<span class="${v >= 0 ? "rpos" : "rneg"}">${v >= 0 ? "+" : ""}${v.toFixed(4)}</span>`;
+  tr.innerHTML = `<td>${r.channel}</td><td class="num">${fmtR(r.elapsed_r)}</td><td class="num">${fmtR(r.block_r)}</td>`;
+  ttbody.appendChild(tr);
+});
+
+// ---- section 2: pairs table ----
+const ptbody = document.getElementById("pairs-table-body");
+DATA.pairs.forEach(p => {
+  const tr = document.createElement("tr");
+  const fmtR = (v) => `<span class="${v >= 0 ? "rpos" : "rneg"}">${v >= 0 ? "+" : ""}${v.toFixed(4)}</span>`;
+  tr.innerHTML = `<td>${p.a}</td><td>${p.b}</td><td class="num">${fmtR(p.r)}</td>`;
+  ptbody.appendChild(tr);
+});
+
+// ---- section 2: 30x30 heatmap (custom -- SR.js has no diverging heatmap) ----
+(function () {
+  const names = DATA.matrix_names, M = DATA.matrix, n = names.length;
+  const cell = 20, pad = 92;
+  const W = pad + n * cell, H = pad + n * cell;
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("width", "100%");
+  svg.setAttribute("height", H);
+  svg.style.maxWidth = W + "px";
+
+  const holder = document.getElementById("heatmap");
+  const tooltip = document.createElement("div");
+  tooltip.className = "heat-tooltip";
+  holder.appendChild(svg);
+  holder.appendChild(tooltip);
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const x = pad + c * cell, y = pad + r * cell, v = M[r][c];
+      const rect = document.createElementNS(svgNS, "rect");
+      rect.setAttribute("x", x); rect.setAttribute("y", y);
+      rect.setAttribute("width", cell - 1); rect.setAttribute("height", cell - 1);
+      rect.setAttribute("fill", r === c ? "var(--text-muted)" : divergingColor(v));
+      rect.addEventListener("mousemove", (ev) => {
+        const box = svg.getBoundingClientRect();
+        tooltip.textContent = r === c ? names[r] : `${names[r]} ↔ ${names[c]}: ${v >= 0 ? "+" : ""}${v.toFixed(4)}`;
+        tooltip.style.left = (ev.clientX - box.left + 12) + "px";
+        tooltip.style.top = (ev.clientY - box.top - 10) + "px";
+        tooltip.classList.add("show");
+      });
+      rect.addEventListener("mouseleave", () => tooltip.classList.remove("show"));
+      svg.appendChild(rect);
+    }
+  }
+  names.forEach((name, i) => {
+    const label = document.createElementNS(svgNS, "text");
+    label.setAttribute("x", pad - 6);
+    label.setAttribute("y", pad + i * cell + cell / 2 + 3);
+    label.setAttribute("text-anchor", "end");
+    label.setAttribute("class", "axistext");
+    label.style.fontSize = "8.5px";
+    label.textContent = name;
+    svg.appendChild(label);
+
+    const top = document.createElementNS(svgNS, "text");
+    top.setAttribute("x", pad + i * cell + cell / 2);
+    top.setAttribute("y", pad - 6);
+    top.setAttribute("text-anchor", "start");
+    top.setAttribute("class", "axistext");
+    top.style.fontSize = "8.5px";
+    top.setAttribute("transform", `rotate(-60 ${pad + i * cell + cell / 2} ${pad - 6})`);
+    top.textContent = name;
+    svg.appendChild(top);
+  });
+})();
+
+// ---- section 3: top-10 timing-correlated channels, one small line chart each ----
+const TOP10 = {"blocks":[1,2,3,4,5,6],"channels":["ppg_ir","ppg_green","acc_z","pos_mag","ppg_mag_no_wander","ppg_irgreen_dist_env","jerk_mag","acc_mag","ppg_mag_no_heartbeat_and_wander","acc_y"],"curves":{"ppg_ir":[{"x":1,"y":-0.3559},{"x":2,"y":-0.1143},{"x":3,"y":-0.0264},{"x":4,"y":0.1191},{"x":5,"y":0.2224},{"x":6,"y":0.1717}],"ppg_green":[{"x":1,"y":-0.2511},{"x":2,"y":-0.1515},{"x":3,"y":0.0217},{"x":4,"y":0.0304},{"x":5,"y":0.149},{"x":6,"y":0.2171}],"acc_z":[{"x":1,"y":-0.0814},{"x":2,"y":-0.0351},{"x":3,"y":0.1928},{"x":4,"y":0.0069},{"x":5,"y":0.0267},{"x":6,"y":-0.1347}],"pos_mag":[{"x":1,"y":-0.1632},{"x":2,"y":-0.0864},{"x":3,"y":-0.0612},{"x":4,"y":0.0103},{"x":5,"y":0.2221},{"x":6,"y":0.0817}],"ppg_mag_no_wander":[{"x":1,"y":0.3064},{"x":2,"y":0.1151},{"x":3,"y":0.0268},{"x":4,"y":-0.1136},{"x":5,"y":-0.0891},{"x":6,"y":-0.2772}],"ppg_irgreen_dist_env":[{"x":1,"y":-0.2141},{"x":2,"y":-0.079},{"x":3,"y":0.0379},{"x":4,"y":0.0595},{"x":5,"y":0.0426},{"x":6,"y":0.169}],"jerk_mag":[{"x":1,"y":-0.2426},{"x":2,"y":-0.0868},{"x":3,"y":-0.069},{"x":4,"y":0.1179},{"x":5,"y":0.2917},{"x":6,"y":-0.0123}],"acc_mag":[{"x":1,"y":0.0255},{"x":2,"y":0.0321},{"x":3,"y":-0.0544},{"x":4,"y":0.0108},{"x":5,"y":-0.0251},{"x":6,"y":0.0176}],"ppg_mag_no_heartbeat_and_wander":[{"x":1,"y":0.0649},{"x":2,"y":-0.0144},{"x":3,"y":0.0584},{"x":4,"y":-0.0196},{"x":5,"y":0.0216},{"x":6,"y":-0.1285}],"acc_y":[{"x":1,"y":-0.012},{"x":2,"y":-0.0084},{"x":3,"y":-0.0118},{"x":4,"y":-0.0067},{"x":5,"y":0.0052},{"x":6,"y":0.0374}]}};
+
+const top10Grid = document.getElementById("top10-grid");
+TOP10.channels.forEach((ch, i) => {
+  const panel = document.createElement("div");
+  panel.style.cssText = "border:1px solid var(--border); border-radius:10px; padding:10px 12px;";
+  const title = document.createElement("div");
+  title.style.cssText = "font-size:12.5px; font-weight:650; color:var(--text-primary); margin-bottom:2px;";
+  title.textContent = `${i + 1}. ${ch}`;
+  panel.appendChild(title);
+  const rTag = DATA.timing.find(t => t.channel === ch);
+  const sub = document.createElement("div");
+  sub.style.cssText = "font-size:10.5px; color:var(--text-muted); margin-bottom:4px;";
+  sub.textContent = rTag ? `r=${rTag.block_r >= 0 ? "+" : ""}${rTag.block_r.toFixed(3)} vs. block_idx` : "";
+  panel.appendChild(sub);
+  const chartDiv = document.createElement("div");
+  panel.appendChild(chartDiv);
+  top10Grid.appendChild(panel);
+  SR.lineChart(chartDiv, {
+    series: [{ label: ch, color: "var(--series-1)", points: TOP10.curves[ch] }],
+    xSuffix: "", yFmt: v => SR.fmt(v, 2), showLegend: false,
+  });
+});
+
+// ---- section 4: top-10 channels vs elapsed time (deciles), one small line chart each ----
+const TOP10_ELAPSED = {"channels":["ppg_ir","acc_z","ppg_green","ppg_mag_no_wander","ppg_irgreen_dist_env","acc_mag","pos_mag","jerk_mag","acc_x","acc_y"],"curves":{"ppg_ir":[{"x":105.5,"y":-0.3306},{"x":376.9,"y":-0.2031},{"x":711.7,"y":-0.2123},{"x":1007.3,"y":-0.0315},{"x":1317.5,"y":-0.0443},{"x":1643.2,"y":0.0854},{"x":1917.8,"y":0.1126},{"x":2193.5,"y":0.0964},{"x":2526.3,"y":0.3577},{"x":3375.0,"y":0.1698}],"acc_z":[{"x":105.5,"y":0.057},{"x":376.9,"y":-0.0596},{"x":711.7,"y":0.2839},{"x":1007.3,"y":0.2744},{"x":1317.5,"y":-0.025},{"x":1643.2,"y":-0.0119},{"x":1917.8,"y":-0.0255},{"x":2193.5,"y":0.1893},{"x":2526.3,"y":-0.2074},{"x":3375.0,"y":-0.4753}],"ppg_green":[{"x":105.5,"y":-0.1483},{"x":376.9,"y":-0.1836},{"x":711.7,"y":-0.2072},{"x":1007.3,"y":0.0536},{"x":1317.5,"y":-0.0917},{"x":1643.2,"y":-0.017},{"x":1917.8,"y":0.1079},{"x":2193.5,"y":0.2064},{"x":2526.3,"y":0.1574},{"x":3375.0,"y":0.1225}],"ppg_mag_no_wander":[{"x":105.5,"y":0.2745},{"x":376.9,"y":0.1932},{"x":711.7,"y":0.1119},{"x":1007.3,"y":0.0369},{"x":1317.5,"y":0.0223},{"x":1643.2,"y":-0.0847},{"x":1917.8,"y":-0.0262},{"x":2193.5,"y":-0.2629},{"x":2526.3,"y":-0.2671},{"x":3375.0,"y":0.0021}],"ppg_irgreen_dist_env":[{"x":105.5,"y":-0.1607},{"x":376.9,"y":-0.1656},{"x":711.7,"y":-0.1551},{"x":1007.3,"y":0.0846},{"x":1317.5,"y":0.0137},{"x":1643.2,"y":0.0816},{"x":1917.8,"y":0.1134},{"x":2193.5,"y":0.1164},{"x":2526.3,"y":0.0424},{"x":3375.0,"y":0.0292}],"acc_mag":[{"x":105.5,"y":0.0229},{"x":376.9,"y":0.0337},{"x":711.7,"y":-0.0839},{"x":1007.3,"y":-0.2105},{"x":1317.5,"y":0.039},{"x":1643.2,"y":0.0759},{"x":1917.8,"y":-0.1138},{"x":2193.5,"y":-0.0927},{"x":2526.3,"y":-0.0184},{"x":3375.0,"y":0.3479}],"pos_mag":[{"x":105.5,"y":-0.1422},{"x":376.9,"y":-0.1688},{"x":711.7,"y":0.075},{"x":1007.3,"y":0.0111},{"x":1317.5,"y":-0.0225},{"x":1643.2,"y":0.0489},{"x":1917.8,"y":0.1266},{"x":2193.5,"y":0.1406},{"x":2526.3,"y":0.0886},{"x":3375.0,"y":-0.1572}],"jerk_mag":[{"x":105.5,"y":-0.3082},{"x":376.9,"y":-0.1759},{"x":711.7,"y":-0.0968},{"x":1007.3,"y":0.0781},{"x":1317.5,"y":0.0132},{"x":1643.2,"y":0.2105},{"x":1917.8,"y":0.0246},{"x":2193.5,"y":0.4294},{"x":2526.3,"y":-0.0785},{"x":3375.0,"y":-0.0962}],"acc_x":[{"x":105.5,"y":-0.0916},{"x":376.9,"y":0.0332},{"x":711.7,"y":0.0883},{"x":1007.3,"y":0.03},{"x":1317.5,"y":0.0093},{"x":1643.2,"y":-0.0989},{"x":1917.8,"y":0.0967},{"x":2193.5,"y":-0.0097},{"x":2526.3,"y":0.0694},{"x":3375.0,"y":-0.1268}],"acc_y":[{"x":105.5,"y":0.0531},{"x":376.9,"y":0.0151},{"x":711.7,"y":0.0458},{"x":1007.3,"y":-0.1019},{"x":1317.5,"y":-0.0029},{"x":1643.2,"y":0.0382},{"x":1917.8,"y":0.0376},{"x":2193.5,"y":0.0522},{"x":2526.3,"y":-0.2292},{"x":3375.0,"y":0.0919}]}};
+
+const top10ElapsedGrid = document.getElementById("top10-elapsed-grid");
+TOP10_ELAPSED.channels.forEach((ch, i) => {
+  const panel = document.createElement("div");
+  panel.style.cssText = "border:1px solid var(--border); border-radius:10px; padding:10px 12px;";
+  const title = document.createElement("div");
+  title.style.cssText = "font-size:12.5px; font-weight:650; color:var(--text-primary); margin-bottom:2px;";
+  title.textContent = `${i + 1}. ${ch}`;
+  panel.appendChild(title);
+  const rTag = DATA.timing.find(t => t.channel === ch);
+  const sub = document.createElement("div");
+  sub.style.cssText = "font-size:10.5px; color:var(--text-muted); margin-bottom:4px;";
+  sub.textContent = rTag ? `r=${rTag.elapsed_r >= 0 ? "+" : ""}${rTag.elapsed_r.toFixed(3)} vs. elapsed_s` : "";
+  panel.appendChild(sub);
+  const chartDiv = document.createElement("div");
+  panel.appendChild(chartDiv);
+  top10ElapsedGrid.appendChild(panel);
+  SR.lineChart(chartDiv, {
+    series: [{ label: ch, color: "var(--series-6)", points: TOP10_ELAPSED.curves[ch] }],
+    xSuffix: "s", yFmt: v => SR.fmt(v, 2), showLegend: false,
+  });
+});
+</script>
+{% endblock %}

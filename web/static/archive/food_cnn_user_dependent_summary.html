@@ -1,0 +1,1150 @@
+<title>Earring Eating Detection Summary</title>
+<style>
+  :root {
+    --ink:#0E1618; --ink-2:#33454A; --ink-3:#5F7379;
+    --paper:#F2F5F4; --paper-2:#E7ECEA; --rule:#CBD6D3;
+    --accent:#0B6E5F; --accent-dim:#D6E7E2;
+    --warm:#A85A2E; --warm-dim:#F2E2D7;
+    --good:#2E6F52; --caution:#8A6410; --problem:#9E3A30;
+    --shade-1:#E4EEEB; --shade-2:#BFDCD5; --shade-3:#8AC3B7; --shade-4:#43998A;
+    --serif: Charter, "Bitstream Charter", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --measure: 68ch;
+    --s1:0.35rem; --s2:0.7rem; --s3:1.1rem; --s4:1.8rem; --s5:2.8rem; --s6:4.2rem;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink:#E6EDEB; --ink-2:#B0C1BD; --ink-3:#7E9490;
+      --paper:#0C1214; --paper-2:#141D20; --rule:#26353A;
+      --accent:#4FBBA6; --accent-dim:#17332E;
+      --warm:#D08A5C; --warm-dim:#2E2019;
+      --good:#61B98C; --caution:#C79B3C; --problem:#D97A6E;
+      --shade-1:#16302B; --shade-2:#1E463E; --shade-3:#2A6558; --shade-4:#3E9683;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink:#E6EDEB; --ink-2:#B0C1BD; --ink-3:#7E9490;
+    --paper:#0C1214; --paper-2:#141D20; --rule:#26353A;
+    --accent:#4FBBA6; --accent-dim:#17332E; --warm:#D08A5C; --warm-dim:#2E2019;
+    --good:#61B98C; --caution:#C79B3C; --problem:#D97A6E;
+    --shade-1:#16302B; --shade-2:#1E463E; --shade-3:#2A6558; --shade-4:#3E9683;
+  }
+  :root[data-theme="light"] {
+    --ink:#0E1618; --ink-2:#33454A; --ink-3:#5F7379;
+    --paper:#F2F5F4; --paper-2:#E7ECEA; --rule:#CBD6D3;
+    --accent:#0B6E5F; --accent-dim:#D6E7E2; --warm:#A85A2E; --warm-dim:#F2E2D7;
+    --good:#2E6F52; --caution:#8A6410; --problem:#9E3A30;
+    --shade-1:#E4EEEB; --shade-2:#BFDCD5; --shade-3:#8AC3B7; --shade-4:#43998A;
+  }
+
+  body { background:var(--paper); color:var(--ink); font-family:var(--serif);
+         font-size:17px; line-height:1.62; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1080px; margin:0 auto; padding:var(--s5) var(--s4) var(--s6); }
+  .col { max-width:var(--measure); }
+
+  h1,h2,h3 { text-wrap:balance; line-height:1.18; font-weight:600; }
+  h1 { font-size:clamp(2rem,4.6vw,3rem); letter-spacing:-0.018em; margin-bottom:var(--s2); }
+  h2 { font-size:1.5rem; letter-spacing:-0.01em; margin:0 0 var(--s3); padding-top:var(--s2); }
+  h3 { font-size:1.12rem; margin:var(--s4) 0 var(--s2); letter-spacing:-0.005em; }
+  h4 { font-size:0.95rem; margin:var(--s3) 0 var(--s1); font-weight:600; color:var(--ink-2); }
+  p { margin:0 0 var(--s3); }
+
+  .eyebrow { font-family:var(--mono); font-size:0.68rem; letter-spacing:0.13em;
+             text-transform:uppercase; color:var(--accent); margin-bottom:var(--s2); }
+  .lede { font-size:1.16rem; color:var(--ink-2); }
+  .deck { border-top:2px solid var(--ink); border-bottom:1px solid var(--rule);
+          padding:var(--s3) 0; margin-bottom:var(--s4);
+          display:flex; flex-wrap:wrap; gap:var(--s4) var(--s5);
+          font-family:var(--mono); font-size:0.76rem; }
+  .deck div { display:flex; flex-direction:column; gap:2px; }
+  .deck dt { color:var(--ink-3); letter-spacing:0.08em; text-transform:uppercase; font-size:0.68rem; }
+  .deck dd { color:var(--ink); font-size:0.95rem; }
+
+  nav.toc { background:var(--paper-2); padding:var(--s3) var(--s4); margin-bottom:var(--s6);
+            columns:2; column-gap:var(--s5); font-family:var(--mono); font-size:0.78rem; }
+  nav.toc a { display:block; padding:0.18rem 0; text-decoration:none; color:var(--ink-2);
+              break-inside:avoid; }
+  nav.toc a:hover { color:var(--accent); }
+  nav.toc a b { color:var(--accent); font-weight:400; margin-right:0.5em; }
+  @media (max-width:640px) { nav.toc { columns:1; } }
+
+  section { margin-bottom:var(--s6); scroll-margin-top:1rem; }
+  .sec-head { display:flex; gap:var(--s3); align-items:baseline;
+              border-bottom:1px solid var(--rule); margin-bottom:var(--s4); padding-bottom:var(--s2); }
+  .sec-num { font-family:var(--mono); font-size:0.8rem; color:var(--accent);
+             letter-spacing:0.06em; flex:none; padding-top:0.2em; }
+
+  .headline { background:var(--paper-2); border-left:3px solid var(--accent);
+              padding:var(--s4); margin:var(--s4) 0; display:grid;
+              grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:var(--s4); }
+  .metric { display:flex; flex-direction:column; gap:2px; }
+  .metric .v { font-family:var(--mono); font-size:2.05rem; font-variant-numeric:tabular-nums;
+               letter-spacing:-0.03em; color:var(--accent); line-height:1; }
+  .metric .k { font-family:var(--mono); font-size:0.68rem; letter-spacing:0.1em;
+               text-transform:uppercase; color:var(--ink-3); }
+
+  table { border-collapse:collapse; width:100%; font-family:var(--mono);
+          font-size:0.78rem; font-variant-numeric:tabular-nums; }
+  .scroll { overflow-x:auto; margin:var(--s3) 0 var(--s2); }
+  th,td { padding:0.44rem 0.6rem; text-align:right; white-space:nowrap; }
+  th { font-weight:600; color:var(--ink-3); font-size:0.68rem; letter-spacing:0.06em;
+       text-transform:uppercase; border-bottom:1px solid var(--ink-2); }
+  td { border-bottom:1px solid var(--rule); }
+  th:first-child, td:first-child { text-align:left; }
+  td.wrap-cell { white-space:normal; min-width:22ch; }
+  tbody tr:hover td { background:var(--paper-2); }
+  tr.best td { background:var(--accent-dim); font-weight:600; }
+  tr.best td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
+  .num-pos { color:var(--good); } .num-neg { color:var(--problem); }
+  caption { caption-side:bottom; text-align:left; font-family:var(--serif);
+            font-size:0.87rem; color:var(--ink-3); padding-top:var(--s2); line-height:1.5; }
+
+  code,.m { font-family:var(--mono); font-size:0.86em; }
+  code { background:var(--paper-2); padding:0.08em 0.32em; border-radius:2px; }
+  pre { font-family:var(--mono); font-size:0.76rem; line-height:1.65; background:var(--paper-2);
+        padding:var(--s3); overflow-x:auto; border-left:2px solid var(--rule); margin:var(--s3) 0; }
+  pre code { background:none; padding:0; }
+
+  .chip { display:inline-block; font-family:var(--mono); font-size:0.62rem; letter-spacing:0.07em;
+          text-transform:uppercase; padding:0.14em 0.46em; border:1px solid currentColor;
+          border-radius:2px; vertical-align:0.14em; white-space:nowrap; }
+  .chip.verified{color:var(--good);} .chip.single{color:var(--caution);} .chip.open{color:var(--problem);}
+  .chip.p1{color:var(--problem);} .chip.p2{color:var(--caution);} .chip.p3{color:var(--ink-3);}
+
+  .note { border-left:2px solid var(--warm); background:var(--warm-dim);
+          padding:var(--s3); margin:var(--s3) 0; }
+  .note p:last-child { margin-bottom:0; }
+  .note .lbl { font-family:var(--mono); font-size:0.66rem; letter-spacing:0.1em;
+               text-transform:uppercase; color:var(--warm); display:block; margin-bottom:var(--s1); }
+  .glossary { border-left:2px solid var(--accent); background:var(--accent-dim);
+              padding:var(--s3) var(--s4); margin:var(--s4) 0; }
+  .glossary dl { display:grid; grid-template-columns:max-content 1fr; gap:var(--s2) var(--s3); margin:0 0 var(--s3); }
+  .glossary h4 { font-size:0.72rem; font-family:var(--mono); letter-spacing:0.12em;
+                 text-transform:uppercase; color:var(--accent); margin:var(--s4) 0 var(--s2);
+                 padding-bottom:var(--s1); border-bottom:1px solid var(--rule); }
+  .glossary h4:first-of-type { margin-top:var(--s2); }
+  .glossary dt { line-height:1.35; }
+  .glossary dt { font-family:var(--mono); font-size:0.76rem; color:var(--accent); padding-top:0.22em; }
+  .glossary dd { font-size:0.95rem; }
+
+  ul,ol { margin:0 0 var(--s3); padding-left:1.3em; }
+  li { margin-bottom:var(--s2); }
+  li::marker { color:var(--accent); }
+
+  dl.spec { display:grid; grid-template-columns:max-content 1fr; gap:var(--s1) var(--s3); margin:var(--s3) 0; }
+  dl.spec dt { font-family:var(--mono); font-size:0.72rem; color:var(--ink-3);
+               text-transform:uppercase; letter-spacing:0.06em; padding-top:0.3em; }
+  dl.spec dd { font-size:0.95rem; }
+
+  .cm td.d { font-weight:600; }
+  .foot { border-top:1px solid var(--rule); padding-top:var(--s3); color:var(--ink-3); font-size:0.87rem; }
+  a { color:var(--accent); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important;} }
+</style>
+
+<div class="wrap">
+
+<div class="eyebrow">Earring PPG + Accelerometer · 6-class food classification</div>
+<h1>Earring eating detection summary</h1>
+<p class="lede col">Classifying which of six foods a person is eating from optical and motion signals recorded by earring-form wearables — currently 83.01% accuracy within a 20-second observation budget. This document is written to be picked up by someone with no prior context.</p>
+
+<div class="deck">
+  <div><dt>Task</dt><dd>6-class food, 10 participants</dd></div>
+  <div><dt>Budget</dt><dd>20.0 s (strict)</dd></div>
+  <div><dt>Window</dt><dd>4 s @ 1 s stride</dd></div>
+  <div><dt>Protocol</dt><dd>user-dependent (headline) + LOSO (measured, 14.91%)</dd></div>
+  <div><dt>Compute</dt><dd>Purdue Anvil, 1×H100 (LOSO run: Apple M5, MPS)</dd></div>
+  <div><dt>Updated</dt><dd>2026-08-14</dd></div>
+</div>
+
+<nav class="toc">
+  <a href="#s1"><b>01</b>What this project is</a>
+  <a href="#glossary"><b>↳</b>Glossary — all abbreviations</a>
+  <a href="#s2"><b>02</b>Headline result</a>
+  <a href="#s3"><b>03</b>Hardware and data collection</a>
+  <a href="#s4"><b>04</b>Where everything lives</a>
+  <a href="#s5"><b>05</b>Getting set up</a>
+  <a href="#s6"><b>06</b>Dataset and windows</a>
+  <a href="#s7"><b>07</b>Split protocol</a>
+  <a href="#s8"><b>08</b>Preprocessing</a>
+  <a href="#s9"><b>09</b>Model and training</a>
+  <a href="#s10"><b>10</b>How it is evaluated</a>
+  <a href="#s11"><b>11</b>Results — dataset progression</a>
+  <a href="#s12"><b>12</b>Results — PPG ablation</a>
+  <a href="#s13"><b>13</b>Best configuration in detail</a>
+  <a href="#s14"><b>14</b>Three bugs found, and the lesson</a>
+  <a href="#s15"><b>15</b>Caveats and open questions</a>
+  <a href="#s16"><b>16</b>Everything tried, and what it gave</a>
+  <a href="#s17"><b>17</b>Directions to improve accuracy</a>
+  <a href="#s18"><b>18</b>TODO list</a>
+  <a href="#s19"><b>19</b>File map and reproduction</a>
+</nav>
+
+<section id="s1">
+  <div class="sec-head"><div class="sec-num">01</div><h2>What this project is</h2></div>
+  <div class="col">
+    <p>People wear a pair of earrings that contain optical and motion sensors. When someone chews, their jaw moves, the ear tissue deforms, and blood flow in the ear changes. Both effects show up in the sensor signals. The question this project asks is: <strong>from a short stretch of those signals, can we tell what food the person is eating?</strong></p>
+    <p>The six foods span three texture groups — two vegetables (broccoli, cabbage), two meats (beef, chicken), two starches (noodle, rice). Distinguishing all six is the hard version of the task; a three-class texture version also exists and is easier.</p>
+    <p>The practical framing that drives every design decision here is <strong>latency</strong>. A dietary-monitoring system needs to identify the food while the person is still eating, not after the meal. We fixed a budget of <strong>20 seconds of observation</strong> and asked how accurate we can be inside it. That is why the pipeline uses short 4-second windows and combines 17 of them, rather than feeding one long window to the model.</p>
+  </div>
+
+  <div class="glossary" id="glossary">
+    <h4 style="margin-top:0">Glossary — every abbreviation and code name used in this report</h4>
+
+    <h4>Signals and hardware</h4>
+    <dl>
+      <dt>PPG</dt><dd><b>Photoplethysmography.</b> An LED shines into the skin and a photodiode measures reflected light; blood volume changes alter the reflection. Normally used for heart rate — here it also picks up chewing.</dd>
+      <dt>ppg_green<br>ppg_ir</dt><dd>The two PPG channels per ear: a green LED (~525 nm) and an <b>infrared</b> LED. Green penetrates shallowly, infrared more deeply.</dd>
+      <dt>acc_x/y/z</dt><dd>The three axes of the <b>accelerometer</b> in each earring.</dd>
+      <dt>jerk</dt><dd>The sample-to-sample <em>difference</em> of an accelerometer channel — i.e. rate of change of acceleration. Six extra channels, one per accelerometer axis across both ears.</dd>
+      <dt>cadence</dt><dd>Chewing <b>rate</b> — how frequently chews occur. Tried as an explicit input feature; it hurt (section 16).</dd>
+      <dt>contact microphone</dt><dd>A microphone touching the skin rather than sensing air. Used to annotate when each chew happened; it is the ground truth for chew timing, not an input to the model.</dd>
+    </dl>
+
+    <h4>Data and windows</h4>
+    <dl>
+      <dt>window</dt><dd>A fixed-length slice of signal fed to the model. Ours is 4 seconds = 200 samples at 50 Hz.</dd>
+      <dt>stride</dt><dd>How far the window advances between consecutive predictions. Ours is 1 second, so neighbouring windows overlap by 75%.</dd>
+      <dt>chew event</dt><dd>A single chew, timestamped.</dd>
+      <dt>bout</dt><dd>A run of consecutive windows from one participant with no gap longer than 10 seconds — roughly, one continuous stretch of eating.</dd>
+      <dt>block</dt><dd>A 60-second slice of one participant's recording. Blocks are the unit that gets assigned to a train or test fold, so they are what keeps overlapping windows on the same side of the split.</dd>
+      <dt>guard</dt><dd>Dropping windows near a block boundary so no test window shares raw samples with a training window.</dd>
+      <dt>leakage</dt><dd>Information reaching the test set that should not. The specific danger here: adjacent windows share 3 of their 4 seconds, so if one lands in training and its neighbour in test, the score is inflated.</dd>
+      <dt>ts</dt><dd>The <b>timestamp</b> of a window — specifically its <em>start</em>, in Unix milliseconds.</dd>
+      <dt>X16</dt><dd>The signal array, named for its <b>16 channels</b> × 200 samples per window. The 20-channel variants still use this key.</dd>
+      <dt>y3 / y6</dt><dd>The <b>labels</b>: <code>y3</code> is the 3-class texture task (vegetable / meat / starch), <code>y6</code> the 6-class food task. This report is 6-class unless stated.</dd>
+      <dt>.npz</dt><dd>NumPy's zipped array file format — how all caches and predictions are stored.</dd>
+    </dl>
+
+    <h4>Evaluation</h4>
+    <dl>
+      <dt>K</dt><dd>How many consecutive window predictions get combined. K=17 at 1 s stride spans exactly 20 s: <span class="m">4 + 16×1</span>.</dd>
+      <dt>aggregation</dt><dd>Averaging the K probability vectors and taking the highest — the <b>argmax</b>, i.e. the position of the largest value.</dd>
+      <dt>GroupKFold</dt><dd>A cross-validation scheme that splits data into K folds while keeping every member of a <em>group</em> together. Our group is the 60-second block, so a block is never split across train and test.</dd>
+      <dt>fold</dt><dd>One of the 5 train/test partitions. Each is trained separately and scores the part held out.</dd>
+      <dt>OOF<br>(out-of-fold)</dt><dd>Each window is scored by the model of the fold that held it out, so no window is ever scored by a model that trained on it.</dd>
+      <dt>macro-F1</dt><dd>F1 score averaged equally over classes, so a rare class counts as much as a common one. Reported alongside accuracy because the classes are imbalanced.</dd>
+      <dt>LOSO</dt><dd><b>Leave-one-subject-out.</b> Train on nine participants, test on the tenth, repeated once per participant. Now measured: 14.91% accuracy / 14.67% macro-F1 at K=17 (chance 16.67%) — see sections 2, 7, 15, and 18.</dd>
+      <dt>user-dependent</dt><dd>The opposite of LOSO: the model has seen <em>other</em> data from the same person during training. Easier, and what all numbers here use.</dd>
+      <dt>pt</dt><dd><b>Percentage points.</b> "+7.55 pt" means 75.45% → 83.01%, not a 7.55% relative increase.</dd>
+      <dt>sd</dt><dd><b>Standard deviation</b> — here, the spread across random seeds.</dd>
+      <dt>seed</dt><dd>The random-number starting value. Changing it changes weight initialisation and data shuffling, so re-running with a different seed gives a slightly different score; the spread indicates how much of a difference is real.</dd>
+      <dt>r(correct)<br>r(p_true)</dt><dd>Correlation between two predictions separated in time — of whether each was <em>correct</em>, and of the probability each assigned to the <em>true</em> class. High values mean the predictions are near-duplicates, so averaging them adds little.</dd>
+      <dt>N_eff</dt><dd><b>Effective number</b> of independent votes among K correlated ones. An intuition about redundancy, not a hard limit.</dd>
+    </dl>
+
+    <h4>Model architecture</h4>
+    <dl>
+      <dt>ResNet<br>residual block</dt><dd><b>Residual network.</b> A stack of convolutions where each block adds its input back to its output, which makes deep networks trainable. Ours is 1-dimensional, operating on time series rather than images.</dd>
+      <dt>BatchNorm</dt><dd><b>Batch normalisation.</b> Rescales activations using batch statistics; stabilises training.</dd>
+      <dt>ReLU</dt><dd><b>Rectified linear unit</b>, the activation function <span class="m">max(0, x)</span>.</dd>
+      <dt>Dropout</dt><dd>Randomly zeroing a fraction of activations during training to reduce overfitting. "Dropout(0.4)" means 40%.</dd>
+      <dt>GRU</dt><dd><b>Gated recurrent unit</b>, a recurrent network that reads a sequence in order and maintains a running state.</dd>
+      <dt>TCN</dt><dd><b>Temporal convolutional network</b>, a convolutional alternative to a recurrent model for sequences.</dd>
+      <dt>gated attention</dt><dd>A pooling layer that learns a weight for each item and takes a weighted average, so informative chews count more.</dd>
+      <dt>DeepSets</dt><dd>An architecture for unordered sets: encode each item, sum or average, then classify. Contrast with applying the classifier to each item and averaging the <em>predictions</em>.</dd>
+      <dt>argmax</dt><dd>The index of the largest value — i.e. which class the model picks.</dd>
+      <dt>epoch</dt><dd>One full pass over the training data.</dd>
+      <dt>patience</dt><dd>How many epochs without improvement to tolerate before stopping early. "80 epochs, patience 12" means stop after 12 fruitless epochs, or at 80.</dd>
+      <dt>Adam</dt><dd>The optimisation algorithm used to update weights.</dd>
+      <dt>lr / weight decay</dt><dd><b>Learning rate</b> (step size) and a penalty on large weights that discourages overfitting.</dd>
+      <dt>crop</dt><dd>Taking a shorter slice of the window — randomly during training as augmentation, centred at test time for consistency.</dd>
+      <dt>cfs</dt><dd>The code's label for the normalisation used everywhere here: <b>c</b>entre each window at zero, then scale each channel by the <b>f</b>old's training-set <b>s</b>tandard deviation. Unlike per-window z-scoring it preserves relative amplitude between windows.</dd>
+    </dl>
+
+    <h4>Signal processing</h4>
+    <dl>
+      <dt>high-pass</dt><dd>A filter that keeps <em>fast</em> variation and removes slow drift. "0.5 Hz high-pass" removes everything varying slower than twice per second.</dd>
+      <dt>baseline wander<br>/ drift</dt><dd>The slow rise and fall of the PPG signal caused by posture, contact pressure and blood-flow changes rather than chewing. This is what the high-pass removes, and removing it is the biggest preprocessing win.</dd>
+      <dt>Butterworth</dt><dd>A common filter design with a flat passband. "4th-order" describes its steepness.</dd>
+      <dt>zero-phase<br>/ sosfiltfilt</dt><dd>Running the filter forwards then backwards so it introduces no time shift. The SciPy function is <code>sosfiltfilt</code> ("second-order sections, filter-filter"). Because it reads <em>future</em> samples it cannot run in real time — see section 15.</dd>
+      <dt>detrend</dt><dd>Removing slow drift by subtracting a moving average or median rather than by filtering.</dd>
+      <dt>STFT<br>/ spectrogram</dt><dd><b>Short-time Fourier transform.</b> Chops the signal into short pieces and computes the frequency content of each, giving a 2-D time-by-frequency image. <code>n_fft</code> sets frequency resolution, <code>hop</code> sets time resolution.</dd>
+      <dt>wavelet</dt><dd>An alternative time-frequency representation with resolution that varies by frequency.</dd>
+      <dt>impulse response</dt><dd>How a filter reacts to a single spike. Its width shows how far in time one input sample influences the output — which is why continuous filtering can reach across a fold boundary (section 08).</dd>
+    </dl>
+
+    <h4>Variant and model names in the tables</h4>
+    <dl>
+      <dt>raw</dt><dd>No PPG filtering — the baseline.</dd>
+      <dt>hp</dt><dd><b>High-pass</b>: PPG channels <em>replaced</em> by high-pass-filtered versions.</dd>
+      <dt>rawhp</dt><dd><b>Raw + high-pass</b>: original channels kept, filtered copies <em>appended</em> (16 → 20 channels).</dd>
+      <dt>_blk suffix</dt><dd><b>Block-local</b>: the filter is applied within each 60-second block separately, instead of across the whole session.</dd>
+      <dt>rawhp_blk</dt><dd>Therefore: <b>raw channels + block-locally high-passed PPG channels.</b> The best configuration.</dd>
+      <dt>base / guarded<br>/ v2guarded</dt><dd>The three dataset builds: the original data; the same data with the boundary guard applied; and the corrected-synchronisation rebuild with the guard. <code>v2guarded</code> is current.</dd>
+      <dt>event_gated<br>event_gru</dt><dd>The two models in the ensemble. Both read features at chew times ("event"), then combine them with <b>gated attention</b> or a <b>GRU</b> respectively.</dd>
+      <dt>event_mean</dt><dd>Same, but plain averaging over chews instead of a learned pooling.</dd>
+      <dt>event_gru_shuffled</dt><dd>A <em>control</em>: the GRU with chew order randomly shuffled. It scores the same as the unshuffled version, which is how we know chew ordering carries almost no information.</dd>
+      <dt>event_gru256</dt><dd>The GRU with hidden width 256 instead of 32.</dd>
+      <dt>event_tcn</dt><dd>Chew features combined by a temporal convolutional network.</dd>
+      <dt>gaussian_chew</dt><dd>Instead of reading at exact chew times, weights the feature map by a smooth bump centred on each chew.</dd>
+      <dt>global</dt><dd>Ignores chew times entirely and pools over the whole window — the simplest baseline.</dd>
+      <dt>event_gated_plus_global</dt><dd>Concatenates the chew-based and whole-window representations.</dd>
+      <dt>learned_gated / learned_gru<br>/ hires</dt><dd>Variants that add a small learned encoder per chew ("learned") or read from a finer-resolution feature map ("hi-res"). All performed worse.</dd>
+    </dl>
+
+    <h4>Infrastructure</h4>
+    <dl>
+      <dt>Anvil</dt><dd>The Purdue supercomputer where training runs.</dd>
+      <dt>SLURM</dt><dd>The job scheduler on Anvil. You submit a script and wait in a queue rather than running interactively.</dd>
+      <dt>H100 / A100</dt><dd>NVIDIA data-centre GPU models. The <code>ai</code> partition has H100s, the <code>gpu</code> partition A100s.</dd>
+      <dt>HuggingFace</dt><dd>The hosting service holding the dataset.</dd>
+      <dt>venv</dt><dd>A self-contained Python <b>virtual environment</b> with pinned package versions.</dd>
+    </dl>
+  </div>
+</section>
+
+<section id="s2">
+  <div class="sec-head"><div class="sec-num">02</div><h2>Headline result</h2></div>
+  <div class="col">
+    <p>Best configuration, referred to throughout as <strong><code>rawhp_blk</code></strong> — read as <strong>raw + high-pass, block-local</strong>: a 4-second window keeping all 16 original channels and appending 4 high-pass-filtered copies of the PPG channels, where the filter is applied within each 60-second block independently. Seventeen consecutive such windows, spanning exactly 20 seconds, are averaged into one prediction. Section 08 defines every variant.</p>
+  </div>
+  <div class="headline">
+    <div class="metric"><span class="v">83.01%</span><span class="k">Accuracy · K=17 · 20 s</span></div>
+    <div class="metric"><span class="v">82.81%</span><span class="k">Macro-F1 · K=17</span></div>
+    <div class="metric"><span class="v">69.83%</span><span class="k">Accuracy · K=1 · 4 s</span></div>
+    <div class="metric"><span class="v">5,773</span><span class="k">Evaluated sequences</span></div>
+  </div>
+  <div class="col">
+    <p><span class="chip single">single seed</span> The best configuration has been run at random seed 42 only; seeds 43 and 44 are queued. Measured seed spread at K=17 on this pipeline is 1.0–1.8 pt.</p>
+    <p><strong>Quote +6.49 pt, not +7.55 pt.</strong> The raw baseline has three seeds and averages 76.52% ±1.03; its seed-42 value alone is 75.45%. Comparing the best single seed against the baseline's best single seed overstates the gain. Chance is 16.7%.</p>
+  </div>
+  <div class="col">
+    <p><span class="chip verified">verified</span> <strong>The same configuration under LOSO (see §7, §18): 14.91% accuracy / 14.67% macro-F1 at K=17</strong> — at or below the 16.67% chance rate. <code>event_gated</code> alone scores 16.09%/15.31% OOF, <code>event_gru</code> 17.54%/17.14%, both essentially at chance and each with roughly ±6 pt spread across the 10 held-out participants. K=17 aggregation does not help under LOSO (K=1 on the same population: 16.49%/16.04%) — averaging more windows only helps when there is a person-generalising signal to average toward. Read together, the two numbers above say the 83.01% model has learned this dataset's ten people, not food identity in general — see §15 and §18.</p>
+  </div>
+</section>
+
+<section id="s3">
+  <div class="sec-head"><div class="sec-num">03</div><h2>Hardware and data collection</h2></div>
+  <div class="col">
+    <p>Each participant wore <strong>two earrings, one per ear</strong>. Each earring carries a green LED PPG channel (~525 nm), an infrared PPG channel, a 3-axis accelerometer, and a temperature sensor, sampled at 50 Hz. Temperature is deliberately excluded from the model — it drifts monotonically through a session and therefore leaks the session clock, which the model can exploit as a shortcut.</p>
+    <p>Ten participants (labelled P2–P12, with gaps) each ate six foods in <strong>separate sessions</strong>, one food per session, 208–660 seconds each. That is 60 sessions in total.</p>
+
+    <h3>How chew ground truth was obtained</h3>
+    <p>A contact microphone recorded chewing sounds. Chew events were annotated from that audio. The audio and the earrings run on <em>different clocks</em>, so each session begins with the participant tapping the earring three times at a known spacing; a matched filter locates those taps in both streams and solves for the offset. Median correction is around 50 ms, but two sessions (P4/broccoli, P5/noodle) were originally misaligned by roughly 14 seconds — a defect that a later rewrite of the tap detector fixed.</p>
+    <p>The left and right earrings also drift relative to each other. Their offset is estimated by cross-correlating the cardiac (heartbeat) component of the two PPG signals, which should be simultaneous in both ears.</p>
+    <p>Both calibrations are documented in <code>pipeline/SYNC_CALIBRATION.md</code> and machine-readable in <code>pipeline/sync_calibration.json</code>.</p>
+
+    <h3>Why PPG carries food information at all</h3>
+    <p>This is worth stating because it is not obvious. Chewing modulates the optical path through the ear and the local blood flow, so the PPG waveform carries the <em>mechanics</em> of chewing — rate, force, rhythm, and how these evolve as a bolus breaks down. Different foods require different chewing patterns. The accelerometer captures the gross motion; the PPG appears to capture something finer. The ablation in section 12 shows that removing slow drift from PPG is worth almost 8 points, which says the useful information sits above ~0.5 Hz and was previously buried under baseline wander.</p>
+  </div>
+</section>
+
+<section id="s4">
+  <div class="sec-head"><div class="sec-num">04</div><h2>Where everything lives</h2></div>
+
+  <h3 class="col">Data</h3>
+  <div class="scroll">
+  <table>
+    <caption>The HuggingFace repository is the source of truth for both the raw recordings and the processed continuous sessions. Access requires an organisation-scoped token; a personal token is not sufficient. The local <code>raw_data/</code> directory is currently <strong>empty</strong> — pull from HuggingFace.</caption>
+    <thead><tr><th>What</th><th>Where</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Raw recordings</td><td class="wrap-cell"><a href="https://huggingface.co/datasets/snowballlab/eating-detection-earring-dataset/tree/main/raw_data">huggingface.co/…/eating-detection-earring-dataset/raw_data</a></td><td class="wrap-cell">per-participant sensor + audio, unaligned</td></tr>
+      <tr class="best"><td>Continuous sessions <b>(use this)</b></td><td class="wrap-cell"><a href="https://huggingface.co/datasets/snowballlab/eating-detection-earring-dataset/tree/main/session_dataset_v2">huggingface.co/…/eating-detection-earring-dataset/session_dataset_v2</a></td><td class="wrap-cell">60 <code>.npz</code> + <code>manifest.json</code>; corrected sync; 20 ms grid. Local mirror: <code>user_study_data/session_dataset_v2/</code>; on Anvil: <code>EatingDetection/data/session_dataset_v2/</code></td></tr>
+      <tr><td>Windowed 4 s (legacy)</td><td class="wrap-cell"><code>EatingDetection/data/sync_data_4_sec/</code></td><td class="wrap-cell">pre-correction; kept only for historical comparison</td></tr>
+      <tr><td>Windowed 8/12/16 s (legacy)</td><td class="wrap-cell"><code>EatingDetection/data/sync_data_{8,12,16}_sec/</code></td><td class="wrap-cell">same caveat</td></tr>
+      <tr class="best"><td>Code repository <b>(use this)</b></td><td class="wrap-cell"><a href="https://github.com/FengYe476/Eating_Detection/tree/shirley-branch">github.com/FengYe476/Eating_Detection</a> — branch <code>shirley-branch</code></td><td class="wrap-cell">everything in this report. Private repo; ask for access. No data committed.</td></tr>
+      <tr><td>Anvil project root</td><td class="wrap-cell"><code>/anvil/projects/x-cis260440/x-qxue1/EatingDetection/</code></td><td class="wrap-cell">code, data, logs, venv, SLURM scripts — where training actually runs</td></tr>
+      <tr><td>Local working copy</td><td class="wrap-cell"><code>~/Documents/Purdue/research/Eating_detection/</code></td><td class="wrap-cell">mirrors code; data partially present</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="col">
+    <h4>What is inside one <code>session_dataset_v2</code> file</h4>
+    <p>Each <code>Study_data_P&lt;n&gt;__&lt;food&gt;.npz</code> holds twelve continuous signal arrays — <code>{R,L}_{ppg_green,ppg_ir,acc_x,acc_y,acc_z,temperature}</code> — plus <code>time_ms</code> (absolute Unix ms on an exact 20 ms grid), <code>chew_times_ms</code> (absolute Unix ms), and a <code>meta</code> JSON string carrying the sync calibration for that session. Coverage is 100% with zero NaNs across all 60 sessions.</p>
+  </div>
+
+  <h3 class="col">Code</h3>
+  <div class="scroll">
+  <table>
+    <caption>Paths are as they appear on <code>shirley-branch</code>; file names link to GitHub. The five files marked <em>inherited</em> define the model and training and were <strong>not modified</strong> during this work — a module-state diff confirmed only two constants differ between the old and new entry paths.</caption>
+    <thead><tr><th>File</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr class="best"><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/build_v2_windows.py">code/food_cnn_8s/build_v2_windows.py</a></td><td class="wrap-cell">Builds every cache: cuts 4 s windows from continuous v2 sessions, applies a PPG variant, applies the guard. <b>Start here.</b></td></tr>
+      <tr class="best"><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/window_guard.py">code/food_cnn_8s/window_guard.py</a></td><td class="wrap-cell">Boundary guard, block-label construction, overlap measurement</td></tr>
+      <tr class="best"><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/experiment_4s_variant.py">code/food_cnn_8s/experiment_4s_variant.py</a></td><td class="wrap-cell">Training entry point; sets only the cache path and the run tag</td></tr>
+      <tr class="best"><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/analyze_variant_agg.py">code/food_cnn_8s/analyze_variant_agg.py</a></td><td class="wrap-cell">K=1 and K=17 scoring with strict 1 s contiguity</td></tr>
+      <tr class="best"><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/analyze_seeds.py">code/food_cnn_8s/analyze_seeds.py</a></td><td class="wrap-cell">Multi-seed comparison, matched sequence starts, noise verdict</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/make_guarded_cache.py">code/food_cnn_8s/make_guarded_cache.py</a></td><td class="wrap-cell">Applies the guard to the legacy cache without other changes</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/experiment_chew_events.py">code/food_cnn_8s/experiment_chew_events.py</a></td><td class="wrap-cell"><em>inherited</em> — models, training loop, GroupKFold, OOF generation</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/experiment_chew_events_dur.py">code/food_cnn_8s/experiment_chew_events_dur.py</a></td><td class="wrap-cell"><em>inherited</em> — derives all duration-dependent constants from D</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/experiment_chew_pool.py">code/food_cnn_8s/experiment_chew_pool.py</a></td><td class="wrap-cell"><em>inherited</em> — legacy loader, cache I/O, block labels</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/experiment_texture3.py">code/food_cnn_8s/experiment_texture3.py</a></td><td class="wrap-cell"><em>inherited</em> — <code>normalize()</code>, channel list, global constants</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/food_cnn_8s/experiment_texture3_v2.py">code/food_cnn_8s/experiment_texture3_v2.py</a></td><td class="wrap-cell"><em>inherited</em> — <code>ResBlock</code>, <code>CROP</code></td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/blob/shirley-branch/code/ppg_filters.py">code/ppg_filters.py</a></td><td class="wrap-cell">Standalone PPG baseline + heartbeat removal used by other pipelines</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/tree/shirley-branch/code/pipeline">code/pipeline/</a></td><td class="wrap-cell">Raw → aligned session builder; tap detection; sync calibration docs</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/tree/shirley-branch/slurm">slurm/</a></td><td class="wrap-cell">35 SLURM job scripts exactly as run on Anvil — useful as worked examples</td></tr>
+      <tr><td><a href="https://github.com/FengYe476/Eating_Detection/tree/shirley-branch/code/food_cnn_8s/results">code/food_cnn_8s/results/</a></td><td class="wrap-cell">Per-run metric summaries (JSON). Prediction arrays (<code>.npz</code>) are not committed — regenerate by training.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Analysis and verification scripts, in <a href="https://github.com/FengYe476/Eating_Detection/tree/shirley-branch/code/food_cnn_8s/analysis"><code>code/food_cnn_8s/analysis/</code></a>. Every number in this report traces to one of these. They are diagnostic tools, not part of the training path — run them to re-check a claim rather than trusting the report.</caption>
+    <thead><tr><th>Script</th><th>Answers</th></tr></thead>
+    <tbody>
+      <tr><td>ppg_ablation_table.py</td><td class="wrap-cell">The section 12 ablation table</td></tr>
+      <tr><td>prediction_diversity.py</td><td class="wrap-cell">Agreement and error correlation vs time lag</td></tr>
+      <tr><td>perclass_peruser_confusion.py</td><td class="wrap-cell">Per-class recall, per-participant accuracy, confusion matrix</td></tr>
+      <tr><td>region_matched_compare.py</td><td class="wrap-cell">Three-way comparison on co-located sequences</td></tr>
+      <tr><td>verify_historical_baseline.py</td><td class="wrap-cell">Reproduces the old 74.91% and measures its overlap</td></tr>
+      <tr><td>confirm_contiguity_rules.py</td><td class="wrap-cell">Old vs strict sequence rule, side by side</td></tr>
+      <tr><td>check_sequence_spans.py</td><td class="wrap-cell">How far the old K=17 sequences exceeded 20 s</td></tr>
+      <tr><td>filter_impulse_support.py</td><td class="wrap-cell">How far the filter reaches in time</td></tr>
+      <tr><td>verify_blocklocal_isolation.py</td><td class="wrap-cell">Proves block-local filtering cannot cross a fold</td></tr>
+      <tr><td>audit_module_state.py</td><td class="wrap-cell">Diffs all module constants across both entry paths</td></tr>
+      <tr><td>audit_cache_fields.py</td><td class="wrap-cell">Field-by-field cache equivalence and matched-population scoring</td></tr>
+      <tr><td>diagnose_window_phase.py</td><td class="wrap-cell">Why v2 windows cannot be matched 1:1 to legacy windows</td></tr>
+      <tr><td>lr_lag_continuous.py</td><td class="wrap-cell">Residual left/right lag per session, cardiac band</td></tr>
+      <tr><td>lr_lag_before_after.py</td><td class="wrap-cell">Left/right alignment before vs after correction</td></tr>
+      <tr><td>inspect_session_dataset_v2.py</td><td class="wrap-cell">Coverage, NaNs, chew counts for all 60 sessions</td></tr>
+      <tr><td>derive_window_eligibility.py</td><td class="wrap-cell">Establishes the ≥3-chews rule from the raw label files</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s5">
+  <div class="sec-head"><div class="sec-num">05</div><h2>Getting set up</h2></div>
+  <div class="col">
+    <p>Training runs on <b>Anvil</b>, Purdue's supercomputer, through the <b>SLURM</b> job scheduler — you submit a script and wait in a queue rather than running interactively. The allocations are <code>cis260440-ai</code> (H100, partition <code>ai</code>) and <code>cis260440-gpu</code> (A100, partition <code>gpu</code>). The <code>ai</code> partition is usually faster to schedule but both queue.</p>
+    <p>A five-fold run of one model takes <strong>9–14 minutes</strong> on one H100. Request 25 minutes, not more — over-requesting wall time lengthens the queue wait substantially for no benefit.</p>
+  </div>
+<pre><code># get the code (private repo — ask for access first)
+git clone -b shirley-branch https://github.com/FengYe476/Eating_Detection.git
+
+# connect (key already configured as host alias "anvil")
+ssh anvil
+
+# environment — already built, just activate
+source /anvil/projects/x-cis260440/x-qxue1/EatingDetection/venv/bin/activate
+# torch 2.13.0+cu130, numpy 2.4.6, scipy 1.17.1, scikit-learn 1.9.0
+
+cd /anvil/projects/x-cis260440/x-qxue1/EatingDetection/code/food_cnn_8s
+export EATINGDET_DATA_ROOT=/anvil/projects/x-cis260440/x-qxue1/EatingDetection/data</code></pre>
+  <div class="col">
+    <p>The data is already in place on Anvil, so the above is enough to start. To fetch it somewhere new — a laptop, a different cluster — pull from HuggingFace. You need an <strong>organisation-scoped</strong> token; a personal token will fail with a permission error even if you can see the repo page.</p>
+  </div>
+<pre><code>pip install huggingface_hub
+export HF_TOKEN=&lt;your org-scoped token&gt;
+
+# just the processed sessions (~65 MB) — this is all the model pipeline needs
+huggingface-cli download snowballlab/eating-detection-earring-dataset \
+    --repo-type dataset --include "session_dataset_v2/*" \
+    --local-dir ./user_study_data
+
+# or from Python
+python - &lt;&lt;'PY'
+from huggingface_hub import snapshot_download
+snapshot_download("snowballlab/eating-detection-earring-dataset",
+                  repo_type="dataset",
+                  allow_patterns="session_dataset_v2/*",
+                  local_dir="./user_study_data")
+PY</code></pre>
+  <div class="col">
+    <p>A SLURM template lives at <code>EatingDetection/run_template.slurm</code>; the many <code>run_*.slurm</code> files at the project root are the actual jobs that produced these results and are useful as worked examples.</p>
+    <p class="m" style="color:var(--ink-3)">Note: the local laptop environment is pinned to an older x86_64 build of torch (2.2.2) and is not interchangeable with the Anvil environment. Do analysis locally, training on Anvil.</p>
+  </div>
+</section>
+
+<section id="s6">
+  <div class="sec-head"><div class="sec-num">06</div><h2>Dataset and window construction</h2></div>
+  <dl class="spec col">
+    <dt>Source</dt><dd><code>session_dataset_v2</code> — 60 sessions, 1,056,997 samples, 23,418 chews, 20 ms grid, 100% coverage, no NaNs</dd>
+    <dt>Rate</dt><dd>50 Hz; 4 s window = 200 samples; <code>ts</code> is the window <em>start</em></dd>
+    <dt>Stride</dt><dd>1 s, cut by sample index from the continuous trace</dd>
+    <dt>Channels</dt><dd>0–4 right ear <span class="m">(ppg_green, ppg_ir, acc_x, acc_y, acc_z)</span>; 5–9 left ear, same order; 10–15 accelerometer jerk. Temperature excluded.</dd>
+    <dt>Jerk</dt><dd><span class="m">np.diff(acc[2,3,4,7,8,9], prepend=first sample)</span></dd>
+    <dt>Labels</dt><dd><span class="m">broccoli 0, cabbage 1, beef 2, chicken 3, noodle 4, rice 5</span></dd>
+  </dl>
+
+  <div class="col">
+    <h3>Which windows count as "eating"</h3>
+    <p>The legacy pipeline kept windows tagged <code>eating_label == 1</code>. Reading the raw label files directly, that tag turns out to be a pure function of chew count: label 0 ⟺ 0 chews, label 2 ⟺ 1–2 chews, label 1 ⟺ ≥3 chews, with zero exceptions in 3,136 rows. The cached windows agree — the minimum chew count is exactly 3.</p>
+    <p>Eligibility is therefore re-derived as <strong>≥3 chews inside <span class="m">[ts, ts+4000)</span></strong>: the same rule, now driven by corrected chew times. That yields 16,276 windows, reduced to <strong>15,185</strong> after the guard.</p>
+    <p>Reusing the legacy timestamps verbatim was rejected — under corrected chew times it leaves 64 of 141 windows in P5/noodle and 39 of 292 in P4/broccoli with <em>zero</em> chews, and the event-based models cannot read those out at all.</p>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Class balance after guarding. Noodle is the minority class and remains the hardest.</caption>
+    <thead><tr><th>Food</th><th>broccoli</th><th>cabbage</th><th>beef</th><th>chicken</th><th>noodle</th><th>rice</th><th>total</th></tr></thead>
+    <tbody><tr><td>Windows</td><td>2,414</td><td>2,612</td><td>2,643</td><td>2,894</td><td>1,982</td><td>2,640</td><td>15,185</td></tr></tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s7">
+  <div class="sec-head"><div class="sec-num">07</div><h2>Split protocol</h2></div>
+  <div class="col">
+    <p><code>GroupKFold(n_splits=5)</code> — five-fold cross-validation that keeps each <em>group</em> intact rather than splitting it — grouped on <span class="m">block = "{user}|b{floor((ts − user_t0)/60000)}"</span> — 60-second blocks, per participant, 365 blocks. Validation is 20% of the training blocks drawn per fold with <span class="m">rng(seed + fold)</span>, block-disjoint from training. Test-fold sizes: <span class="m">3036 / 3036 / 3038 / 3037 / 3038</span>.</p>
+    <p><span class="chip verified">verified</span> <strong>This is user-dependent, not LOSO.</strong> All five test folds contain all ten participants — the model has seen other 60-second blocks from the same person. Numbers here therefore say nothing about a new wearer, and are not comparable to LOSO figures in the literature. See section 18.</p>
+
+    <h3>LOSO protocol (now run)</h3>
+    <p><code>LeaveOneGroupOut(groups=user)</code> — 10 folds, one per participant (P2–P5, P7–P12), each training on the other nine and testing on the held-out one. Everything else — model, augmentation, optimiser, the block-sampled 20%-of-training validation carve-out — is unchanged from the GroupKFold protocol above; only the outer split changes, and the held-out participant is fully absent from both train and validation in every fold, so this is a strict person-independent evaluation. Implementation: <code>experiment_chew_events.py run_loso</code> / <code>run_one_loso()</code>, run via <code>experiment_4s_variant.py &lt;variant&gt; run_loso &lt;model&gt; 6class 42</code>, aggregated by <code>analyze_variant_agg_loso.py</code>.</p>
+
+    <div class="scroll">
+    <table>
+      <caption>rawhp_blk under LOSO, seed 42. Chance = 16.67%.</caption>
+      <thead><tr><th>Setting</th><th>n</th><th>Accuracy</th><th>Macro-F1</th></tr></thead>
+      <tbody>
+        <tr><td>event_gated, OOF (whole set)</td><td>15,185</td><td>16.09%</td><td>15.31%</td></tr>
+        <tr><td>event_gru, OOF (whole set)</td><td>15,185</td><td>17.54%</td><td>17.14%</td></tr>
+        <tr><td>Ensemble, K=1</td><td>15,022</td><td>16.49%</td><td>16.04%</td></tr>
+        <tr><td>Ensemble, K=1 (matched starts)</td><td>5,773</td><td>16.37%</td><td>15.91%</td></tr>
+        <tr><td><strong>Ensemble, K=17 / 20 s</strong></td><td>5,773</td><td><strong>14.91%</strong></td><td><strong>14.67%</strong></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Per-fold spread is large — <code>event_gated</code> 17.11% ±6.09 pt, <code>event_gru</code> 17.19% ±5.85 pt across the 10 held-out participants — consistent with a model latching onto person-specific structure rather than a food signal that would generalise more uniformly. Note K=17 is <em>worse</em> than K=1 here, the opposite of the +7.55 pt the same aggregation buys under the user-dependent split (§2) — with no person-generalising signal underneath, averaging more windows just averages noise toward the fold's per-participant baseline rather than toward the correct class.</p>
+
+    <h3>The boundary guard</h3>
+    <p>Consecutive windows are 1 s apart but 4 s long, so they share 3 seconds of raw signal. Because folds are assigned by block, adjacent blocks routinely land in different folds — so without protection a test window can share most of its signal with a training window.</p>
+    <p>The guard keeps a window only when <span class="m">ts − block_start ≥ 4000 ms</span>. It uses 4,000 ms rather than the <span class="m">(D−1)×1000 = 3000</span> the old convention implies, because 3,000 ms suffices only on an exact 1 s grid and real spacings run 981–1019 ms. Block 0 is exempt, which preserves each participant's <span class="m">t0</span> and leaves every block label unchanged — asserted in code, not assumed.</p>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Raw-sample overlap between training and test, measured as same-participant windows closer than 4,000 ms.</caption>
+    <thead><tr><th>Dataset</th><th>Windows</th><th>Overlapping test windows</th><th>Rate</th><th>Min train↔test gap</th></tr></thead>
+    <tbody>
+      <tr><td>Legacy, unguarded</td><td>15,392</td><td>1,198</td><td class="num-neg">7.78%</td><td>999 ms</td></tr>
+      <tr><td>Legacy, guarded</td><td>14,366</td><td>0</td><td class="num-pos">0.00%</td><td>4,001 ms</td></tr>
+      <tr><td>v2, unguarded</td><td>16,276</td><td>1,214</td><td class="num-neg">7.46%</td><td>1,000 ms</td></tr>
+      <tr class="best"><td>v2, guarded <b>(current)</b></td><td>15,185</td><td>0</td><td>0.00%</td><td>5,000 ms</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s8">
+  <div class="sec-head"><div class="sec-num">08</div><h2>Preprocessing</h2></div>
+  <dl class="spec col">
+    <dt>Normalisation</dt><dd><code>cfs</code> (the code's name for <b>c</b>entre + <b>f</b>old <b>s</b>td) — per-window mean-centre, then divide by the <em>training-fold</em> per-channel standard deviation. Fitted on training only.</dd>
+    <dt>Crop</dt><dd>160 of 200 samples. Random crop in training, centre crop at validation and test.</dd>
+    <dt>Augmentation</dt><dd>Training only: time warp ×0.9–1.1 at p=0.5 → random crop → per-channel amplitude scale 0.85–1.15 → Gaussian noise at 3% of per-channel sd.</dd>
+    <dt>Accelerometer</dt><dd>Untouched by every variant — asserted bit-identical at cache build.</dd>
+  </dl>
+
+  <div class="col">
+    <h3>The four PPG variants</h3>
+    <p>Filtering is applied to the <strong>continuous session signal before any window is cut</strong>. Sessions run 208–660 s, so a 0.5 Hz high-pass has ample settling room. This matters: filtering each 4-second window independently leaves a median error of about 1.6× the signal's own standard deviation against a continuous reference, because the filter's ~2 s settling time is comparable to the window itself. Reflect padding barely helps.</p>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Variant names decompose as <code>raw</code> (keep the original channels) + <code>hp</code> (add or substitute a high-pass copy) + <code>_blk</code> (filter each 60 s block independently rather than across the whole session). So <b><code>rawhp_blk</code> = raw channels + block-locally high-passed PPG channels.</b> All variants share one window set; each build asserts that <code>ts</code>, <code>y3</code>, <code>user</code>, <code>block</code>, <code>food</code> and <code>chews</code> match raw and that accelerometer and jerk are bit-identical, so the ablation is a clean A/B on PPG values alone.</caption>
+    <thead><tr><th>Variant</th><th>Name reads as</th><th>Ch</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>raw</td><td>—</td><td>16</td><td class="wrap-cell">none — the baseline</td></tr>
+      <tr><td>hp</td><td>high-pass</td><td>16</td><td class="wrap-cell">PPG <em>replaced</em> by a 0.5 Hz 4th-order Butterworth high-pass, filtered across the whole session</td></tr>
+      <tr><td>hp_blk</td><td>high-pass, block-local</td><td>16</td><td class="wrap-cell">same, but filtered within each 60 s block independently</td></tr>
+      <tr><td>rawhp</td><td>raw + high-pass</td><td>20</td><td class="wrap-cell">original 16 channels <em>kept</em>, 4 high-passed PPG channels appended</td></tr>
+      <tr class="best"><td>rawhp_blk</td><td>raw + high-pass, block-local</td><td>20</td><td class="wrap-cell">original 16 kept, 4 block-locally high-passed PPG appended — <b>the best configuration</b></td></tr>
+      <tr><td>detrend</td><td>—</td><td>16</td><td class="wrap-cell">PPG minus a 2 s centred moving median</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="col">
+    <h3>Why "block-local" exists</h3>
+    <p>Continuous filtering creates a problem the guard does not cover: a window's <em>filtered</em> samples depend on <em>raw</em> samples outside that window. The impulse response of this filter chain puts 99% of its energy within ±2,860 ms and 99.9% within ±4,840 ms.</p>
+    <p>The guard separates training and test window <em>start times</em> by ≥4,000 ms — but windows are themselves 4,000 ms long, so a test window <span class="m">[t, t+4000)</span> and a training window <span class="m">[t+4000, t+8000)</span> share no raw samples yet sit immediately adjacent. The test window's filtered edge therefore draws on training raw samples at near-zero distance.</p>
+    <p>The <code>_blk</code> variants filter each 60-second block independently. Blocks map one-to-one onto folds, so a filtered value depends only on raw samples inside a single fold.</p>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Influence of perturbing one raw sample near a fold boundary on the filtered signal in the <em>adjacent</em> fold, as a fraction of the perturbation. Verified by direct perturbation, not by argument.</caption>
+    <thead><tr><th>Perturbation, before boundary</th><th>Session-wide</th><th>Block-local</th></tr></thead>
+    <tbody>
+      <tr><td>20 ms</td><td class="num-neg">2.051%</td><td class="num-pos">0</td></tr>
+      <tr><td>200 ms</td><td class="num-neg">1.890%</td><td class="num-pos">0</td></tr>
+      <tr><td>1 s</td><td>0.276%</td><td class="num-pos">0</td></tr>
+      <tr><td>4 s</td><td>0.007%</td><td class="num-pos">0</td></tr>
+      <tr><td>8 s</td><td>0.000%</td><td class="num-pos">0</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note">
+    <span class="lbl">Non-causal</span>
+    <p>The filter uses <code>sosfiltfilt</code>, which runs forward and backward and therefore uses <em>future</em> samples. That is valid for offline analysis but impossible in a real-time system. A causal re-implementation is required before any deployment claim, and its accuracy cost is unmeasured.</p>
+  </div>
+</section>
+
+<section id="s9">
+  <div class="sec-head"><div class="sec-num">09</div><h2>Model and training</h2></div>
+  <div class="col">
+    <p><code>ChewEventResNet1D</code>. Stem <span class="m">Conv1d(C→32, k=7)</span> + BatchNorm + ReLU, then five residual blocks <span class="m">32→32→64→64→128→128</span>, each stride-2, producing a feature map of <span class="m">(B, 128, 5)</span> at 640 ms per bin.</p>
+    <p>The distinguishing idea: rather than pooling over the whole window, the model reads out features <strong>at the annotated chew times</strong>. Each chew becomes a 256-d embedding (mean and max concatenated over a ±1-bin span), and those embeddings are then aggregated. Head: <span class="m">Dropout(0.4) → Linear(→96) → ReLU → Dropout(0.2) → Linear(→6)</span>.</p>
+    <p>Note this means the model <strong>requires chew timestamps at inference</strong>. In deployment those would come from a chew detector, not ground-truth annotation — an important caveat for the system as a whole.</p>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>The reported result is the equal-weight average of both models' softmax outputs. Neither alone reaches the ensemble figure.</caption>
+    <thead><tr><th>Model</th><th>Aggregator over chews</th><th>Head input</th><th>Params (16 ch)</th><th>Params (20 ch)</th></tr></thead>
+    <tbody>
+      <tr><td>event_gated</td><td>gated attention, hidden 64</td><td>256</td><td>443,847</td><td>444,743</td></tr>
+      <tr><td>event_gru</td><td>GRU (gated recurrent unit), hidden 32, 1 layer</td><td>32</td><td>417,222</td><td>418,118</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <dl class="spec col">
+    <dt>Optimiser</dt><dd>Adam, lr 1e-3, weight decay 1e-4, batch 64, no scheduler</dd>
+    <dt>Budget</dt><dd>80 epochs, patience 12. An earlier 12-epoch / patience-3 setting caused severe undertraining and is obsolete — do not reintroduce it.</dd>
+    <dt>Loss</dt><dd>Cross-entropy with inverse-frequency class weights, recomputed per fold</dd>
+    <dt>Checkpoint</dt><dd>Highest validation accuracy on the centre-cropped, un-augmented validation set</dd>
+    <dt>Seeds</dt><dd>Base seed 42; per-fold seed <span class="m">42 + fold_index</span></dd>
+  </dl>
+</section>
+
+<section id="s10">
+  <div class="sec-head"><div class="sec-num">10</div><h2>How it is evaluated</h2></div>
+  <div class="col">
+    <p>Predictions are out-of-fold. Windows are grouped into bouts — same participant, consecutive windows with gaps ≤10 s — and the evaluation pool is fixed once at bouts holding ≥17 windows.</p>
+    <p>Every K-window sequence must be <strong>contiguous at the 1 s stride</strong>: each internal gap ≤1,100 ms. This is what makes the 20-second claim true rather than approximately true — the realised span is reported as median <em>and</em> maximum, both 20.0 s. Aggregation is an equal-weight mean of the 17 probability vectors, then argmax.</p>
+    <h3>Keeping populations comparable</h3>
+    <p>Within a variant the population is identical across K, so the K-curve carries no selection effect. Across the four preprocessing variants the population is <em>bit-identical</em>, because filtering cannot change eligibility. Across the three dataset settings in section 11 the populations necessarily differ, so two matched comparisons were added: an <strong>exact</strong> one where the window sets nest, and a <strong>region-matched</strong> one where they do not.</p>
+    <p>Exact matching against the v2 rebuild is impossible for a specific and benign reason — a 1-second phase offset, not changed eligibility. 93.3% of v2 windows have a legacy window within 500 ms but only 20.9% within 60 ms, spread near-uniformly across 0–500 ms. The v2 grid is anchored at session start; the legacy windowing used its own phase.</p>
+  </div>
+</section>
+
+<section id="s11">
+  <div class="sec-head"><div class="sec-num">11</div><h2>Results — dataset progression</h2></div>
+  <div class="scroll">
+  <table>
+    <caption>Three seeds each, mean ± sd, each setting on its own contiguous K=17 population.</caption>
+    <thead><tr><th>Setting</th><th>Windows</th><th>Sequences</th><th>K=1</th><th>K=17 / 20 s</th></tr></thead>
+    <tbody>
+      <tr><td>Original dataset baseline (no boundary guard)</td><td>15,392</td><td>7,419</td><td>59.73% ±0.42</td><td>73.70% ±1.20</td></tr>
+      <tr><td>Original dataset + boundary guard</td><td>14,366</td><td>4,924</td><td>54.58% ±0.51</td><td>66.15% ±0.95</td></tr>
+      <tr class="best"><td>Corrected-sync dataset + boundary guard</td><td>15,185</td><td>5,773</td><td>61.41% ±0.89</td><td>76.52% ±1.03</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Guard effect on <em>identical</em> sequence starts — all 4,924 guarded sequences are also valid original-dataset sequences. Per-seed ranges do not overlap (70.37–73.03 against 65.11–66.98).</caption>
+    <thead><tr><th>Setting</th><th>K=1</th><th>K=17</th></tr></thead>
+    <tbody>
+      <tr><td>Original dataset baseline</td><td>58.08% ±1.09</td><td>71.74% ±1.33</td></tr>
+      <tr><td>Original dataset + boundary guard</td><td>54.58% ±0.51</td><td>66.15% ±0.95</td></tr>
+      <tr><td><strong>Delta</strong></td><td class="num-neg">−3.50 pt</td><td class="num-neg">−5.60 pt</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note">
+    <span class="lbl">Confound that cannot be removed</span>
+    <p>The guard drops 1,026 windows from <em>training</em> as well as evaluation, so −5.60 pt conflates "no longer training on overlapping windows" with "6.7% less training data". The dropped windows are precisely the overlap-creating ones, so the two are inseparable by construction. State it as: removing the overlapping windows costs 5.60 pt at K=17.</p>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Region-matched three-way comparison — sequences co-located within ±600 ms across all three settings. Co-located, not identical.</caption>
+    <thead><tr><th>Setting</th><th>Sequences</th><th>K=1</th><th>K=17</th><th>K=17 macro-F1</th></tr></thead>
+    <tbody>
+      <tr><td>Original dataset baseline</td><td>4,583</td><td>57.60% ±1.03</td><td>71.15% ±1.26</td><td>69.82% ±1.14</td></tr>
+      <tr><td>Original dataset + boundary guard</td><td>4,583</td><td>53.76% ±0.50</td><td>65.28% ±1.22</td><td>63.44% ±0.96</td></tr>
+      <tr class="best"><td>Corrected-sync + boundary guard</td><td>4,613</td><td>61.10% ±0.76</td><td>76.35% ±1.81</td><td>74.87% ±2.49</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="col">
+    <p><strong>The corrected-sync dataset more than repays the guard's cost.</strong> At 76.52% ±1.03 with zero overlap it beats the original leaky baseline's 73.70% ±1.20, with non-overlapping seed ranges.</p>
+  </div>
+</section>
+
+<section id="s12">
+  <div class="sec-head"><div class="sec-num">12</div><h2>Results — PPG preprocessing ablation</h2></div>
+  <div class="scroll">
+  <table>
+    <caption>Seed 42, fixed population of 5,773 sequences identical across every row, zero cross-fold overlap. "vs raw" compares against the seed-42 raw value.</caption>
+    <thead><tr><th>Variant</th><th>Filtering</th><th>Ch</th><th>K=1</th><th>K=17 / 20 s</th><th>K=17 macro-F1</th><th>vs raw</th></tr></thead>
+    <tbody>
+      <tr><td>raw</td><td>none</td><td>16</td><td>61.01%</td><td>75.45%</td><td>73.38%</td><td>—</td></tr>
+      <tr><td>hp</td><td>session-wide</td><td>16</td><td>65.10%</td><td>77.72%</td><td>76.73%</td><td class="num-pos">+2.27</td></tr>
+      <tr><td>hp_blk</td><td>block-local</td><td>16</td><td>66.64%</td><td>81.43%</td><td>80.95%</td><td class="num-pos">+5.98</td></tr>
+      <tr><td>rawhp</td><td>session-wide</td><td>20</td><td>67.90%</td><td>82.50%</td><td>81.21%</td><td class="num-pos">+7.05</td></tr>
+      <tr class="best"><td>rawhp_blk</td><td>block-local</td><td>20</td><td>69.83%</td><td>83.01%</td><td>82.81%</td><td class="num-pos">+7.55</td></tr>
+      <tr><td>detrend</td><td>session-wide</td><td>16</td><td>63.97%</td><td>77.79%</td><td>76.65%</td><td class="num-pos">+2.34</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="col">
+    <p><strong>Removing slow drift from PPG is the single biggest win found so far.</strong> Both block-local variants beat their session-wide twins, by +3.71 and +0.51 — which settles the leakage worry in the opposite direction from the concern that motivated the test. Had session-wide filtering been gaining accuracy by smearing training-fold information into test windows, closing that pathway would have lowered the score. It raised it.</p>
+    <p>Keeping the raw channels <em>alongside</em> the filtered ones is worth about 1.6 pt over replacing them (83.01 vs 81.43), so the two views are complementary rather than redundant.</p>
+  </div>
+
+  <h3 class="col">Mechanism: better predictions, not more diverse ones</h3>
+  <div class="scroll">
+  <table>
+    <caption>Agreement and error correlation between predictions separated by a given time lag, fixed population, seed 42.</caption>
+    <thead><tr><th>Variant</th><th>Lag</th><th>Agreement</th><th>r(correct)</th><th>r(p_true)</th></tr></thead>
+    <tbody>
+      <tr><td>raw</td><td>1 s</td><td>71.5%</td><td>0.593</td><td>0.756</td></tr>
+      <tr><td>raw</td><td>2 s</td><td>61.0%</td><td>0.425</td><td>0.583</td></tr>
+      <tr><td>raw</td><td>4 s</td><td>55.9%</td><td>0.338</td><td>0.460</td></tr>
+      <tr><td>raw</td><td>8 s</td><td>54.5%</td><td>0.310</td><td>0.430</td></tr>
+      <tr><td>hp_blk</td><td>1 s</td><td>76.1%</td><td>0.591</td><td>0.756</td></tr>
+      <tr><td>hp_blk</td><td>4 s</td><td>61.0%</td><td>0.295</td><td>0.422</td></tr>
+      <tr class="best"><td>rawhp_blk</td><td>1 s</td><td>77.5%</td><td>0.586</td><td>0.754</td></tr>
+      <tr><td>rawhp_blk</td><td>2 s</td><td>68.9%</td><td>0.419</td><td>0.568</td></tr>
+      <tr><td>rawhp_blk</td><td>4 s</td><td>64.4%</td><td>0.325</td><td>0.445</td></tr>
+      <tr><td>rawhp_blk</td><td>8 s</td><td>64.7%</td><td>0.327</td><td>0.445</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="col">
+    <p>Preprocessing improves <strong>the quality of each individual 4-second prediction</strong>, and only that. K=1 rises 61.01% → 69.83%, a gain of 8.82 pt, while <span class="m">r(correct)</span> at the 1 s stride stays flat (0.593 → 0.586) and adjacent agreement actually <em>rises</em>. Predictions became slightly more redundant, not less; the 20-second aggregate improved because its inputs did.</p>
+    <p>On redundancy: at <span class="m">r ≈ 0.59</span> and <span class="m">K = 17</span> the variance-reduction expression <span class="m">N/(1+(N−1)r)</span> gives an effective vote count near 1.7 — yet aggregation still contributes <strong>+13.18 pt</strong> (69.83 → 83.01). Treat that expression as an intuition about redundancy, not a ceiling.</p>
+  </div>
+</section>
+
+<section id="s13">
+  <div class="sec-head"><div class="sec-num">13</div><h2>Best configuration in detail</h2></div>
+  <div class="scroll">
+  <table>
+    <caption>Per-class recall at K=17. Noodle — the minority class and previously the clear failure mode — gains 26.1 pt.</caption>
+    <thead><tr><th>Class</th><th>broccoli</th><th>cabbage</th><th>beef</th><th>chicken</th><th>noodle</th><th>rice</th></tr></thead>
+    <tbody>
+      <tr><td>raw</td><td>76.1%</td><td>76.7%</td><td>91.1%</td><td>78.6%</td><td class="num-neg">48.0%</td><td>68.4%</td></tr>
+      <tr class="best"><td>rawhp_blk</td><td>81.4%</td><td>80.5%</td><td>90.2%</td><td>86.6%</td><td>74.1%</td><td>80.2%</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Per-participant accuracy at K=17. Gains are broad but uneven: P7 +25.1 and P12 +17.8, while P4 drops 6.3 and P2 drops 7.1. P3 and P9 stay far below the rest under both variants.</caption>
+    <thead><tr><th>Participant</th><th>P2</th><th>P3</th><th>P4</th><th>P5</th><th>P7</th><th>P8</th><th>P9</th><th>P10</th><th>P11</th><th>P12</th></tr></thead>
+    <tbody>
+      <tr><td>raw</td><td>92.5%</td><td class="num-neg">50.9%</td><td>74.8%</td><td>78.6%</td><td>63.0%</td><td>78.7%</td><td class="num-neg">46.5%</td><td>83.2%</td><td>99.2%</td><td>76.9%</td></tr>
+      <tr class="best"><td>rawhp_blk</td><td>85.4%</td><td class="num-neg">51.1%</td><td>68.5%</td><td>81.5%</td><td>88.1%</td><td>85.9%</td><td class="num-neg">54.9%</td><td>90.9%</td><td>100.0%</td><td>94.7%</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="scroll">
+  <table class="cm">
+    <caption>Confusion matrix for the best configuration at K=17, rows true and columns predicted. Dominant residual errors: broccoli→chicken (88), cabbage→beef (85), chicken→rice (78), rice→cabbage (62). Errors do not respect the three texture groups, which is itself informative.</caption>
+    <thead><tr><th>true \ pred</th><th>broccoli</th><th>cabbage</th><th>beef</th><th>chicken</th><th>noodle</th><th>rice</th></tr></thead>
+    <tbody>
+      <tr><td>broccoli</td><td class="d" style="background:var(--shade-4)">737</td><td>0</td><td style="background:var(--shade-1)">48</td><td style="background:var(--shade-2)">88</td><td style="background:var(--shade-1)">32</td><td>0</td></tr>
+      <tr><td>cabbage</td><td style="background:var(--shade-1)">24</td><td class="d" style="background:var(--shade-4)">904</td><td style="background:var(--shade-2)">85</td><td style="background:var(--shade-1)">35</td><td>19</td><td style="background:var(--shade-1)">56</td></tr>
+      <tr><td>beef</td><td>1</td><td style="background:var(--shade-1)">26</td><td class="d" style="background:var(--shade-4)">942</td><td style="background:var(--shade-1)">54</td><td>0</td><td style="background:var(--shade-1)">21</td></tr>
+      <tr><td>chicken</td><td style="background:var(--shade-1)">34</td><td style="background:var(--shade-1)">24</td><td style="background:var(--shade-1)">23</td><td class="d" style="background:var(--shade-4)">1042</td><td>2</td><td style="background:var(--shade-2)">78</td></tr>
+      <tr><td>noodle</td><td>13</td><td style="background:var(--shade-1)">30</td><td>5</td><td style="background:var(--shade-1)">47</td><td class="d" style="background:var(--shade-3)">418</td><td style="background:var(--shade-1)">51</td></tr>
+      <tr><td>rice</td><td style="background:var(--shade-1)">23</td><td style="background:var(--shade-1)">62</td><td style="background:var(--shade-1)">41</td><td style="background:var(--shade-1)">59</td><td>0</td><td class="d" style="background:var(--shade-4)">749</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Single-model out-of-fold accuracy at the window level, before ensembling or aggregation.</caption>
+    <thead><tr><th>Variant</th><th>event_gated</th><th>event_gru</th><th>Fold accuracies (gated)</th></tr></thead>
+    <tbody>
+      <tr><td>raw</td><td>57.41%</td><td>56.82%</td><td>0.605 / 0.553 / 0.624 / 0.584 / 0.504</td></tr>
+      <tr><td>hp_blk</td><td>63.18%</td><td>62.93%</td><td>0.713 / 0.633 / 0.578 / 0.656 / 0.579</td></tr>
+      <tr class="best"><td>rawhp_blk</td><td>63.71%</td><td>65.35%</td><td>0.717 / 0.655 / 0.629 / 0.627 / 0.559</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s14">
+  <div class="sec-head"><div class="sec-num">14</div><h2>Three bugs found, and the lesson</h2></div>
+  <div class="col">
+    <p>The previous headline for this task was 74.91%. Auditing it against the saved code and artifacts turned up three problems. They are recorded here because the same mistakes are easy to repeat.</p>
+  </div>
+  <div class="scroll">
+  <table>
+    <caption>Each was verified from saved files, not inferred from a description of the pipeline.</caption>
+    <thead><tr><th>Bug</th><th>How it was found</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="wrap-cell">Boundary guard never applied</td>
+        <td class="wrap-cell">Four sibling loaders apply a block buffer; the one this pipeline uses did not. 7.78% of test windows had a training neighbour under 4,000 ms.</td>
+        <td class="wrap-cell"><code>window_guard.py</code></td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Training on pre-correction sync data</td>
+        <td class="wrap-cell">File dates: <code>sync_data_4_sec</code> 2026-08-04 vs <code>session_dataset_v2</code> 2026-08-09. Residual L/R lag up to 180 ms confirmed it.</td>
+        <td class="wrap-cell">rebuild from v2</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">K=17 sequences exceeded the 20 s budget</td>
+        <td class="wrap-cell">"Consecutive" was not "contiguous". 39.7% of sequences spanned &gt;20.5 s; median 20.0 s but mean 22.1 s and max 39.0 s.</td>
+        <td class="wrap-cell">strict 1 s contiguity</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="col">
+    <p><strong>The lesson</strong>: each bug hid behind a plausible-looking summary statistic. The median span was exactly 20.0 s. The guard constant existed in the code and was simply never read. The dataset directory had the right name. Every claim in this report is therefore backed by a script in <code>analysis/</code> that re-derives it from the saved artifacts — please use them rather than trusting the tables.</p>
+  </div>
+</section>
+
+<section id="s15">
+  <div class="sec-head"><div class="sec-num">15</div><h2>Caveats and open questions</h2></div>
+  <div class="col">
+    <ul>
+      <li><span class="chip single">single seed</span> <strong>Every filtered variant is one seed.</strong> Seeds 43/44 queued for <code>hp_blk</code> and <code>rawhp_blk</code>; <code>raw</code> has three.</li>
+      <li><span class="chip open">unexplained</span> <strong>Why block-local beats session-wide is not understood.</strong> The two should differ only within ~±5 s of each 60 s boundary — roughly 17% of a 300 s session — yet the gap is 3.71 pt for <code>hp</code>. Hypothesis: re-establishing the baseline per block suppresses slow session-level drift, where session and contact-state shortcuts live. Untested, and it cuts both ways — block-local processing is aligned with the fold structure, so it must be checked that it is not <em>introducing</em> block-aligned structure the model exploits.</li>
+      <li><strong>User-dependent, not LOSO.</strong> Every fold sees all ten participants. These numbers say nothing about an unseen wearer and are not comparable to LOSO results elsewhere. <strong>Now measured (§7, §18): 14.91% at K=17, at/below the 16.67% chance rate</strong> — the 83.01% headline is largely person-specific fit, not food identity that transfers to a new wearer. This matches two independent findings on this same population from the food-classification side-project (outputs-feng's 32 LOSO runs top out at 18.4%; results-shirley's own LOSO gets 16.08%, nearly identical to this run's 16.09% single-model figure).</li>
+      <li><strong>Chew timestamps are ground truth at inference.</strong> The model reads out features at annotated chew times. A deployed system would need a chew detector, and its errors would propagate.</li>
+      <li><strong>Non-causal filter.</strong> <code>sosfiltfilt</code> uses future samples.</li>
+      <li><strong>Guard confound.</strong> The −5.60 pt guard effect is inseparable from the 6.7% training-data reduction.</li>
+      <li><strong>Per-session L/R offsets.</strong> The correction is a per-participant constant; residual per-session variation reaches 572 ms (P11), 352 ms (P4), 263 ms (P7). P7 has a trustworthy 140 ms median residual (cardiac correlation 0.936).</li>
+      <li><strong>P4's right-ear PPG carries almost no cardiac pulse</strong>, so its L/R offset is unmeasurable rather than mis-measured, and five of its channels are of doubtful value.</li>
+      <li><strong>P3 and P9 sit at 51.1% and 54.9%</strong>, barely moved by preprocessing. Whatever limits them is not PPG drift.</li>
+      <li><strong>The 4 s / K=17 operating point was chosen on the old, leaky dataset.</strong> It has not been re-verified on the corrected one.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="s16">
+  <div class="sec-head"><div class="sec-num">16</div><h2>Everything tried, and what it gave</h2></div>
+  <div class="col">
+    <p>A ledger of every technique attempted across the project, with its measured effect. Most of these are dead ends — recorded so nobody repeats them.</p>
+  </div>
+
+  <div class="note">
+    <span class="lbl">Read within rows, not across them</span>
+    <p>These experiments ran under <em>different</em> protocols, window lengths and tasks — some 6-class, some 3-class, some before the boundary guard and sync corrections, some on the short training budget. The <strong>delta within each row is meaningful; absolute numbers across rows are not comparable.</strong> The task and protocol are stated for every entry. Only section 12's ablation rows share one fixed population.</p>
+  </div>
+
+  <h3 class="col">What worked</h3>
+  <div class="scroll">
+  <table>
+    <caption>Techniques that produced a real gain, largest first.</caption>
+    <thead><tr><th>Technique</th><th>Task / protocol</th><th>Measured effect</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr class="best">
+        <td class="wrap-cell">Temporal aggregation of sliding windows (K=1 → K=17 over 20 s, equal-weight probability mean)</td>
+        <td class="wrap-cell">6-class, current protocol</td>
+        <td class="wrap-cell">61.41% → 76.52% on raw (<b>+15.11</b>, 3 seeds); 69.83% → 83.01% on <code>rawhp_blk</code> (<b>+13.18</b>)</td>
+        <td class="wrap-cell"><b>The single largest lever in the project.</b> Simple averaging; nothing learned.</td>
+      </tr>
+      <tr class="best">
+        <td class="wrap-cell">Corrected audio and left/right synchronisation (rebuild from <code>session_dataset_v2</code>)</td>
+        <td class="wrap-cell">6-class, guarded, 3 seeds</td>
+        <td class="wrap-cell">66.15% → 76.52% at K=17 (<b>+10.37</b>)</td>
+        <td class="wrap-cell">Data quality beat every architectural change tried.</td>
+      </tr>
+      <tr class="best">
+        <td class="wrap-cell">PPG high-pass as <em>extra</em> channels, block-local (<code>rawhp_blk</code>)</td>
+        <td class="wrap-cell">6-class, current protocol, seed 42</td>
+        <td class="wrap-cell">75.45% → 83.01% at K=17 (<b>+7.55</b>); K=1 61.01% → 69.83%</td>
+        <td class="wrap-cell">Best preprocessing result. Improves each window, not prediction diversity.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Training budget 12 epochs / patience 3 → 80 / 12</td>
+        <td class="wrap-cell">6-class, bout-onset, seed 42</td>
+        <td class="wrap-cell">8 s: 48.42% → 54.74% (<b>+6.32</b>); 16 s: 52.63% → 58.42% (<b>+5.79</b>); 20 s: 52.63% → 57.37% (<b>+4.74</b>)</td>
+        <td class="wrap-cell">This was a bug, not a tuning choice. Never reintroduce the short budget.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Left/right earring fusion by averaging two separately-trained models' probabilities</td>
+        <td class="wrap-cell">6-class, window level, old protocol</td>
+        <td class="wrap-cell">right only 58.24%, left only 52.06% → averaged <b>63.58%</b> (<b>+5.34</b> over right alone); at K=20, 71.26% → 73.62% (<b>+2.36</b>)</td>
+        <td class="wrap-cell">Clear gain, and this is only <em>late</em> fusion — architectural fusion is still untried.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Shorter windows under a fixed 20 s budget</td>
+        <td class="wrap-cell">6-class, old protocol</td>
+        <td class="wrap-cell">W=4/K=17 <b>74.91%</b>; W=12/K=9 71.54%; W=16/K=5 67.61%; W=8/K=13 67.12%</td>
+        <td class="wrap-cell">More short windows beats fewer long ones. <em>Not yet re-verified on corrected data.</em></td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Raw 500 ms chew segments instead of feature-map event readout</td>
+        <td class="wrap-cell">6-class, 8 s and 16 s, old protocol</td>
+        <td class="wrap-cell">8 s: 55.81% → 58.52% (<b>+2.71</b>); 16 s reached 63.43%</td>
+        <td class="wrap-cell">Modest but real. Not carried into the current pipeline.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 class="col">What did not work</h3>
+  <div class="scroll">
+  <table>
+    <caption>Techniques that gave nothing or hurt. Each was a reasonable idea; the measurement is why it was dropped.</caption>
+    <thead><tr><th>Technique</th><th>Task / protocol</th><th>Measured effect</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="wrap-cell">Per-chew classification then aggregating chew predictions</td>
+        <td class="wrap-cell">6-class, long budget</td>
+        <td class="wrap-cell">1 chew 61.58% → 20 chews 59.49%; all chews within 20 s 62.11% (<b>+0.53 over a single chew</b>)</td>
+        <td class="wrap-cell"><b>Aggregating 20 chews is no better than 1.</b> Consecutive chew predictions have r(correct) ≈ 0.96, flat with lag — they are near-duplicates. This is the sharpest negative result in the project, and it is what makes window aggregation's success interesting.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Bout-onset early recognition (predict at a ≥5 s pause-defined onset)</td>
+        <td class="wrap-cell">6-class, K=4 contiguous chunks + 20 s guard</td>
+        <td class="wrap-cell">Best 58.42% at 16 s, versus 76.52% for sliding windows over 20 s</td>
+        <td class="wrap-cell">Far worse. Restricting to bout onsets throws away most of the usable data.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">2D spectrogram alone (STFT — short-time Fourier transform, a time-by-frequency image — tuned over <code>n_fft</code> × hop)</td>
+        <td class="wrap-cell">6-class, right ear</td>
+        <td class="wrap-cell">Best config 44.26% versus 58.24% for the 1D model on the same ear (<b>−13.98</b>)</td>
+        <td class="wrap-cell">Much worse than 1D. Finer frequency resolution made it worse, not better.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">1D + 2D wavelet two-branch fusion</td>
+        <td class="wrap-cell">3-class, left+right, K=20</td>
+        <td class="wrap-cell">window 65.99% → 66.30% (<b>+0.31</b>); K=20 78.72% → 78.01% (<b>−0.71</b>)</td>
+        <td class="wrap-cell">No gain. The time-frequency branch adds nothing the 1D convolution has not already extracted.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Learned temporal aggregation (GRU over window embeddings) instead of a uniform mean</td>
+        <td class="wrap-cell">3-class, K=20</td>
+        <td class="wrap-cell">dual-stream 78.72% → 78.17% (<b>−0.55</b>); wavelet fusion 78.01% → 77.87% (<b>−0.14</b>)</td>
+        <td class="wrap-cell">Equal-weight averaging was not beaten. Worth retrying on the corrected pipeline, but do not assume it will help.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Chew-aware readout versus plain global pooling</td>
+        <td class="wrap-cell">6-class, 8 s, old protocol, K=1</td>
+        <td class="wrap-cell">global pooling 55.99%; gaussian_chew 56.18%; event_gated 55.81%; event_gated+global 56.53%; event_mean 54.60%</td>
+        <td class="wrap-cell">Essentially a wash — at most +0.54. The chew-event machinery is not earning its complexity at the window level.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Learned per-chew encoders replacing fixed mean/max collapse</td>
+        <td class="wrap-cell">6-class, 8 s, old protocol</td>
+        <td class="wrap-cell">learned_gated 53.24% (<b>−2.57</b> vs event_gated); learned_gru 46.35%; learned_hires_gated 51.33%</td>
+        <td class="wrap-cell">Clearly harmful. More capacity at the chew level overfits.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Sequence models over chew order (TCN = temporal convolutional network, GRU = gated recurrent unit) and the shuffled control</td>
+        <td class="wrap-cell">6-class, 8 s, old protocol</td>
+        <td class="wrap-cell">event_tcn 51.70%; event_gru 53.23%; <b>event_gru_shuffled 53.18%</b>; event_gru256 54.92%</td>
+        <td class="wrap-cell">Destroying chew order costs 0.05 pt — <b>chew ordering carries essentially no information</b>. TCN was worst of all aggregators.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Adding global-pooled and cadence features alongside raw chew segments</td>
+        <td class="wrap-cell">6-class, old protocol</td>
+        <td class="wrap-cell">raw only 57.11%; raw+global 56.87% (<b>−0.24</b>); raw+global+cadence 53.40% (<b>−3.71</b>); global only 50.39%</td>
+        <td class="wrap-cell">Every addition hurt. Explicit cadence features were actively damaging.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Halving prediction density (stride 1 s → 2 s), and by extrapolation 0.5 s</td>
+        <td class="wrap-cell">6-class, 20 s budget, old protocol</td>
+        <td class="wrap-cell">stride 1 s → 2 s costs only <b>−0.24</b> at equal budget</td>
+        <td class="wrap-cell">Denser prediction buys almost nothing, so 0.5 s stride was not pursued.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Session-wide rather than block-local PPG filtering</td>
+        <td class="wrap-cell">6-class, current protocol, seed 42</td>
+        <td class="wrap-cell">hp 77.72% vs hp_blk 81.43% (<b>−3.71</b>); rawhp 82.50% vs rawhp_blk 83.01% (<b>−0.51</b>)</td>
+        <td class="wrap-cell">Block-local wins, which also ruled out the leakage explanation. Mechanism still unexplained — see section 15.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">PPG high-pass <em>replacing</em> raw channels rather than supplementing them</td>
+        <td class="wrap-cell">6-class, current protocol, seed 42</td>
+        <td class="wrap-cell">hp_blk 81.43% vs rawhp_blk 83.01% (<b>−1.58</b>)</td>
+        <td class="wrap-cell">Keep both views; they are complementary.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Moving-median detrend instead of a Butterworth high-pass</td>
+        <td class="wrap-cell">6-class, current protocol, seed 42</td>
+        <td class="wrap-cell">77.79% vs 77.72% for session-wide hp — indistinguishable, both far below block-local</td>
+        <td class="wrap-cell">The choice of drift remover matters far less than <em>where</em> the baseline is estimated.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 class="col">Corrections that cost accuracy but were still right</h3>
+  <div class="scroll">
+  <table>
+    <caption>Fixing these lowered the headline number. That is the point — the previous figure was partly unearned.</caption>
+    <thead><tr><th>Change</th><th>Measured effect</th><th>Why it stays</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="wrap-cell">Applying the 60 s block boundary guard</td>
+        <td class="wrap-cell">71.74% → 66.15% at K=17 on identical sequence starts (<b>−5.60</b>, 3 seeds)</td>
+        <td class="wrap-cell">Removes 7.78% of test windows that shared raw signal with training windows. Inseparable from the 6.7% training-data loss it entails.</td>
+      </tr>
+      <tr>
+        <td class="wrap-cell">Requiring K=17 sequences to be 1 s-contiguous</td>
+        <td class="wrap-cell">74.91% → 74.83% (<b>−0.08</b>), and n falls 12,310 → 7,419</td>
+        <td class="wrap-cell">39.7% of the old sequences observed more than 20 s, up to 39 s. Accuracy barely moved; the budget claim became true.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="col">
+    <h3>Three patterns worth carrying forward</h3>
+    <ol>
+      <li><strong>Data quality beat modelling.</strong> Corrected synchronisation (+10.37) and PPG drift removal (+7.55) each outweigh every architecture change attempted. Ten aggregator variants span barely 5 points between best and worst.</li>
+      <li><strong>Aggregation works over windows but not over chews.</strong> Twenty chews are no better than one (r ≈ 0.96 between consecutive chew predictions), while seventeen windows are worth +13 to +15 points. Whatever varies usefully across a bout is not captured at the individual-chew level.</li>
+      <li><strong>Added complexity has consistently lost.</strong> Learned per-chew encoders, TCN aggregation, cadence features, global+raw fusion, 2D branches and learned temporal pooling all underperformed their simpler baselines. The winning configuration is a plain ResNet with equal-weight averaging.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="s17">
+  <div class="sec-head"><div class="sec-num">17</div><h2>Directions to improve accuracy</h2></div>
+  <div class="col">
+    <p>Ordered by expected value per unit of effort. The first four are the ones to start on.</p>
+  </div>
+
+  <h3 class="col"><span class="chip p1">start here</span> Highest value</h3>
+  <div class="col">
+    <ol>
+      <li><strong>Re-run the window-length × K search on the corrected dataset.</strong> The 4 s / K=17 operating point came from a search over W ∈ {4, 8, 12, 16} on the <em>old leaky</em> data. With corrected sync, the guard, and block-local filtering, the optimum may well have moved — and the whole pipeline is tuned around this choice. Cheap and directly load-bearing. Backbone constraint: <span class="m">CROP = 40W</span> must be divisible by 32, so W ∈ {4, 8, 12, 16, 20}.</li>
+      <li><strong>Explicit left/right fusion.</strong> Currently the two ears are just channels 0–9 of one convolution — the model is never told they are two views of the same event. A two-stream encoder with shared weights and cross-attention, or a bilateral-difference channel, is the obvious next step. <em>Do the per-session L/R alignment fix first</em> (direction 5), or the fusion model trains on misaligned inputs.</li>
+      <li><strong>Learned temporal aggregation over the 17 windows.</strong> Aggregation is currently an unweighted mean of probabilities — the weakest possible aggregator — and it still contributes +13.18 pt. A small attention layer or GRU over the 17 window embeddings could weight informative windows higher. Note earlier per-chew experiments found learned aggregation did <em>not</em> beat averaging at the chew level, so test rather than assume.</li>
+      <li><strong>Understand and then exploit the block-local effect.</strong> It gave +3.71 pt over session-wide for <code>hp</code>, and nobody knows why. Sweep the locality scale (15 s, 30 s, 60 s, 120 s, whole session) as a hyperparameter, decoupled from the 60 s block grid so it is not confounded with the fold structure. If the mechanism is local baseline re-estimation, there may be more to gain — and if it is fold-aligned structure, we need to know that urgently.</li>
+    </ol>
+  </div>
+
+  <h3 class="col"><span class="chip p2">next</span> Worth doing</h3>
+  <div class="col">
+    <ol start="5">
+      <li><strong>Per-session left/right offset correction.</strong> Currently one constant per participant; residuals reach 572 ms. This is a data-quality fix that also unblocks direction 2. Code to measure it already exists in <code>analysis/lr_lag_continuous.py</code>.</li>
+      <li><strong>Time-frequency / 2D fusion.</strong> Chewing is quasi-periodic, so a spectrogram or wavelet scalogram may expose rate and rhythm structure a 1D convolution does not. Some prior work exists in <code>experiment_texture3_LR_wavelet.py</code> and <code>wavelet_spec.py</code>.</li>
+      <li><strong>Handle P4's dead right-ear PPG explicitly.</strong> Per-participant channel reliability weighting, or channel dropout during training so the model degrades gracefully when one ear is uninformative.</li>
+      <li><strong>Stronger ensembling.</strong> Two models, equally weighted, is the current setup. Try more architectures, or a fold-disjoint stacker — <code>stack_oof.py</code> exists.</li>
+      <li><strong>Fix the training instability.</strong> The validation curve oscillates, so patience-based early stopping halts at effectively arbitrary epochs and inflates seed spread. A cosine schedule with fixed epochs, or weight averaging (EMA/SWA), should tighten variance and probably lift the mean.</li>
+    </ol>
+  </div>
+
+  <h3 class="col"><span class="chip p3">later</span> Lower priority or speculative</h3>
+  <div class="col">
+    <ol start="10">
+      <li><strong>Self-supervised pretraining</strong> on unlabelled eating data (<code>cache_r_unlabeled_5ch.npz</code> exists). Contrastive pretraining was tried early and inconclusively.</li>
+      <li><strong>Explicit chew-rate features</strong> — inter-chew intervals, chew count, rate variability — fed alongside the learned representation.</li>
+      <li><strong>Class-balanced sampling</strong> for noodle, still the weakest class at 74.1%.</li>
+      <li><strong>Hyperparameter search.</strong> Learning rate, dropout, hidden sizes and backbone width have never been searched systematically.</li>
+      <li><strong>Diagnose P3 and P9.</strong> Both stay near 51–55% regardless of preprocessing. Is it signal quality, fit of the earring, an atypical chewing pattern, or a labelling problem? Start by looking at their raw traces and chew-detection quality.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="s18">
+  <div class="sec-head"><div class="sec-num">18</div><h2>TODO list</h2></div>
+  <div class="col">
+    <p>These are validation and hygiene items rather than accuracy ideas. The first is the most important thing on this page.</p>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <caption>Suggested order of work. "Blocks" means other results depend on it.</caption>
+    <thead><tr><th>#</th><th>Task</th><th>Why it matters</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr class="best">
+        <td>1</td><td class="wrap-cell"><b>LOSO evaluation</b> — train on 9 participants, test on the 10th, repeated 10× <span class="chip verified">done</span></td>
+        <td class="wrap-cell">14.91% accuracy / 14.67% macro-F1 at K=17 (chance 16.67%) — see §2 and §7 for the full breakdown. The large drop from 83.01% is the expected and scientifically interesting result, not a bug.</td>
+        <td><span class="chip p1">critical</span></td>
+      </tr>
+      <tr>
+        <td>2</td><td class="wrap-cell">Finish seeds 43/44 for <code>hp_blk</code> and <code>rawhp_blk</code></td>
+        <td class="wrap-cell">The headline is currently one seed. 8 jobs, already queued.</td>
+        <td><span class="chip p1">critical</span></td>
+      </tr>
+      <tr>
+        <td>3</td><td class="wrap-cell">Adversarial check on block-local filtering: can a model predict the <em>block index</em> from the filtered signal better than from raw?</td>
+        <td class="wrap-cell">Directly tests whether block-local filtering removes a shortcut or introduces fold-aligned structure. If the latter, the +3.71 pt is an artefact and section 12 needs revising.</td>
+        <td><span class="chip p1">critical</span></td>
+      </tr>
+      <tr>
+        <td>4</td><td class="wrap-cell">Leave-one-session-out within participant</td>
+        <td class="wrap-cell">Intermediate between the current split and LOSO. Tests whether the model generalises across sessions of the same person, isolating session-specific shortcuts.</td>
+        <td><span class="chip p2">high</span></td>
+      </tr>
+      <tr>
+        <td>5</td><td class="wrap-cell">Re-verify the 4 s / K=17 operating point on corrected data</td>
+        <td class="wrap-cell">See direction 1. The whole pipeline is tuned around a choice made on flawed data.</td>
+        <td><span class="chip p2">high</span></td>
+      </tr>
+      <tr>
+        <td>6</td><td class="wrap-cell">Causal filter implementation and its accuracy cost</td>
+        <td class="wrap-cell"><code>sosfiltfilt</code> cannot run in real time. Until this is measured, no latency or deployment claim is supportable.</td>
+        <td><span class="chip p2">high</span></td>
+      </tr>
+      <tr>
+        <td>7</td><td class="wrap-cell">End-to-end evaluation with <em>detected</em> rather than annotated chews</td>
+        <td class="wrap-cell">The model reads out at chew times. Real deployment has no annotator. <code>chew_count_model.py</code> is a starting point.</td>
+        <td><span class="chip p2">high</span></td>
+      </tr>
+      <tr>
+        <td>8</td><td class="wrap-cell">Proper statistical testing — paired tests across folds and seeds</td>
+        <td class="wrap-cell">Comparisons are currently eyeballed against standard deviations. Fine for triage, not for a paper.</td>
+        <td><span class="chip p3">medium</span></td>
+      </tr>
+      <tr>
+        <td>9</td><td class="wrap-cell">Re-run the 3-class texture task on the corrected pipeline</td>
+        <td class="wrap-cell">All 3-class numbers predate the guard and sync fixes and are therefore suspect in the same three ways.</td>
+        <td><span class="chip p3">medium</span></td>
+      </tr>
+      <tr>
+        <td>10</td><td class="wrap-cell">Prune obsolete caches and scripts; write a short README in <code>food_cnn_8s/</code></td>
+        <td class="wrap-cell">The directory holds many superseded experiments. Easy for a newcomer to run the wrong one — the legacy 4 s cache in particular looks canonical and is not.</td>
+        <td><span class="chip p3">medium</span></td>
+      </tr>
+      <tr>
+        <td>11</td><td class="wrap-cell">Confirm the sync pipeline end-to-end on a fresh participant if more data is collected</td>
+        <td class="wrap-cell">The tap-detection rewrite recovered 9 previously failing sessions; it has not been exercised on new data.</td>
+        <td><span class="chip p3">low</span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note">
+    <span class="lbl">On LOSO specifically</span>
+    <p>Do not treat a large drop under LOSO as a failure — it is the expected and scientifically interesting result. The gap between user-dependent and user-independent performance quantifies how much of the signal is person-specific (ear anatomy, earring fit, chewing style) versus food-specific. Both numbers belong in any write-up, clearly labelled. Reporting only the user-dependent figure without that label would be misleading, since much prior work in this area reports LOSO.</p>
+    <p><strong>Now run (§2, §7):</strong> 83.01% user-dependent vs. 14.91% LOSO at K=17, against 16.67% chance — the gap is close to the entire headline number, i.e. this pipeline currently shows close to zero person-generalising food signal on this population, at this sample size. This is not unique to this architecture: it agrees with two independently-run LOSO analyses on the same 10-participant dataset from the separate <code>food_classification/</code> exploration (a 291-feature tabular model tops out around 18.4% 6-way food LOSO accuracy; a labmate's independent CNN pipeline gets 16.08%). Three different feature sets and model families converging on the same ~chance LOSO ceiling is stronger evidence than any one of them alone that the limitation is the 10-participant sample size and/or the food-vs-person confound in how the sessions were collected (see the food-classification write-up's session-order-confound finding), not this specific architecture. None of the four directions in §17 address this — they all optimise inside the user-dependent regime this result suggests may not be the bottleneck that matters. Collecting more participants, with randomised/interleaved food order per session to break the order confound, is not currently listed there and should be.</p>
+  </div>
+</section>
+
+<section id="s19">
+  <div class="sec-head"><div class="sec-num">19</div><h2>Reproduction</h2></div>
+<pre><code># 0. get the code, connect, activate
+git clone -b shirley-branch https://github.com/FengYe476/Eating_Detection.git
+ssh anvil
+source /anvil/projects/x-cis260440/x-qxue1/EatingDetection/venv/bin/activate
+cd /anvil/projects/x-cis260440/x-qxue1/EatingDetection/code/food_cnn_8s
+export EATINGDET_DATA_ROOT=/anvil/projects/x-cis260440/x-qxue1/EatingDetection/data
+
+# 1. build caches from the continuous corrected sessions (~2 min each, CPU)
+python build_v2_windows.py 4 raw          # the baseline, 16 ch
+python build_v2_windows.py 4 rawhp_blk    # the best configuration, 20 ch
+
+# 2. train — submit as SLURM jobs, 25 min wall time is ample
+#    (see EatingDetection/run_bk_*.slurm for working examples)
+python experiment_4s_variant.py v2guarded_rawhp_blk run event_gated 6class 42
+python experiment_4s_variant.py v2guarded_rawhp_blk run event_gru    6class 42
+
+# 3. evaluate
+python analyze_variant_agg.py v2guarded v2guarded_rawhp_blk
+python analyze_seeds.py 42 43 44
+python analysis/ppg_ablation_table.py
+python analysis/perclass_peruser_confusion.py
+
+# 4. re-verify any claim in this report
+python analysis/verify_blocklocal_isolation.py   # filtering cannot cross a fold
+python analysis/audit_module_state.py            # only 2 of 54 constants differ
+python analysis/lr_lag_before_after.py           # L/R alignment improved</code></pre>
+
+  <div class="col">
+    <p>Outputs land in <code>code/food_cnn_8s/results/</code> as <code>chew_events_oof_&lt;model&gt;__6class__seed&lt;n&gt;__4s_&lt;variant&gt;.npz</code> (per-window probabilities, labels, fold indices) alongside a matching <code>chew_events_result_*.json</code> with fold, per-class and per-participant summaries. The <code>.npz</code> files are what every analysis script reads, so aggregation experiments never require retraining.</p>
+  </div>
+</section>
+
+<p class="foot col">Results current as of 2026-08-12. Sections 12 and 13 are seed 42; section 11 is three seeds. Seeds 43–44 for the block-local variants were queued at time of writing and will shift the ablation figures by roughly ±1–2 pt. Every table traces to a script in <code>code/food_cnn_8s/analysis/</code> — re-run it rather than trusting the number.</p>
+
+</div>

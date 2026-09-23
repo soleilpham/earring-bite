@@ -1,0 +1,263 @@
+{% extends "_base.html" %}
+{% block title %}Food roster — every participant, both ears{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/viewer_panel.css">
+<style>
+  .lab { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { }
+  .bar .out { font-variant-numeric: tabular-nums; color: var(--text-secondary); min-width: 42px; }
+
+  /* food navigation + the grid */
+  .rnav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .rnav .food { font-size: 19px; font-weight: 700; color: var(--text-primary);
+                min-width: 122px; text-align: center; }
+  .rnav button.arrow { font-size: 16px; line-height: 1; padding: 5px 13px; }
+  /* 6 columns, and each participant's two ears sit next to each other: the
+     border colour then only has to group a PAIR, which is what keeps it honest
+     at 10 participants (8 validated hues cannot separate 10 categories in a
+     tile grid -- all-pairs CVD separation fails -- so the text label on every
+     tile is the authoritative identity and the colour is a grouping aid). */
+  .rgrid { display: grid; gap: 10px; grid-template-columns: repeat(6, 1fr); }
+  @media (max-width: 1000px) { .rgrid { grid-template-columns: repeat(4, 1fr); } }
+  @media (max-width: 700px)  { .rgrid { grid-template-columns: repeat(2, 1fr); } }
+  .rcell { text-align: center; border: 3px solid var(--pc, var(--border)); border-radius: 7px;
+           padding: 4px 4px 2px; background: var(--surface-1); cursor: crosshair;
+           transition: transform .06s ease; }
+  .rcell.dash { border-style: dashed; }
+  .rcell:hover { transform: translateY(-2px); }
+  .rcell canvas { display: block; margin: 0 auto; border-radius: 3px; image-rendering: pixelated;
+                  max-width: 100%; }
+  .rcell .miss { font-size: 10.5px; color: var(--text-muted); padding: 22px 0;
+                 border: 1px dashed var(--border); border-radius: 4px; }
+  .rcell b { display: block; font-size: 11.5px; color: var(--text-primary); margin-top: 3px;
+             font-variant-numeric: tabular-nums; font-weight: 650; }
+  .rcell em { display: block; font-size: 9.5px; color: var(--text-muted); font-style: normal; }
+
+  .rlegend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; font-size: 11px;
+             color: var(--text-secondary); }
+  .rlegend span { display: inline-flex; align-items: center; gap: 4px;
+                  font-variant-numeric: tabular-nums; }
+  .rlegend i { width: 11px; height: 11px; border-radius: 3px; border: 3px solid currentColor;
+               display: inline-block; }
+  .rlegend i.dash { border-style: dashed; }
+
+  /* hover detail */
+  #tip { position: fixed; z-index: 40; pointer-events: none; display: none;
+         background: var(--surface-1); border: 1px solid var(--border); border-radius: 7px;
+         padding: 7px 9px; font-size: 11.5px; line-height: 1.5; color: var(--text-secondary);
+         box-shadow: 0 6px 18px rgba(0,0,0,.13); max-width: 300px; }
+  #tip b { color: var(--text-primary); font-size: 12.5px; }
+  #tip table { border-collapse: collapse; margin-top: 3px; }
+  #tip td { padding: 0 0 0 6px; font-variant-numeric: tabular-nums; }
+  #tip td:first-child { padding: 0; color: var(--text-muted); }
+
+  /* food order strip */
+  .chiprow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+  .chip { display: flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 5px 3px 9px;
+          border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1);
+          cursor: grab; user-select: none; }
+  .chip.on { border-color: var(--series-1); background: rgba(42,120,214,.10);
+             color: var(--text-primary); font-weight: 650; }
+  .chip.drag { opacity: .4; }
+  .chip.over { border-color: var(--series-1); border-style: dashed; }
+  .chip button { font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
+  .chip .num { color: var(--text-muted); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--grid); }
+  .chip .dot.ready { background: var(--series-1); }
+
+  /* pipeline */
+  .step { border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; margin-bottom: 7px;
+          background: var(--surface-1); }
+  .prow { display: grid; grid-template-columns: 104px 1fr 58px; gap: 6px; align-items: center;
+          font-size: 11px; }
+  .prow select { grid-column: 2 / span 2; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Food roster — every participant, both ears</h1>
+    <p class="subtitle">One food at a time, shown for <b>all 10 participants × both earrings</b> at
+      once. Step through foods with the arrows (or ← →) in an order you set at the bottom, and apply
+      the whole computer-vision toolbox to <b>every image simultaneously</b> — the pipeline persists
+      across foods, so the same manipulation is applied to every class. Two extra stages run
+      <b>before</b> the spectrogram is built: a targeted bandpass and a subject-wise z-score.</p>
+
+    <div class="callout">
+      <b>The question this page is for.</b> A food that looks distinctive in one participant proves
+      nothing — the models are scored by leave-one-participant-out, so what matters is whether a food
+      looks the same in <i>everyone</i>. Read down a column, not across a row. Absolute level is
+      dominated by skin tone, earring fit and coupling, so all cells share one display scale by
+      default and <b>subject-wise z-score</b> exists to take that nuisance out before the image is
+      even made.
+    </div>
+
+    <div id="status" class="desc" style="font-size:12px">loading catalog…</div>
+
+    <div class="lab">
+      <!-- ============================== CONTROLS ========================= -->
+      <div class="side">
+        <div class="card">
+          <h3>1 · Source</h3>
+          <div class="grid2">
+            <label class="fld"><span>channel</span><select id="r-channel"></select></label>
+            <label class="fld"><span>chews / cell</span>
+              <input type="number" id="r-chews" min="1" max="45" value="8"></label>
+            <label class="fld"><span>combine chews</span><select id="sel-reducer"></select></label>
+            <label class="fld"><span>cell px</span>
+              <input type="number" id="r-size" min="40" max="260" step="10" value="110"></label>
+          </div>
+          <div class="desc" id="limit-note" style="margin-top:6px"></div>
+
+          <h3 style="margin-top:12px">2 · Before the spectrogram
+            <span class="sub">— signal stages</span></h3>
+          <label class="chk" style="font-size:12px">
+            <input type="checkbox" id="bp-on"> targeted bandpass</label>
+          <div class="grid2" style="margin-top:4px">
+            <label class="fld"><span>low Hz</span>
+              <input type="number" id="bp-lo" min="0.05" max="24" step="0.05" value="1"></label>
+            <label class="fld"><span>high Hz</span>
+              <input type="number" id="bp-hi" min="0.1" max="24.9" step="0.05" value="3"></label>
+            <label class="fld"><span>order</span>
+              <input type="number" id="bp-order" min="1" max="8" value="4"></label>
+            <label class="fld"><span>channels</span>
+              <select id="bp-channels">
+                <option value="acc">acc x/y/z</option>
+                <option value="ppg">ppg</option>
+                <option value="all">all raw</option>
+              </select></label>
+          </div>
+          <div class="desc">Chewing is a <b>1–3 Hz</b> rhythm. Filtering the accelerometer to that
+            band before the STFT keeps the rhythmic jaw movement and drops baseline drift and
+            one-off head jerks. The filter runs on the <b>whole 7-minute block</b>, not the 1.2 s
+            clip — 1 Hz is barely one period of a clip, so a per-clip filter could only return edge
+            transients. Zero-phase, so a chew is not moved in time.</div>
+
+          <label class="fld" style="margin-top:6px"><span>subject-wise normalisation</span>
+            <select id="sn-mode">
+              <option value="none">none (raw units)</option>
+              <option value="participant">per participant (pooled over their blocks)</option>
+              <option value="block">per block / session (stricter)</option>
+            </select></label>
+          <div class="desc">Z-score per person makes energy scales comparable between P2 and P12
+            while keeping the differences between that person's foods. Per block also removes
+            between-food level, so whatever still separates foods after it is <b>shape, not
+            amplitude</b>.</div>
+
+          <h3 style="margin-top:12px">3 · Spectrogram</h3>
+          <div class="grid2">
+            <label class="fld"><span>clip (ms)</span>
+              <input type="number" id="in-clip" min="200" max="8000" step="100" value="1200"></label>
+            <label class="fld"><span>window</span>
+              <input type="number" id="in-nperseg" min="8" max="256" value="24"></label>
+            <label class="fld"><span>overlap</span>
+              <input type="number" id="in-overlap" min="0" max="0.95" step="0.05" value="0.9"></label>
+            <label class="fld"><span>FFT size</span>
+              <input type="number" id="in-nfft" min="16" max="1024" step="16" value="128"></label>
+            <label class="fld"><span>f max (Hz)</span>
+              <input type="number" id="in-fmax" min="1" max="25" step="0.5" value="15"></label>
+            <label class="fld"><span>grid (px)</span>
+              <input type="number" id="in-grid" min="8" max="160" step="8" value="64"></label>
+            <label class="fld"><span>skip first chews</span>
+              <input type="number" id="in-skip" min="0" max="400" value="0"></label>
+            <label class="fld"><span>amplitude</span>
+              <select id="in-scale"><option value="db">dB</option><option value="linear">linear</option>
+                <option value="power">power</option></select></label>
+          </div>
+          <div style="margin-top:8px" class="bar">
+            <button id="r-load" class="primary">Load / refresh</button>
+            <button id="r-loadall">Load all foods</button>
+          </div>
+
+          <h3 style="margin-top:12px">4 · Colour &amp; dynamic range</h3>
+          <div class="bar">
+            <label>colormap <select id="sel-colormap"></select></label>
+            <label><input type="checkbox" id="chk-invert"> invert</label>
+          </div>
+          <div class="bar" style="margin-top:4px">
+            <label>hue <input type="range" id="in-hue" min="-180" max="180" value="0" step="1"
+                              style="width:66px"><span class="out" id="hue-out">0°</span></label>
+            <label>sat <input type="range" id="in-sat" min="0" max="3" value="1" step="0.05"
+                              style="width:56px"><span class="out" id="sat-out">1.00×</span></label>
+            <label>val <input type="range" id="in-val" min="0" max="3" value="1" step="0.05"
+                              style="width:56px"><span class="out" id="val-out">1.00×</span></label>
+          </div>
+          <label class="fld" style="margin-top:6px"><span>display scale</span>
+            <select id="sel-scalemode">
+              <option value="group">shared across all cells</option>
+              <option value="pct">shared, percentile-clipped</option>
+              <option value="image">per image (not comparable)</option>
+              <option value="manual">manual</option>
+            </select></label>
+          <div class="grid2" id="pctwrap" style="margin-top:4px; display:none">
+            <label class="fld"><span>low %</span>
+              <input type="number" id="in-plo" min="0" max="49" step="0.5" value="2"></label>
+            <label class="fld"><span>high %</span>
+              <input type="number" id="in-phi" min="51" max="100" step="0.5" value="98"></label>
+          </div>
+          <div class="grid2" id="manualwrap" style="margin-top:4px; display:none">
+            <label class="fld"><span>min</span><input type="number" id="in-vmin" value="0" step="0.5"></label>
+            <label class="fld"><span>max</span><input type="number" id="in-vmax" value="1" step="0.5"></label>
+          </div>
+          <div class="desc">Percentile clipping throws away the extreme tails before mapping colour,
+            which is what pulls a washed-out image apart: a couple of outlier bins otherwise own the
+            whole colour range and everything else collapses into one band.</div>
+          <div class="cbrow"><span id="cb-lo">0</span><canvas id="colorbar" width="150" height="10"></canvas>
+            <span id="cb-hi">1</span></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3>5 · Combine each cell with its OWN segment
+            <span class="sub">— the mask / template stage</span></h3>
+          <div class="desc">Each cell is combined with a reference built from <b>that same cell's
+            chews</b> — nothing is pooled across participants, ears or foods, so there is no way for a
+            class prototype to leak in. This is the <code>mask</code> / <code>tmatch</code> stage of
+            <code>build_dataset.py</code>, live: <b>composite</b> is the normalised sum of that
+            segment's max + min + std + range images.</div>
+          <div class="grid2">
+            <label class="fld"><span>operation</span><select id="sc-op"></select></label>
+            <label class="fld"><span>reference from its chews</span><select id="sc-ref"></select></label>
+          </div>
+          <div class="params" id="sc-params" style="margin-top:5px"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3>6 · Operations <span class="sub">— applied to every image</span></h3>
+          <div class="bar">
+            <select id="sel-addop"></select>
+            <button id="btn-clearpipe">clear all</button>
+          </div>
+          <div class="desc" id="pipe-note">No operations — cells show the raw spectrogram.</div>
+          <div id="pipeline"></div>
+        </div>
+      </div>
+
+      <!-- ================================ GRID =========================== -->
+      <div>
+        <div class="card">
+          <div class="rnav">
+            <button id="r-prev" class="arrow" title="previous food (←)">◀</button>
+            <span class="food" id="r-food">—</span>
+            <button id="r-next" class="arrow" title="next food (→)">▶</button>
+            <span class="count" id="r-status">not loaded</span>
+          </div>
+          <div class="rgrid" id="roster"></div>
+          <div class="rlegend" id="roster-legend"></div>
+          <div class="desc" id="roster-note" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3>Food order <span class="sub">— what the arrows step through</span></h3>
+          <div class="desc">Drag a chip, or use its ◀ ▶ buttons, to reorder. Click a name to jump to
+            that food. A filled dot means that food is already loaded and switching to it is instant.
+            The order is remembered in this browser.</div>
+          <div class="chiprow" id="roster-order"></div>
+        </div>
+      </div>
+    </div>
+  
+<div id="tip"></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/imagelab_ops.js"></script>
+<script src="/static/foodroster.js"></script>
+{% endblock %}

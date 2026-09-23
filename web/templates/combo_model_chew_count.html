@@ -1,0 +1,513 @@
+{% extends "_base.html" %}
+{% block title %}Combo Model — Chew Count{% endblock %}
+{% block body %}
+
+    <h1>Combo model — chew count</h1>
+    <p class="subtitle"><b>9 of 16</b> combos complete (1 running now, 6 failed) &mdash;
+      a greedy coordinate-wise hyperparameter search (<code>_run_greedy_grid_search.py</code>) across
+      2 targets (chew_times classification, chew_count regression) &times; 2 architectures (1D-CNN, GRU)
+      &times; 2 window sizes (5s/8s) &times; 2 data variants (v2/altered), running unattended on a
+      preemptible GCE VM. Starts each combo from its already-known-good hyperparameters
+      (<code>_run_feature_hparam_search.py</code>'s random-search winner) and greedily improves one
+      hyperparameter axis at a time, instead of the 6720-trial exhaustive grid this VM was originally
+      running (it got preempted partway through that and switched strategies on restart).</p>
+    <div class="progress-bar-outer"><div class="progress-bar-inner" style="width:56.2%"></div></div>
+    <p class="progress-label">9 / 16 combos (56.2%)</p>
+
+    <div class="card issues"><h2>VM is NOT running (status: TERMINATED)</h2><p class="desc" style="color:var(--text-secondary)">Training is currently paused, not just between combos -- chew-sweep-vm was preempted (it's a Spot instance with <code>automaticRestart: false</code>, so it does not come back on its own). The combo results below are frozen as of whenever it last synced before stopping. Restart with <code>gcloud compute instances start chew-sweep-vm --zone=us-central1-f</code> to resume -- the startup script re-runs and picks up from the saved state, no progress lost beyond the one trial that was mid-flight when it stopped.</p></div>
+    <div class="card issues"><h2>This is a manual snapshot, not a live view</h2><p class="desc" style="color:var(--text-secondary)">Parsed from <code>machine_learning/models/_logs/gce_pipeline.log</code> and
+      <code>greedy_grid_search_state.json</code>, pulled from <code>gs://eating-detection-earring/chew-sweep-results/_logs/</code>
+      at generation time (2026-07-23T19:52:39Z). The VM syncs those files back to GCS every 3 minutes; re-run
+      <code>gsutil cp</code> + <code>python3 machine_learning/results/generate_combo_model_chew_count.py</code>
+      to refresh.</p></div>
+
+    <div class="card issues" id="chew-count-blocker-card" style="display:none"><h2 id="chew-count-blocker-title">chew_count is blocked, not just pending</h2>
+      <p class="desc" style="color:var(--text-secondary)" id="chew-count-blocker-desc">The remaining chew_count combos fail immediately (no training time spent) because
+      <code>_run_greedy_grid_search.py</code> reuses each combo's channel selection from a
+      <code>feature_search_&lt;w&gt;s.json</code> under <code>results/&lt;target&gt;/&lt;family&gt;</code>, and that file doesn't exist for
+      chew_count/cnn1d (only fixed so far for the 5s/8s v2 combos above, not altered) or chew_count/gru (exists from the older
+      44-combo sweep, but was never mounted into the original VM container -- only <code>results/&lt;t&gt;/&lt;f&gt;/variants/</code>
+      was). Same fix (a channel+hyperparameter search / a mount-path change) would unblock the rest.</p></div>
+
+    <div class="card">
+      <h2>Data split &amp; label distribution</h2>
+      <p class="desc">Real train/val/test composition, computed the same way training does
+        (<code>common/split.py:ratio_split_indices</code> -- ~80/10/10, grouped by (participant, real-time segment)
+        so no window overlaps another split and left/right earring windows covering the same real event always land
+        together). Both targets share the same split per window size (chew_times and chew_count both derive rows
+        from the same windows). Labels shown are WINDOW-level (did any chew happen in this window / how many) --
+        the models themselves are trained/evaluated per-timestep for chew_times, which is a finer granularity than
+        what's summarized here.</p>
+      <div id="split-summary-tables"></div>
+    </div>
+
+    <div class="hero-row" id="hero-row"></div>
+
+    <div class="card" id="trend-card" style="display:none">
+      <h2>Window size trend, by architecture &amp; variant</h2>
+      <p class="desc">Every completed chew_times combo, one line per architecture&times;variant. Only 5s/8s
+        exist in this search (unlike the 6-window chew-sweep), so each line has at most 2 points so far.</p>
+      <div class="panel-row" id="window-trend-panels"></div>
+    </div>
+
+    <div class="card" id="arch-compare-card" style="display:none">
+      <h2>Architecture &amp; variant comparison</h2>
+      <p class="desc" id="arch-compare-desc"></p>
+      <div class="panel-row" id="arch-compare-panels"></div>
+    </div>
+
+    <div class="card" id="metric-grid-card" style="display:none">
+      <h2>Chew-or-not &mdash; every classification metric vs. window size</h2>
+      <p class="desc">One line per architecture&times;variant, same axis conventions as above. All from the
+        held-out test split.</p>
+      <div class="metric-grid" id="chewtimes-metric-grid"></div>
+    </div>
+
+    <div class="card" id="ensemble-card" style="display:none">
+      <h2>Left + right earring: does combining them beat either alone?</h2>
+      <p class="desc">chew_times &middot; GRU &middot; 5s &middot; v2 (greedy-search winner) only. Every combination
+        rule scored on REAL per-timestep predictions (<code>chew_times/_lr_per_timestep_combined.py</code>) --
+        <code>single_left</code>/<code>single_right</code> land at the model's actual per-timestep accuracy here,
+        not the ~54-58% a flat 0.5 threshold on window-mean-pooled confidence would give (that version has been
+        removed). <code>*_raw</code> rules threshold each side's raw per-timestep probability; <code>*_calibrated</code>/
+        <code>calibrated_avg</code>/<code>accuracy_weighted_avg</code>/<code>stacking</code> use per-side
+        Platt-calibrated probabilities, fit on val and applied to test. <code>temporal_smoothed</code> is dropped --
+        it's a window-level rolling vote in the original script with no clean per-timestep equivalent. Winner
+        marked &#9733;.</p>
+      <div id="ensemble-tables"></div>
+    </div>
+    <div class="card issues" id="ensemble-pending-card" style="display:none">
+      <h2>Left/right combined metrics: not computed yet</h2>
+      <p class="desc" style="color:var(--text-secondary)">Waiting on <code>chew_times/_lr_per_timestep_combined.py --family gru
+        --window-sec 5 --variant v2 --model-subdir variants/greedy_v2</code> to run on the VM.</p>
+    </div>
+
+    <div class="card issues" id="cascade-blocked-card" style="display:none">
+      <h2>Chew-or-not gating chew count: blocked</h2>
+      <p class="desc" style="color:var(--text-secondary)">This would show chew_count regression performance with vs.
+        without a chew_times gate (force predicted count to 0 on windows the gate says aren't chewing --
+        <code>chew_count/_cascade_gate.py</code>). It needs an actual chew_count model to gate, and none exist in
+        this container for any family/window (see the chew_count blocker banner above) -- not even a pre-grid
+        baseline, since only <code>results/chew_count/&lt;family&gt;/variants/</code> is mounted, not the parent
+        directory a baseline <code>results_&lt;w&gt;s.json</code> would live in. Once at least one chew_count combo
+        completes (cnn1d/8s/v2 is in progress as of this snapshot -- a channel+hyperparameter search was launched
+        to unblock it specifically), this section becomes computable.</p>
+    </div>
+
+    <div class="card" id="four-structure-card" style="display:none">
+      <h2>chew_count/cnn1d/8s/v2: 4 structures &mdash; does L/R combining and chew-or-not gating help?</h2>
+      <p class="desc"><b><code>chew_count/cnn1d/8s</code></b> (acc_x/y/z, hidden=64, dropout=0.2) — trained
+        locally after the VM lost the zone's T4 capacity (see footnote).</p>
+      <ul class="tight">
+        <li>All 4 structures evaluated on the same <b>3,015 L/R-paired test windows</b>.</li>
+        <li>Structure 1 is also shown on the full un-paired test set, separately, for reference.</li>
+        <li>Structures 2/3/4 combine L/R chew_count by <b>inverse-variance weighting</b> (named per row below).</li>
+      </ul>
+
+      <div id="four-structure-verdict"></div>
+
+      <table class="datatable" id="table-four-structure"></table>
+      <div class="panel-row" id="four-structure-charts" style="margin-top:14px"></div>
+
+      <div class="hero-tag" style="margin-top:22px">Full grid: every chew_count L/R weighting technique &times; every gate</div>
+      <p class="desc">Requested to find the actual best combo, not just one technique. L/R-gate beats single-gate
+        and no-gate for every technique tested &mdash; the gate's value comes from being derived from BOTH earrings,
+        not from which averaging/weighting rule feeds it. <b>Best combo overall is marked &#9733; below</b> and may
+        differ slightly from structure 4 above, which fixes the technique to inverse-variance-weighted for a clean
+        4-way comparison.</p>
+      <table class="datatable" id="table-technique-grid"></table>
+    </div>
+
+    <div class="card">
+      <h2>All 16 combos</h2>
+      <p class="desc">Status + best result so far, in run order. chew_times' primary metric is F1-macro
+        (classification); chew_count's is R&sup2; (regression) &mdash; not shown yet since no chew_count combo
+        has started.</p>
+      <table class="datatable" id="table-combos"></table>
+    </div>
+
+    <div class="card" id="confusion-card" style="display:none">
+      <h2>Confusion matrices &mdash; chew_times, completed combos</h2>
+      <p class="desc">Row-normalized (%) on the held-out test split. 0 = not chewing, 1 = chewing.</p>
+      <div id="confusion-grid" class="confusion-grid"></div>
+    </div>
+
+    <div class="card" id="search-details-card" style="display:none">
+      <h2>Search details &mdash; every hyperparameter trial tried, per completed combo</h2>
+      <p class="desc">Greedy coordinate search: each block of trials sweeps one hyperparameter axis at a
+        time, starting from the seed config. Winner marked &#9733;.</p>
+      <div id="search-details"></div>
+    </div>
+
+    <p class="footnote">Generated 2026-07-23T19:52:39Z from gce_pipeline.log / greedy_grid_search_state.json.
+      Regenerate with <code>python3 machine_learning/results/generate_combo_model_chew_count.py</code>
+      after pulling fresh logs from GCS. See also <a href="{{ url_for('reports.chew_window_sweep') }}">/chew-sweep-results</a>
+      for the older 44-combo exhaustive-family sweep this VM run is extending with cnn1d/gru specifically.
+{% endblock %}
+{% block scripts %}
+<script>
+
+const DATA = {"session_id": "combo-model-chew-count", "title": "Combo Model \u2014 Chew Count", "generated_at": "2026-07-23T19:52:39Z", "n_done": 9, "n_running": 1, "n_failed": 6, "n_planned": 16, "vm_status": "TERMINATED", "combos": [{"target": "chew_times", "family": "cnn1d", "window": 5, "variant": "v2", "key": "chew_times|cnn1d|5|v2", "status": "done", "fail_reason": null, "n_trials": 13, "channels": ["acc_x", "acc_y", "acc_z"], "best": {"model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7493784859255117}, "val": {"accuracy": 0.8659186099679926, "precision_macro": 0.7879025857125045, "precision_weighted": 0.8528953166114833, "recall_macro": 0.695633530708513, "recall_weighted": 0.8659186099679926, "f1_macro": 0.7266509414423882, "f1_weighted": 0.8532360039252578, "fbeta_macro": 0.7055117779361909, "fbeta_weighted": 0.8597378232742506, "fbeta_beta": 2.0, "cohen_kappa": 0.45797085025440476, "mcc": 0.47465102693683303, "confusion_matrix": [[1295553, 56654], [163273, 124770]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.695633530708513, "specificity_weighted": 0.5253484514490333, "precision": 0.6877259899462034, "recall": 0.433164492801422, "specificity": 0.9581025686156039, "roc_auc": 0.8924195800644662, "log_loss": 0.29759490489959717, "pr_auc_macro": 0.809425905559251, "pr_auc_weighted": 0.9159345805370607, "pr_auc": 0.6452586774512218}, "test": {"accuracy": 0.8617845229151014, "precision_macro": 0.8079387946327106, "precision_weighted": 0.8513452960582816, "recall_macro": 0.711386228236271, "recall_weighted": 0.8617845229151014, "f1_macro": 0.7432703264107322, "f1_weighted": 0.8490629988248259, "fbeta_macro": 0.7213843265657907, "fbeta_weighted": 0.855341219060341, "fbeta_beta": 2.0, "cohen_kappa": 0.4915639351103681, "mcc": 0.5102705961547552, "confusion_matrix": [[1282101, 54308], [175648, 151693]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.711386228236271, "specificity_weighted": 0.5609879335574404, "precision": 0.7363702117950883, "recall": 0.46340971647303575, "specificity": 0.9593627399995062, "roc_auc": 0.9056167864730285, "log_loss": 0.29742491245269775, "pr_auc_macro": 0.8373533451011554, "pr_auc_weighted": 0.9207188866390997, "pr_auc": 0.6999003491348231}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 48, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7010295329898131}, {"tag": "hidden=16", "model_kwargs": {"hidden": 16, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7037218871748049}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.702340443241278}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7175209410934231}, {"tag": "hidden=64", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7258596131211986}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7493784859255117}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.0001, "batch_size": 128, "metric": 0.7107397460209975}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.0003, "batch_size": 128, "metric": 0.7303392572757342}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.001, "batch_size": 128, "metric": 0.736958436269497}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.003, "batch_size": 128, "metric": 0.7422373869630451}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.01, "batch_size": 128, "metric": 0.7248064858630161}, {"tag": "batch=32", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.009237850978111715, "batch_size": 32, "metric": 0.7190866311174151}, {"tag": "batch=64", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.009237850978111715, "batch_size": 64, "metric": 0.7269331122494311}]}, {"target": "chew_times", "family": "cnn1d", "window": 5, "variant": "altered", "key": "chew_times|cnn1d|5|altered", "status": "done", "fail_reason": null, "n_trials": 13, "channels": ["acc_x", "acc_y", "acc_z"], "best": {"model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7205123806825919}, "val": {"accuracy": 0.8573318479320429, "precision_macro": 0.7560784316834206, "precision_weighted": 0.8461663537539829, "recall_macro": 0.706339750628366, "recall_weighted": 0.8573318479320429, "f1_macro": 0.7262548652003671, "f1_weighted": 0.8496830079039314, "fbeta_macro": 0.7133333850899536, "fbeta_weighted": 0.853848753870189, "fbeta_beta": 2.0, "cohen_kappa": 0.45421721782972035, "mcc": 0.45973540100740573, "confusion_matrix": [[1390696, 91817], [164308, 148429]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.706339750628366, "specificity_weighted": 0.5553476533246889, "precision": 0.6178209002439167, "recall": 0.4746128536118208, "specificity": 0.938066647644911, "roc_auc": 0.8863681019675178, "log_loss": 0.30272176861763, "pr_auc_macro": 0.7912833952327377, "pr_auc_weighted": 0.9103168942491957, "pr_auc": 0.6086032161990628}, "test": {"accuracy": 0.8687076139258421, "precision_macro": 0.7578444808960954, "precision_weighted": 0.8570335610109188, "recall_macro": 0.7012427774173478, "recall_weighted": 0.8687076139258421, "f1_macro": 0.723575332034526, "f1_weighted": 0.8606416101780183, "fbeta_macro": 0.7090361925275499, "fbeta_weighted": 0.8650355469678233, "fbeta_beta": 2.0, "cohen_kappa": 0.4490318847346195, "mcc": 0.45558463309143554, "confusion_matrix": [[1407282, 80395], [151533, 127290]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7012427774173478, "specificity_weighted": 0.5337779409088534, "precision": 0.6128993427546525, "recall": 0.45652618327756317, "specificity": 0.9459593715571324, "roc_auc": 0.8828966850124502, "log_loss": 0.2947900891304016, "pr_auc_macro": 0.7876351678369925, "pr_auc_weighted": 0.9147016566927444, "pr_auc": 0.6019527342563569}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 48, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.6992946382822101}, {"tag": "hidden=16", "model_kwargs": {"hidden": 16, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.6703471884098855}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7123372122484888}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7056610491413272}, {"tag": "hidden=64", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.7205123806825919}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.009237850978111715, "batch_size": 128, "metric": 0.707372253990942}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.0001, "batch_size": 128, "metric": 0.6854304191646483}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.0003, "batch_size": 128, "metric": 0.6913979834186287}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.001, "batch_size": 128, "metric": 0.7102705547869295}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.003, "batch_size": 128, "metric": 0.6957472977888919}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.01, "batch_size": 128, "metric": 0.7187219380467558}, {"tag": "batch=32", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 32, "metric": 0.6959779682501226}, {"tag": "batch=64", "model_kwargs": {"hidden": 64, "dropout": 0.4}, "lr": 0.009237850978111715, "batch_size": 64, "metric": 0.7167829561418045}]}, {"target": "chew_times", "family": "cnn1d", "window": 8, "variant": "v2", "key": "chew_times|cnn1d|8|v2", "status": "done", "fail_reason": null, "n_trials": 12, "channels": ["acc_x", "acc_y", "acc_z"], "best": {"model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.7488325587444394}, "val": {"accuracy": 0.8731831737560822, "precision_macro": 0.7873187913002638, "precision_weighted": 0.8611918204717253, "recall_macro": 0.7064900583869208, "recall_weighted": 0.8731831737560822, "f1_macro": 0.7357687986071166, "f1_weighted": 0.8628675920650175, "fbeta_macro": 0.7162362727449963, "fbeta_weighted": 0.8682481438270135, "fbeta_beta": 2.0, "cohen_kappa": 0.47474496396514565, "mcc": 0.48714874110994477, "confusion_matrix": [[2031496, 92610], [230570, 193724]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7064900583869208, "specificity_weighted": 0.5397969430177594, "precision": 0.6765665272024978, "recall": 0.45657963581855976, "specificity": 0.9564004809552819, "roc_auc": 0.8964383463087803, "log_loss": 0.2895112931728363, "pr_auc_macro": 0.8065917785257115, "pr_auc_weighted": 0.9202843322884584, "pr_auc": 0.6361411027986407}, "test": {"accuracy": 0.8525764895330112, "precision_macro": 0.7826738850717352, "precision_weighted": 0.8422893597635429, "recall_macro": 0.7246787076407573, "recall_weighted": 0.8525764895330112, "f1_macro": 0.7469706647194936, "f1_weighted": 0.8441886194273687, "fbeta_macro": 0.7323014728309798, "fbeta_weighted": 0.8485640798947921, "fbeta_beta": 2.0, "cohen_kappa": 0.4962179542108657, "mcc": 0.5040269960298135, "confusion_matrix": [[1861280, 119370], [246830, 256520]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7246787076407573, "specificity_weighted": 0.5967809257485033, "precision": 0.6824336907073878, "recall": 0.509625509089103, "specificity": 0.9397319061924115, "roc_auc": 0.8936567148781626, "log_loss": 0.3215809464454651, "pr_auc_macro": 0.8213006159035321, "pr_auc_weighted": 0.9100806262496073, "pr_auc": 0.6720218331920647}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.7419989697280511}, {"tag": "hidden=16", "model_kwargs": {"hidden": 16, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.6991677827759478}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.7161523301130654}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.7170776554307371}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.7488325587444394}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.0001, "batch_size": 64, "metric": 0.718523055524561}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.0003, "batch_size": 64, "metric": 0.7244093584540189}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.001, "batch_size": 64, "metric": 0.7351987030972145}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.003, "batch_size": 64, "metric": 0.7398652807267797}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.01, "batch_size": 64, "metric": 0.7447874404608693}, {"tag": "batch=32", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.006862283619576181, "batch_size": 32, "metric": 0.7269245911354586}, {"tag": "batch=128", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.006862283619576181, "batch_size": 128, "metric": 0.7466686760442656}]}, {"target": "chew_times", "family": "cnn1d", "window": 8, "variant": "altered", "key": "chew_times|cnn1d|8|altered", "status": "done", "fail_reason": null, "n_trials": 13, "channels": ["acc_x", "acc_y", "acc_z"], "best": {"model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.003, "batch_size": 64, "metric": 0.7271775605466744}, "val": {"accuracy": 0.8897083921015515, "precision_macro": 0.7868945243120515, "precision_weighted": 0.8738811765644904, "recall_macro": 0.6528592543904833, "recall_weighted": 0.8897083921015515, "f1_macro": 0.6906729086147071, "f1_weighted": 0.8731110851185497, "fbeta_macro": 0.6640484612708557, "fbeta_weighted": 0.8817849637018466, "fbeta_beta": 2.0, "cohen_kappa": 0.3890129726428321, "mcc": 0.41882924002534766, "confusion_matrix": [[2399057, 61543], [251244, 124156]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.6528592543904833, "specificity_weighted": 0.4160101166794151, "precision": 0.6685873375731695, "recall": 0.33072988811933934, "specificity": 0.9749886206616273, "roc_auc": 0.9078757016877955, "log_loss": 0.240594744682312, "pr_auc_macro": 0.7858385348784593, "pr_auc_weighted": 0.9320841366469209, "pr_auc": 0.5869355391872273}, "test": {"accuracy": 0.8605700762927381, "precision_macro": 0.7829993103778711, "precision_weighted": 0.8447552268742391, "recall_macro": 0.661010477501002, "recall_weighted": 0.8605700762927381, "f1_macro": 0.6944190288226276, "f1_weighted": 0.841710416743034, "fbeta_macro": 0.6704570630441168, "fbeta_weighted": 0.8513074137774823, "fbeta_beta": 2.0, "cohen_kappa": 0.39807966765786307, "mcc": 0.4269231972914814, "confusion_matrix": [[2262051, 78893], [315861, 174395]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.661010477501002, "specificity_weighted": 0.461450878709266, "precision": 0.6885245254413948, "recall": 0.3557223165040305, "specificity": 0.9662986384979735, "roc_auc": 0.8924913282090084, "log_loss": 0.29556363821029663, "pr_auc_macro": 0.7996826051237672, "pr_auc_weighted": 0.9147412502984956, "pr_auc": 0.6236648018967019}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.7083729408742673}, {"tag": "hidden=16", "model_kwargs": {"hidden": 16, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.6724551720748432}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.6911155635699465}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.716438014546884}, {"tag": "hidden=64", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.7178087442621841}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.006862283619576181, "batch_size": 64, "metric": 0.6836484489967546}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.0001, "batch_size": 64, "metric": 0.6863067146679742}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.0003, "batch_size": 64, "metric": 0.7131211153110697}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.001, "batch_size": 64, "metric": 0.7024971869398702}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.003, "batch_size": 64, "metric": 0.7271775605466744}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.01, "batch_size": 64, "metric": 0.7127164928153524}, {"tag": "batch=32", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.003, "batch_size": 32, "metric": 0.7147698343122384}, {"tag": "batch=128", "model_kwargs": {"hidden": 64, "dropout": 0.3}, "lr": 0.003, "batch_size": 128, "metric": 0.7022201208253528}]}, {"target": "chew_times", "family": "gru", "window": 5, "variant": "v2", "key": "chew_times|gru|5|v2", "status": "done", "fail_reason": null, "n_trials": 17, "channels": ["ppg_green", "ppg_ir", "acc_x", "acc_y", "acc_z"], "best": {"model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.8035034911722614}, "val": {"accuracy": 0.8932144490169182, "precision_macro": 0.8264447547301123, "precision_weighted": 0.8881006918150308, "recall_macro": 0.7854518840938758, "recall_weighted": 0.8932144490169182, "f1_macro": 0.8035034911722614, "f1_weighted": 0.889642264462587, "fbeta_macro": 0.7921555444436209, "fbeta_weighted": 0.8915654333363557, "fbeta_beta": 2.0, "cohen_kappa": 0.6075297594040934, "mcc": 0.6105219743474389, "confusion_matrix": [[1286695, 65512], [109643, 178400]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7854518840938758, "specificity_weighted": 0.6776893191708334, "precision": 0.7314113286759159, "recall": 0.6193519717542173, "specificity": 0.9515517964335343, "roc_auc": 0.9332316191552292, "log_loss": 0.24864555895328522, "pr_auc_macro": 0.8756703798382417, "pr_auc_weighted": 0.9456119207596418, "pr_auc": 0.7678659319370472}, "test": {"accuracy": 0.8891155522163786, "precision_macro": 0.8332730891420111, "precision_weighted": 0.8850972664032156, "recall_macro": 0.8020339915358807, "recall_weighted": 0.8891155522163786, "f1_macro": 0.816136629814883, "f1_weighted": 0.886391865774303, "fbeta_macro": 0.8073438252974612, "fbeta_weighted": 0.887866851129612, "fbeta_beta": 2.0, "cohen_kappa": 0.6326100606458556, "mcc": 0.6345385768731638, "confusion_matrix": [[1263727, 72682], [111802, 215539]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.8020339915358807, "specificity_weighted": 0.7149524308553828, "precision": 0.747825453384729, "recall": 0.6584540280624792, "specificity": 0.9456139550092824, "roc_auc": 0.943404415629784, "log_loss": 0.2376582771539688, "pr_auc_macro": 0.8895671215813281, "pr_auc_weighted": 0.9481384095591491, "pr_auc": 0.7929948584899413}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7987878234394568}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7827759279418847}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.775229270809136}, {"tag": "hidden=64", "model_kwargs": {"hidden": 64, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7828477720507037}, {"tag": "num_layers=1", "model_kwargs": {"hidden": 24, "num_layers": 1, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7473306118232015}, {"tag": "num_layers=2", "model_kwargs": {"hidden": 24, "num_layers": 2, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7835328375150707}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.0}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7843117251312186}, {"tag": "dropout=0.1", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.1}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7853819700404645}, {"tag": "dropout=0.2", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.8035034911722614}, {"tag": "dropout=0.3", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7987878234394568}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.0001, "batch_size": 64, "metric": 0.4563464375962704}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.0003, "batch_size": 64, "metric": 0.6671249422403747}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.001, "batch_size": 64, "metric": 0.7831994286574526}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.003, "batch_size": 64, "metric": 0.795105341584087}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.01, "batch_size": 64, "metric": 0.6772973545022989}, {"tag": "batch=32", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.004530295770311979, "batch_size": 32, "metric": 0.7802796370335623}, {"tag": "batch=128", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.004530295770311979, "batch_size": 128, "metric": 0.793069063552392}]}, {"target": "chew_times", "family": "gru", "window": 5, "variant": "altered", "key": "chew_times|gru|5|altered", "status": "done", "fail_reason": null, "n_trials": 16, "channels": ["ppg_green", "ppg_ir", "acc_x", "acc_y", "acc_z"], "best": {"model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7909161087368979}, "val": {"accuracy": 0.8829394234786242, "precision_macro": 0.7995092997751005, "precision_weighted": 0.880017317522015, "recall_macro": 0.7831759351464038, "recall_weighted": 0.8829394234786242, "f1_macro": 0.7909161087368979, "f1_weighted": 0.8812991592071457, "fbeta_macro": 0.7861749029926001, "fbeta_weighted": 0.8822420559178432, "fbeta_beta": 2.0, "cohen_kappa": 0.5819366320749028, "mcc": 0.5824562680540357, "confusion_matrix": [[1388051, 94462], [115691, 197046]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7831759351464038, "specificity_weighted": 0.6834124468141834, "precision": 0.6759540046928386, "recall": 0.630069355400864, "specificity": 0.9362825148919436, "roc_auc": 0.925201002201704, "log_loss": 0.2532472610473633, "pr_auc_macro": 0.8558504611635742, "pr_auc_weighted": 0.9390199058846428, "pr_auc": 0.7282106859967915}, "test": {"accuracy": 0.8848717803566374, "precision_macro": 0.7852860487845899, "precision_weighted": 0.8823142292041501, "recall_macro": 0.7718653910455944, "recall_weighted": 0.8848717803566374, "f1_macro": 0.7782921480195492, "f1_weighted": 0.8834853939165617, "fbeta_macro": 0.7743710097525619, "fbeta_weighted": 0.8842923006159786, "fbeta_beta": 2.0, "cohen_kappa": 0.5566537433834964, "mcc": 0.5569897780486641, "confusion_matrix": [[1393956, 93721], [109653, 169170]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7718653910455944, "specificity_weighted": 0.6588590017345514, "precision": 0.6434986363169527, "recall": 0.6067290001183546, "specificity": 0.9370017819728341, "roc_auc": 0.9225983651072514, "log_loss": 0.2480781376361847, "pr_auc_macro": 0.8415910620226073, "pr_auc_weighted": 0.9386060680714721, "pr_auc": 0.699822901280847}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7738637159508244}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7909161087368979}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7741737717156979}, {"tag": "hidden=64", "model_kwargs": {"hidden": 64, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.760971956278155}, {"tag": "num_layers=1", "model_kwargs": {"hidden": 32, "num_layers": 1, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.726850304936395}, {"tag": "num_layers=2", "model_kwargs": {"hidden": 32, "num_layers": 2, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7429703994634089}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.0}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7765385581382707}, {"tag": "dropout=0.1", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.1}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7817403106395917}, {"tag": "dropout=0.2", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.2}, "lr": 0.004530295770311979, "batch_size": 64, "metric": 0.7377553298305438}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0001, "batch_size": 64, "metric": 0.49521749864373327}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0003, "batch_size": 64, "metric": 0.6817683207832663}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.001, "batch_size": 64, "metric": 0.7659827056706293}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.003, "batch_size": 64, "metric": 0.775313820291823}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.01, "batch_size": 64, "metric": 0.4689340685889202}, {"tag": "batch=32", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 32, "metric": 0.7174147234111778}, {"tag": "batch=128", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.004530295770311979, "batch_size": 128, "metric": 0.7861740969598192}]}, {"target": "chew_times", "family": "gru", "window": 8, "variant": "v2", "key": "chew_times|gru|8|v2", "status": "done", "fail_reason": null, "n_trials": 16, "channels": ["acc_x", "acc_y", "acc_z", "sp_emd_imf1", "sp_hht_inst_freq_hz"], "best": {"model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7908097249646222}, "val": {"accuracy": 0.8903747449380003, "precision_macro": 0.8103158958171904, "precision_weighted": 0.8852343311108811, "recall_macro": 0.7750145331298746, "recall_weighted": 0.8903747449380003, "f1_macro": 0.7908097249646222, "f1_weighted": 0.8870722905989523, "fbeta_macro": 0.7809348636492828, "fbeta_weighted": 0.888893264829651, "fbeta_beta": 2.0, "cohen_kappa": 0.5820370821461693, "mcc": 0.5842649440483091, "confusion_matrix": [[2013579, 110527], [168842, 255452]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7750145331298746, "specificity_weighted": 0.659654321321749, "precision": 0.6979963331229387, "recall": 0.6020636634032063, "specificity": 0.947965402856543, "roc_auc": 0.9309986176460474, "log_loss": 0.2409520000219345, "pr_auc_macro": 0.8566440440112937, "pr_auc_weighted": 0.9427825755627811, "pr_auc": 0.7275030367670746}, "test": {"accuracy": 0.8738667471819646, "precision_macro": 0.8122933924409853, "precision_weighted": 0.8688170738427372, "recall_macro": 0.7803924295411488, "recall_weighted": 0.8738667471819646, "f1_macro": 0.7945700499628635, "f1_weighted": 0.8704761251061309, "fbeta_macro": 0.7856798297607444, "fbeta_weighted": 0.8723187300184617, "fbeta_beta": 2.0, "cohen_kappa": 0.5896118032505295, "mcc": 0.5918266740733314, "confusion_matrix": [[1856987, 123663], [189652, 313698]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7803924295411488, "specificity_weighted": 0.6869181119003331, "precision": 0.7172518811691029, "recall": 0.6232204231647959, "specificity": 0.9375644359175018, "roc_auc": 0.9256214457628124, "log_loss": 0.27361950278282166, "pr_auc_macro": 0.8651257590498141, "pr_auc_weighted": 0.9338764560652849, "pr_auc": 0.7495251827373325}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7857357660061686}, {"tag": "hidden=24", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7777274217425114}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7852780025052752}, {"tag": "hidden=64", "model_kwargs": {"hidden": 64, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7850870992710208}, {"tag": "num_layers=1", "model_kwargs": {"hidden": 32, "num_layers": 1, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7615755157739378}, {"tag": "num_layers=2", "model_kwargs": {"hidden": 32, "num_layers": 2, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7765573697474211}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.0}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7594580305693485}, {"tag": "dropout=0.1", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.1}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7792871767168414}, {"tag": "dropout=0.3", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7908097249646222}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0001, "batch_size": 32, "metric": 0.5870241647650304}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0003, "batch_size": 32, "metric": 0.7649438592392693}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.001, "batch_size": 32, "metric": 0.7773596381566542}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.003, "batch_size": 32, "metric": 0.775943396703175}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.01, "batch_size": 32, "metric": 0.454794989998067}, {"tag": "batch=64", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0025543775719088927, "batch_size": 64, "metric": 0.7874989490004201}, {"tag": "batch=128", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.3}, "lr": 0.0025543775719088927, "batch_size": 128, "metric": 0.7817720290041092}]}, {"target": "chew_times", "family": "gru", "window": 8, "variant": "altered", "key": "chew_times|gru|8|altered", "status": "running", "fail_reason": null, "n_trials": 7, "channels": null, "best": null, "val": null, "test": null, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7664533408669563}, {"tag": "hidden=24", "model_kwargs": {"hidden": 24, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7550554785413648}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7848915874737659}, {"tag": "hidden=64", "model_kwargs": {"hidden": 64, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7762639732098784}, {"tag": "num_layers=1", "model_kwargs": {"hidden": 48, "num_layers": 1, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7106542857973498}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "num_layers": 3, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7664533408669563}, {"tag": "num_layers=2", "model_kwargs": {"hidden": 48, "num_layers": 2, "dropout": 0.2}, "lr": 0.0025543775719088927, "batch_size": 32, "metric": 0.7510613291077042}]}, {"target": "chew_count", "family": "cnn1d", "window": 5, "variant": "v2", "key": "chew_count|cnn1d|5|v2", "status": "done", "fail_reason": "no feature_search_5s.json for chew_count/cnn1d at /app/machine_learning/results/chew_count/cnn1d/feature_search_5s.json", "n_trials": 12, "channels": null, "best": {"model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.001, "batch_size": 32, "metric": 0.8433630466461182}, "val": {"mae": 0.9022955298423767, "rmse": 1.4687917987476091, "r2": 0.8433630466461182, "mape_nonzero": 0.17326058447360992, "mape_nonzero_frac_excluded": 0.5951836610272824}, "test": {"mae": 0.8451880812644958, "rmse": 1.3250666241719953, "r2": 0.8775845766067505, "mape_nonzero": 0.17430073022842407, "mape_nonzero_frac_excluded": 0.5535687453042825}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0016663796253070906, "batch_size": 32, "metric": 0.8370555639266968, "trial_i": 0, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_0"}, {"tag": "hidden=16", "model_kwargs": {"hidden": 16, "dropout": 0.2}, "lr": 0.0016663796253070906, "batch_size": 32, "metric": 0.8043615221977234, "trial_i": 1, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_1"}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "dropout": 0.2}, "lr": 0.0016663796253070906, "batch_size": 32, "metric": 0.8282041549682617, "trial_i": 2, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_2"}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "dropout": 0.2}, "lr": 0.0016663796253070906, "batch_size": 32, "metric": 0.8369615077972412, "trial_i": 3, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_3"}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.0016663796253070906, "batch_size": 32, "metric": 0.8365293741226196, "trial_i": 4, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_4"}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0001, "batch_size": 32, "metric": 0.8162041306495667, "trial_i": 5, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_5"}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0003, "batch_size": 32, "metric": 0.8367682099342346, "trial_i": 6, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_6"}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.001, "batch_size": 32, "metric": 0.8433630466461182, "trial_i": 7, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_7"}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.003, "batch_size": 32, "metric": 0.83636075258255, "trial_i": 8, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_8"}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.01, "batch_size": 32, "metric": 0.8047757744789124, "trial_i": 9, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_9"}, {"tag": "batch=64", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.001, "batch_size": 64, "metric": 0.8393585681915283, "trial_i": 10, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_10"}, {"tag": "batch=128", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.001, "batch_size": 128, "metric": 0.8128349781036377, "trial_i": 11, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_11"}]}, {"target": "chew_count", "family": "cnn1d", "window": 5, "variant": "altered", "key": "chew_count|cnn1d|5|altered", "status": "failed", "fail_reason": "no feature_search_5s.json for chew_count/cnn1d at /app/machine_learning/results/chew_count/cnn1d/feature_search_5s.json", "n_trials": 0, "channels": null, "best": null, "val": null, "test": null, "trials_trace": []}, {"target": "chew_count", "family": "cnn1d", "window": 8, "variant": "v2", "key": "chew_count|cnn1d|8|v2", "status": "done", "fail_reason": "no feature_search_8s.json for chew_count/cnn1d at /app/machine_learning/results/chew_count/cnn1d/feature_search_8s.json", "n_trials": 12, "channels": null, "best": {"model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0014681285318933388, "batch_size": 32, "metric": 0.8725290298461914}, "val": {"mae": 1.127955436706543, "rmse": 1.9305138922692655, "r2": 0.8725290298461914, "mape_nonzero": 0.1408330351114273, "mape_nonzero_frac_excluded": 0.5784021346727358}, "test": {"mae": 1.1095000505447388, "rmse": 1.7103197907470677, "r2": 0.9137377142906189, "mape_nonzero": 0.13635388016700745, "mape_nonzero_frac_excluded": 0.519645732689211}, "trials_trace": [{"tag": "seed", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0014681285318933388, "batch_size": 32, "metric": 0.8725290298461914, "trial_i": 0, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_0"}, {"tag": "hidden=16", "model_kwargs": {"hidden": 16, "dropout": 0.2}, "lr": 0.0014681285318933388, "batch_size": 32, "metric": 0.8396490812301636, "trial_i": 1, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_1"}, {"tag": "hidden=32", "model_kwargs": {"hidden": 32, "dropout": 0.2}, "lr": 0.0014681285318933388, "batch_size": 32, "metric": 0.8377769589424133, "trial_i": 2, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_2"}, {"tag": "hidden=48", "model_kwargs": {"hidden": 48, "dropout": 0.2}, "lr": 0.0014681285318933388, "batch_size": 32, "metric": 0.8603207468986511, "trial_i": 3, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_3"}, {"tag": "dropout=0.0", "model_kwargs": {"hidden": 64, "dropout": 0.0}, "lr": 0.0014681285318933388, "batch_size": 32, "metric": 0.8569831848144531, "trial_i": 4, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_4"}, {"tag": "lr=0.0001", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0001, "batch_size": 32, "metric": 0.8609441518783569, "trial_i": 5, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_5"}, {"tag": "lr=0.0003", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0003, "batch_size": 32, "metric": 0.8506219983100891, "trial_i": 6, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_6"}, {"tag": "lr=0.001", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.001, "batch_size": 32, "metric": 0.8548887968063354, "trial_i": 7, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_7"}, {"tag": "lr=0.003", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.003, "batch_size": 32, "metric": 0.8540865182876587, "trial_i": 8, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_8"}, {"tag": "lr=0.01", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.01, "batch_size": 32, "metric": 0.8523368239402771, "trial_i": 9, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_9"}, {"tag": "batch=64", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0014681285318933388, "batch_size": 64, "metric": 0.8649160861968994, "trial_i": 10, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_10"}, {"tag": "batch=128", "model_kwargs": {"hidden": 64, "dropout": 0.2}, "lr": 0.0014681285318933388, "batch_size": 128, "metric": 0.8530232310295105, "trial_i": 11, "trial_dir": "/Users/sashimidabest/Eating_Detection/machine_learning/models/chew_count/cnn1d/_greedy_search_scratch/v2/trial_11"}]}, {"target": "chew_count", "family": "cnn1d", "window": 8, "variant": "altered", "key": "chew_count|cnn1d|8|altered", "status": "failed", "fail_reason": "no feature_search_8s.json for chew_count/cnn1d at /app/machine_learning/results/chew_count/cnn1d/feature_search_8s.json", "n_trials": 0, "channels": null, "best": null, "val": null, "test": null, "trials_trace": []}, {"target": "chew_count", "family": "gru", "window": 5, "variant": "v2", "key": "chew_count|gru|5|v2", "status": "failed", "fail_reason": "no feature_search_5s.json for chew_count/gru at /app/machine_learning/results/chew_count/gru/feature_search_5s.json", "n_trials": 0, "channels": null, "best": null, "val": null, "test": null, "trials_trace": []}, {"target": "chew_count", "family": "gru", "window": 5, "variant": "altered", "key": "chew_count|gru|5|altered", "status": "failed", "fail_reason": "no feature_search_5s.json for chew_count/gru at /app/machine_learning/results/chew_count/gru/feature_search_5s.json", "n_trials": 0, "channels": null, "best": null, "val": null, "test": null, "trials_trace": []}, {"target": "chew_count", "family": "gru", "window": 8, "variant": "v2", "key": "chew_count|gru|8|v2", "status": "failed", "fail_reason": "no feature_search_8s.json for chew_count/gru at /app/machine_learning/results/chew_count/gru/feature_search_8s.json", "n_trials": 0, "channels": null, "best": null, "val": null, "test": null, "trials_trace": []}, {"target": "chew_count", "family": "gru", "window": 8, "variant": "altered", "key": "chew_count|gru|8|altered", "status": "failed", "fail_reason": "no feature_search_8s.json for chew_count/gru at /app/machine_learning/results/chew_count/gru/feature_search_8s.json", "n_trials": 0, "channels": null, "best": null, "val": null, "test": null, "trials_trace": []}], "lr_combined": {"target": "chew_times", "family": "gru", "window_sec": 5, "variant": "v2", "model_subdir": "variants/greedy_v2", "channels": ["ppg_green", "ppg_ir", "acc_x", "acc_y", "acc_z"], "n_pairs": 3195, "n_timesteps": 791846, "threshold": 0.5, "platt_left": {"a": 6.602932929992676, "b": -3.4222402572631836}, "platt_right": {"a": 5.005731582641602, "b": -2.925069808959961}, "weights": {"left": 0.502677672198625, "right": 0.497322327801375}, "results": {"single_left": {"name": "single_left", "accuracy": 0.8717414749837721, "precision_macro": 0.8119212453588174, "precision_weighted": 0.8667288414486918, "recall_macro": 0.7807011498084437, "recall_weighted": 0.8717414749837721, "f1_macro": 0.794573598017448, "f1_weighted": 0.8683669515161921, "fbeta_macro": 0.7858733963356334, "fbeta_weighted": 0.8701990121148371, "fbeta_beta": 2.0, "cohen_kappa": 0.5896193558052965, "mcc": 0.591799466785504, "confusion_matrix": [[587804, 40169], [61392, 102481]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7807011498084437, "specificity_weighted": 0.6896608246331153, "precision": 0.7184086926042762, "recall": 0.6253684255490533, "specificity": 0.9360338740678341, "roc_auc": 0.9317931592813247, "log_loss": 0.26193690299987793, "pr_auc_macro": 0.8729731816940605, "pr_auc_weighted": 0.9370701947536658, "pr_auc": 0.7636110541284574}, "single_right": {"name": "single_right", "accuracy": 0.8691892110334585, "precision_macro": 0.8061868277351328, "precision_weighted": 0.8647059010350691, "recall_macro": 0.7806975148417126, "recall_weighted": 0.8691892110334585, "f1_macro": 0.7922539254486944, "f1_weighted": 0.8663508255767123, "fbeta_macro": 0.7850578100825987, "fbeta_weighted": 0.8679195569623291, "fbeta_beta": 2.0, "cohen_kappa": 0.5848401957135368, "mcc": 0.5863305607676247, "confusion_matrix": [[585071, 42902], [60680, 103193]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7806975148417126, "specificity_weighted": 0.6922058186499664, "precision": 0.7063417639207366, "recall": 0.6297132535561075, "specificity": 0.9316817761273176, "roc_auc": 0.9248505961071734, "log_loss": 0.28953802585601807, "pr_auc_macro": 0.8631419999226302, "pr_auc_weighted": 0.9318286317806291, "pr_auc": 0.7459490788059976}, "or_gate_raw": {"name": "or_gate_raw", "accuracy": 0.8723817509970373, "precision_macro": 0.8018216719523409, "precision_weighted": 0.8799923140014476, "recall_macro": 0.831076348547123, "recall_weighted": 0.8723817509970373, "f1_macro": 0.8148092702658669, "f1_weighted": 0.8753277394834943, "fbeta_macro": 0.8241387816465928, "fbeta_weighted": 0.8733397763118202, "fbeta_beta": 2.0, "cohen_kappa": 0.6300555299348878, "mcc": 0.6322215341551366, "confusion_matrix": [[566150, 61823], [39231, 124642]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.831076348547123, "specificity_weighted": 0.7897709460972087, "precision": 0.6684471616657282, "recall": 0.7606011972686165, "specificity": 0.9015514998256294, "roc_auc": 0.9347818522563246, "log_loss": 0.2671157717704773, "pr_auc_macro": 0.8763095562670302, "pr_auc_weighted": 0.9389261504282136, "pr_auc": 0.7694733148962992}, "and_gate_raw": {"name": "and_gate_raw", "accuracy": 0.8685489350201934, "precision_macro": 0.8360607835959635, "precision_weighted": 0.8617343924951797, "recall_macro": 0.7303223161030332, "recall_weighted": 0.8685489350201934, "f1_macro": 0.7649551617598402, "f1_weighted": 0.8564113351730869, "fbeta_macro": 0.7411243857679404, "fbeta_weighted": 0.862125474508414, "fbeta_beta": 2.0, "cohen_kappa": 0.5349415676782147, "mcc": 0.5564253697638976, "confusion_matrix": [[606725, 21248], [82841, 81032]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7303223161030332, "specificity_weighted": 0.592095697185873, "precision": 0.7922565506452874, "recall": 0.49448048183654414, "specificity": 0.9661641503695223, "roc_auc": 0.9316099380003315, "log_loss": 0.2843591868877411, "pr_auc_macro": 0.8763705626635563, "pr_auc_weighted": 0.9383544831419135, "pr_auc": 0.7706137871946803}, "or_gate_calibrated": {"name": "or_gate_calibrated", "accuracy": 0.8753785458283555, "precision_macro": 0.808188193435613, "precision_weighted": 0.8778849873058256, "recall_macro": 0.819578237499144, "recall_weighted": 0.8753785458283555, "f1_macro": 0.813644732930004, "f1_weighted": 0.8765089090029488, "fbeta_macro": 0.8171455437530963, "fbeta_weighted": 0.8758004160366782, "fbeta_beta": 2.0, "cohen_kappa": 0.6273513557385664, "mcc": 0.6276630933110484, "confusion_matrix": [[574460, 53513], [45168, 118705]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.819578237499144, "specificity_weighted": 0.7637779291699327, "precision": 0.6892717369845196, "recall": 0.7243719221592331, "specificity": 0.9147845528390551, "roc_auc": 0.9345547015292981, "log_loss": 0.2871473729610443, "pr_auc_macro": 0.876940236485461, "pr_auc_weighted": 0.9390891222303823, "pr_auc": 0.7709019977835152}, "and_gate_calibrated": {"name": "and_gate_calibrated", "accuracy": 0.8649548018175252, "precision_macro": 0.841183948543219, "precision_weighted": 0.8593192873045338, "recall_macro": 0.7129911031894167, "recall_weighted": 0.8649548018175252, "f1_macro": 0.750586000003162, "f1_weighted": 0.8495745677482874, "fbeta_macro": 0.7239685276062098, "fbeta_weighted": 0.8567052744905825, "fbeta_beta": 2.0, "cohen_kappa": 0.5086966942644386, "mcc": 0.5391443056946493, "confusion_matrix": [[610560, 17413], [89522, 74351]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7129911031894167, "specificity_weighted": 0.5610274045613083, "precision": 0.8102414890370951, "recall": 0.45371110555125005, "specificity": 0.9722711008275834, "roc_auc": 0.9328115468740411, "log_loss": 0.31335723400115967, "pr_auc_macro": 0.8770535237389985, "pr_auc_weighted": 0.938880182817028, "pr_auc": 0.7715650671901917}, "calibrated_avg": {"name": "calibrated_avg", "accuracy": 0.8778297800329862, "precision_macro": 0.8335218764465853, "precision_weighted": 0.8714548220031817, "recall_macro": 0.7699345045753822, "recall_weighted": 0.8778297800329862, "f1_macro": 0.7951307215839336, "f1_weighted": 0.8714193035822825, "fbeta_macro": 0.7787210175898238, "fbeta_weighted": 0.8746068907575748, "fbeta_beta": 2.0, "cohen_kappa": 0.59192125430007, "mcc": 0.6000968671261693, "confusion_matrix": [[599102, 28871], [67869, 96004]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7699345045753822, "specificity_weighted": 0.662039229117778, "precision": 0.7688008008008008, "recall": 0.5858439157152185, "specificity": 0.9540250934355458, "roc_auc": 0.9370585427721666, "log_loss": 0.2758667767047882, "pr_auc_macro": 0.8829704224083496, "pr_auc_weighted": 0.9419857788522266, "pr_auc": 0.7822786018122319}, "accuracy_weighted_avg": {"name": "accuracy_weighted_avg", "accuracy": 0.8778588260848701, "precision_macro": 0.8335042596327, "precision_weighted": 0.8714901877212241, "recall_macro": 0.7700836034444976, "recall_weighted": 0.8778588260848701, "f1_macro": 0.7952306707147676, "f1_weighted": 0.8714679385496092, "fbeta_macro": 0.7788564145935546, "fbeta_weighted": 0.874646823617241, "fbeta_beta": 2.0, "cohen_kappa": 0.5921120601155636, "mcc": 0.6002467232919774, "confusion_matrix": [[599067, 28906], [67811, 96062]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7700836034444976, "specificity_weighted": 0.6623083808041251, "precision": 0.7686927853530504, "recall": 0.5861978483337706, "specificity": 0.9539693585552245, "roc_auc": 0.9370686924090533, "log_loss": 0.27581092715263367, "pr_auc_macro": 0.8829852584855866, "pr_auc_weighted": 0.9419935141578317, "pr_auc": 0.7823055532043007}, "stacking": {"name": "stacking", "accuracy": 0.8774951190004117, "precision_macro": 0.8270954743676561, "precision_weighted": 0.871596376304161, "recall_macro": 0.7787139168932511, "recall_weighted": 0.8774951190004117, "f1_macro": 0.7989896502317079, "f1_weighted": 0.8726154467829588, "fbeta_macro": 0.7860188348437379, "fbeta_weighted": 0.8751326523655036, "fbeta_beta": 2.0, "cohen_kappa": 0.5989721935413905, "mcc": 0.6038743606382554, "confusion_matrix": [[594850, 33123], [63882, 99991]], "confusion_matrix_labels": ["0", "1"], "specificity_macro": 0.7787139168932511, "specificity_weighted": 0.6799327147860905, "precision": 0.7511681716423517, "recall": 0.6101737320974169, "specificity": 0.9472541016890853, "roc_auc": 0.9370810955870343, "log_loss": 0.2926259934902191, "pr_auc_macro": 0.8828872570505879, "pr_auc_weighted": 0.9419619272157894, "pr_auc": 0.7820942355646278}}}, "chew_count_four_structure": {"target": "chew_count", "family": "cnn1d", "window_sec": 8, "variant": "v2", "gate_family": "gru", "gate_model_subdir": "variants/greedy_v2", "n_paired_aligned": 3015, "structures": {"1_alone": {"label": "chew_count alone (all test windows)", "n": null, "mae": 1.1095000505447388, "rmse": 1.7103197907470677, "r2": 0.9137377142906189, "mape_nonzero": 0.13635388016700745, "mape_nonzero_frac_excluded": 0.519645732689211}, "2_lr": {"label": "chew_count L/R (inverse-variance-weighted)", "n": 3015, "name": "inv_var_weighted", "n_pairs": 3015, "mae": 1.006159984731852, "rmse": 1.5774050925253231, "r2": 0.9269732866340696, "mape_nonzero": 0.12155185234265307, "mape_nonzero_frac_excluded": 0.5061359867330016}, "2_lr_aligned": {"label": "chew_count L/R (inverse-variance-weighted), aligned subset", "n": 3015, "mae": 1.006159984731852, "rmse": 1.5774050925253231, "r2": 0.9269732866340696, "mape_nonzero": 0.12155185234265307, "mape_nonzero_frac_excluded": 0.5061359867330016}, "3_lr_gate_single": {"label": "chew_count L/R (inv-var-weighted) + chew-or-not (single-earring gate)", "n": 3015, "gate_fires_frac": 0.49718076285240465, "mae": 0.7638289431137825, "rmse": 1.6909357049997504, "r2": 0.9160830931960573, "mape_nonzero": 0.13519166103267205, "mape_nonzero_frac_excluded": 0.5061359867330016}, "4_lr_gate_lr": {"label": "chew_count L/R (inv-var-weighted) + chew-or-not L/R (or_gate_raw gate)", "n": 3015, "gate_fires_frac": 0.5067993366500829, "mae": 0.7044404381839791, "rmse": 1.421513974689915, "r2": 0.9406941485846887, "mape_nonzero": 0.12334832583689066, "mape_nonzero_frac_excluded": 0.5061359867330016}}, "technique_grid": {"raw_avg": {"label": "Raw average", "no_gate": {"mae": 1.008898655811995, "rmse": 1.5790458467694428, "r2": 0.9268212886395316, "mape_nonzero": 0.12166863132875191, "mape_nonzero_frac_excluded": 0.5061359867330016}, "single_gate": {"mae": 0.7650913489843483, "rmse": 1.689886300873848, "r2": 0.9161872194757928, "mape_nonzero": 0.13522361760936616, "mape_nonzero_frac_excluded": 0.5061359867330016}, "lr_gate": {"mae": 0.7062055130552495, "rmse": 1.4215591520988793, "r2": 0.9406903789034523, "mape_nonzero": 0.12348751454280986, "mape_nonzero_frac_excluded": 0.5061359867330016}}, "inv_var_weighted": {"label": "Inverse-variance weighted", "no_gate": {"mae": 1.006159984731852, "rmse": 1.5774050925253231, "r2": 0.9269732866340696, "mape_nonzero": 0.12155185234265307, "mape_nonzero_frac_excluded": 0.5061359867330016}, "single_gate": {"mae": 0.7638289431137825, "rmse": 1.6909357049997504, "r2": 0.9160830931960573, "mape_nonzero": 0.13519166103267205, "mape_nonzero_frac_excluded": 0.5061359867330016}, "lr_gate": {"mae": 0.7044404381839791, "rmse": 1.421513974689915, "r2": 0.9406941485846887, "mape_nonzero": 0.12334832583689066, "mape_nonzero_frac_excluded": 0.5061359867330016}}, "stacking": {"label": "Stacking (meta-learner)", "no_gate": {"mae": 1.0237083116178687, "rmse": 1.5924503530422984, "r2": 0.9255735882929159, "mape_nonzero": 0.12574712754186854, "mape_nonzero_frac_excluded": 0.5061359867330016}, "single_gate": {"mae": 0.7859830385713434, "rmse": 1.7198292918577187, "r2": 0.913190758588231, "mape_nonzero": 0.13929913129453317, "mape_nonzero_frac_excluded": 0.5061359867330016}, "lr_gate": {"mae": 0.7263972753612556, "rmse": 1.4561472616251108, "r2": 0.9377691298251213, "mape_nonzero": 0.12737709667485117, "mape_nonzero_frac_excluded": 0.5061359867330016}}, "temporal_smoothed": {"label": "Temporal-smoothed (rolling median)", "no_gate": {"mae": 0.99829991251465, "rmse": 1.5712669423937873, "r2": 0.9275405179657514, "mape_nonzero": 0.12030110821509463, "mape_nonzero_frac_excluded": 0.5061359867330016}, "single_gate": {"mae": 0.7570937376018385, "rmse": 1.6788006119263437, "r2": 0.917283239821241, "mape_nonzero": 0.13390785476382572, "mape_nonzero_frac_excluded": 0.5061359867330016}, "lr_gate": {"mae": 0.6981729289489006, "rmse": 1.4077195914592084, "r2": 0.9418395728185092, "mape_nonzero": 0.12218444828227322, "mape_nonzero_frac_excluded": 0.5061359867330016}}}, "best_combo": {"technique": "temporal_smoothed", "gate": "lr_gate", "mae": 0.6981729289489006, "rmse": 1.4077195914592084, "r2": 0.9418395728185092, "mape_nonzero": 0.12218444828227322, "mape_nonzero_frac_excluded": 0.5061359867330016}}, "split_summary": [{"target": "chew_times", "window_sec": 5, "n_total": 71710, "overall": {"train": 56139, "val": 6561, "test": 6655}, "n_participant_earring_pairs": 20, "n_participants": 10, "label_kind": "classification", "classes": ["0", "1"], "label_overall": {"0": 42002, "1": 29708}, "label_by_split": {"train": {"0": 33037, "1": 23102}, "val": {"0": 3905, "1": 2656}, "test": {"0": 3684, "1": 2971}}}, {"target": "chew_times", "window_sec": 8, "n_total": 70079, "overall": {"train": 54732, "val": 6371, "test": 6210}, "n_participant_earring_pairs": 20, "n_participants": 10, "label_kind": "classification", "classes": ["0", "1"], "label_overall": {"0": 40333, "1": 29746}, "label_by_split": {"train": {"0": 31789, "1": 22943}, "val": {"0": 3685, "1": 2686}, "test": {"0": 3227, "1": 2983}}}, {"target": "chew_count", "window_sec": 5, "n_total": 71710, "overall": {"train": 56139, "val": 6561, "test": 6655}, "n_participant_earring_pairs": 20, "n_participants": 10, "label_kind": "regression", "label_stats": {"n": 71710, "mean": 2.97521963463952, "std": 3.6465187431617974, "median": 0.0, "min": 0.0, "max": 14.0, "zero_frac": 0.5857202621670617}}, {"target": "chew_count", "window_sec": 8, "n_total": 70079, "overall": {"train": 54732, "val": 6371, "test": 6210}, "n_participant_earring_pairs": 20, "n_participants": 10, "label_kind": "regression", "label_stats": {"n": 70079, "mean": 4.773912298976869, "std": 5.732394039258323, "median": 0.0, "min": 0.0, "max": 21.0, "zero_frac": 0.5755361805961843}}]};
+const FAMILY_LABEL = {"random_forest": "Random Forest", "gbdt": "GBDT", "svm": "SVM", "discriminant_analysis": "LDA/QDA", "cnn1d": "1D-CNN", "tcn": "TCN", "rnn": "RNN", "transformer": "Transformer", "fusion": "Fusion", "contrastive": "Contrastive", "vae_gan": "VAE-GAN", "gru": "GRU", "lstm": "LSTM", "cnn_lstm": "CNN-LSTM"};
+const STATUS_LABEL = {done: "done", running: "running now", pending: "pending", failed: "failed"};
+const combos = DATA.combos;
+
+function comboLabel(c) {
+  return `${c.target} · ${FAMILY_LABEL[c.family] || c.family} · ${c.window}s · ${c.variant}`;
+}
+
+const nFailedCombos = combos.filter(c => c.status === "failed").length;
+if (nFailedCombos > 0) {
+  document.getElementById("chew-count-blocker-card").style.display = "";
+  document.getElementById("chew-count-blocker-title").textContent = `chew_count: ${nFailedCombos} combo${nFailedCombos === 1 ? "" : "s"} still blocked`;
+}
+
+// ---- chew_count 4-structure comparison ----
+const CC_TECHNIQUE_DEFINITION = {
+  raw_avg: "Raw average — flat 50/50 mean of the two earrings' predicted counts.",
+  inv_var_weighted: "Inverse-variance-weighted average — each earring's prediction is weighted by 1/variance of its OWN validation-set errors, so the earring with tighter, more consistent errors counts for more (not a flat 50/50).",
+  stacking: "Stacking — a linear-regression meta-learner trained on validation data to combine [left, right] into one prediction, letting the combination weights be learned instead of assumed.",
+  temporal_smoothed: "Temporal-smoothed — the raw-average prediction, reordered chronologically within each participant, passed through a 3-window rolling median to suppress isolated spikes.",
+};
+const CT_GATE_DEFINITION = {
+  single_gate: "Single-earring gate — only ONE earring's chew_times model has to say “chewing” (per-timestep confidence maxed over the window, thresholded at 0.5) for the window to count.",
+  lr_gate: "or_gate_raw (L/R-combined gate) — EITHER earring's chew_times model saying “chewing” (same per-window max-then-threshold rule) is enough — the window only gets zeroed out if BOTH earrings agree nothing happened.",
+};
+const fourStruct = DATA.chew_count_four_structure;
+if (fourStruct) {
+  document.getElementById("four-structure-card").style.display = "";
+  const s = fourStruct.structures;
+  const grid = fourStruct.technique_grid;
+  const structRows = [
+    { ...s["1_alone"], _key: "1_alone" },
+    { ...s["2_lr"], _key: "2_lr" },
+    { ...s["3_lr_gate_single"], _key: "3_lr_gate_single" },
+    { ...s["4_lr_gate_lr"], _key: "4_lr_gate_lr" },
+  ];
+  const bestKey = "4_lr_gate_lr";
+
+  // ---- verdict: walk the decision alone -> L/R -> +gate, using the real numbers ----
+  const bestNoGate = Object.entries(grid).reduce((best, [k, t]) => (!best || t.no_gate.mae < best[1].no_gate.mae) ? [k, t] : best, null);
+  const bestSingleGate = Object.entries(grid).reduce((best, [k, t]) => (!best || t.single_gate.mae < best[1].single_gate.mae) ? [k, t] : best, null);
+  const bestLrGate = Object.entries(grid).reduce((best, [k, t]) => (!best || t.lr_gate.mae < best[1].lr_gate.mae) ? [k, t] : best, null);
+  const bc = fourStruct.best_combo;
+  const aloneMae = s["1_alone"].mae;
+  const verdict = SR.el("div", { class: "card issues", style: "border-color:#22c55e55;background:#f0fdf4;margin-bottom:16px" });
+  verdict.appendChild(SR.el("h2", { style: "color:#166534", text: "Verdict" }));
+  const vp = SR.el("p", { class: "desc", style: "color:var(--text-secondary)" });
+  vp.innerHTML = `
+    <b>Is chew_count best alone?</b> No. Best single-technique L/R combination (no gate) is
+    <b>${CC_TECHNIQUE_DEFINITION[bestNoGate[0]].split(" \u2014 ")[0]}</b>: MAE ${SR.fmt(bestNoGate[1].no_gate.mae)} vs alone's ${SR.fmt(aloneMae)}
+    (${((1 - bestNoGate[1].no_gate.mae / aloneMae) * 100).toFixed(0)}% lower MAE just from combining both earrings).<br><br>
+    <b>Does gating with chew-or-not help further, and which gate?</b> Only the L/R-combined gate helps — the single-earring
+    gate makes RMSE WORSE for every technique tested (it occasionally zeroes out a real chewing window when its one earring
+    misses it, creating large error spikes that MAE hides but RMSE punishes). Best with single-earring gate:
+    <b>${CC_TECHNIQUE_DEFINITION[bestSingleGate[0]].split(" \u2014 ")[0]}</b> (MAE ${SR.fmt(bestSingleGate[1].single_gate.mae)}, RMSE ${SR.fmt(bestSingleGate[1].single_gate.rmse)}
+    — worse RMSE than no gate). Best with L/R-combined gate: <b>${CC_TECHNIQUE_DEFINITION[bestLrGate[0]].split(" \u2014 ")[0]}</b>
+    (MAE ${SR.fmt(bestLrGate[1].lr_gate.mae)}, RMSE ${SR.fmt(bestLrGate[1].lr_gate.rmse)} — better than no gate on BOTH).<br><br>
+    <b>Overall best combo:</b> chew_count L/R = <b>${CC_TECHNIQUE_DEFINITION[bc.technique].split(" \u2014 ")[0]}</b>,
+    gated by <b>or_gate_raw (L/R-combined chew_times)</b>: MAE=${SR.fmt(bc.mae)}, R²=${SR.fmt(bc.r2)}
+    (vs. alone: MAE=${SR.fmt(aloneMae)}, R²=${SR.fmt(s["1_alone"].r2)}).`;
+  verdict.appendChild(vp);
+  const defWrap = SR.el("div", { class: "stat-row", style: "margin-top:6px" });
+  [["chew_count L/R technique", CC_TECHNIQUE_DEFINITION[bc.technique]], ["chew-or-not gate technique", CT_GATE_DEFINITION.lr_gate]]
+    .forEach(([k, v]) => defWrap.appendChild(SR.el("div", { class: "stat", style: "min-width:280px;max-width:420px" }, SR.el("div", { class: "k", text: k }), SR.el("div", { class: "v", style: "font-size:12px;font-weight:500;white-space:normal", text: v }))));
+  verdict.appendChild(defWrap);
+  document.getElementById("four-structure-verdict").appendChild(verdict);
+
+  SR.dataTable(document.getElementById("table-four-structure"), {
+    columns: [
+      { key: "label", label: "Structure" },
+      { key: "n", label: "N windows", fmt: v => v == null ? "3,015 (chew_count's full test set)" : v.toLocaleString() },
+      { key: "mae", label: "MAE", fmt: v => SR.fmt(v) },
+      { key: "rmse", label: "RMSE", fmt: v => SR.fmt(v) },
+      { key: "r2", label: "R²", fmt: v => SR.fmt(v) },
+      { key: "mape_nonzero", label: "MAPE (nonzero)", fmt: v => v != null ? SR.pct(v) : "–" },
+      { key: "gate_fires_frac", label: "Gate fires on", fmt: v => v != null ? SR.pct(v) : "–" },
+    ],
+    rows: structRows,
+    isBest: (row) => row._key === bestKey,
+  });
+
+  const STRUCT_SHORT_LABEL = { "1_alone": "Alone", "2_lr": "L/R", "3_lr_gate_single": "L/R + single gate", "4_lr_gate_lr": "L/R + L/R gate" };
+  SR.barChart(document.getElementById("four-structure-charts"), {
+    title: "MAE by structure (lower is better)", dotColor: "var(--series-1)",
+    items: structRows.map((r, i) => ({ label: STRUCT_SHORT_LABEL[r._key], value: r.mae, color: SR.colorForIndex(i) })),
+  });
+  SR.barChart(document.getElementById("four-structure-charts"), {
+    title: "R² by structure (higher is better)", dotColor: "var(--series-2)",
+    items: structRows.map((r, i) => ({ label: STRUCT_SHORT_LABEL[r._key], value: r.r2, color: SR.colorForIndex(i) })),
+  });
+
+  const gridRows = [];
+  Object.entries(grid).forEach(([techKey, t]) => {
+    [["no_gate", "No gate"], ["single_gate", "Single-earring gate"], ["lr_gate", "L/R-combined gate"]].forEach(([gateKey, gateLabel]) => {
+      gridRows.push({ technique: t.label, gate: gateLabel, ...t[gateKey], _isBest: techKey === fourStruct.best_combo.technique && gateKey === fourStruct.best_combo.gate });
+    });
+  });
+  SR.dataTable(document.getElementById("table-technique-grid"), {
+    columns: [
+      { key: "technique", label: "L/R technique" },
+      { key: "gate", label: "Gate" },
+      { key: "mae", label: "MAE", fmt: v => SR.fmt(v) },
+      { key: "rmse", label: "RMSE", fmt: v => SR.fmt(v) },
+      { key: "r2", label: "R²", fmt: v => SR.fmt(v) },
+      { key: "mape_nonzero", label: "MAPE (nonzero)", fmt: v => v != null ? SR.pct(v) : "–" },
+    ],
+    rows: gridRows,
+    isBest: (row) => row._isBest,
+  });
+} else {
+  document.getElementById("cascade-blocked-card").style.display = "";
+}
+
+// ---- data split & label distribution ----
+const splitContainer = document.getElementById("split-summary-tables");
+(DATA.split_summary || []).forEach(s => {
+  const wrap = SR.el("div", { style: "margin-bottom:22px" });
+  wrap.appendChild(SR.el("div", {
+    class: "hero-tag",
+    text: `${s.target} · ${s.window_sec}s window (n=${s.n_total.toLocaleString()} windows, ${s.n_participants} participants, ${s.n_participant_earring_pairs} participant×earring pairs)`,
+  }));
+  const splitRows = ["train", "val", "test"].map(name => {
+    const n = s.overall[name];
+    const row = { name, n, pct: n / s.n_total };
+    if (s.label_kind === "classification") {
+      s.classes.forEach(c => { row[`class_${c}`] = s.label_by_split[name][c]; });
+    }
+    return row;
+  });
+  const columns = [
+    { key: "name", label: "Split" },
+    { key: "n", label: "Windows", fmt: v => v.toLocaleString() },
+    { key: "pct", label: "% of total", fmt: SR.pct },
+  ];
+  if (s.label_kind === "classification") {
+    s.classes.forEach(c => columns.push({
+      key: `class_${c}`, label: c === "0" ? "Not chewing" : "Chewing",
+      fmt: (v, row) => `${v.toLocaleString()} (${SR.pct(v / row.n)})`,
+    }));
+  }
+  SR.dataTable(wrap, { columns, rows: splitRows });
+  if (s.label_kind === "regression") {
+    const st = s.label_stats;
+    const statRow = SR.el("div", { class: "stat-row", style: "margin-top:10px" });
+    [["Mean", SR.fmt(st.mean, 2) + " chews"], ["Std", SR.fmt(st.std, 2)], ["Median", SR.fmt(st.median, 2)],
+     ["Min", SR.fmt(st.min, 2)], ["Max", SR.fmt(st.max, 2)], ["Zero-chew windows", SR.pct(st.zero_frac)]]
+      .forEach(([k, v]) => statRow.appendChild(SR.el("div", { class: "stat" }, SR.el("div", { class: "k", text: k }), SR.el("div", { class: "v", text: v }))));
+    wrap.appendChild(statRow);
+  }
+  splitContainer.appendChild(wrap);
+});
+
+// ---- hero cards ----
+const heroRow = document.getElementById("hero-row");
+const ctDone = combos.filter(c => c.target === "chew_times" && c.status === "done");
+const bestCT = ctDone.reduce((best, c) => (!best || c.test.f1_macro > best.test.f1_macro) ? c : best, null);
+if (bestCT) SR.heroStat(heroRow, {
+  tagText: "Chew-or-not · best so far", dotColor: "var(--series-1)", label: "F1-macro", value: SR.fmt(bestCT.test.f1_macro),
+  combo: `${comboLabel(bestCT)} · test split · ${bestCT.n_trials} trials`,
+  stats: [["Accuracy", SR.pct(bestCT.test.accuracy)], ["ROC-AUC", SR.fmt(bestCT.test.roc_auc)], ["Recall", SR.fmt(bestCT.test.recall_macro)]],
+});
+const ccDone = combos.filter(c => c.target === "chew_count" && c.status === "done");
+const bestCC = ccDone.length ? ccDone.reduce((best, c) => (!best || c.test.r2 > best.test.r2) ? c : best, null) : null;
+if (bestCC) {
+  SR.heroStat(heroRow, {
+    tagText: "Chew count · best so far", dotColor: "var(--series-2)", label: "R² (variance explained)", value: SR.fmt(bestCC.test.r2),
+    combo: `${comboLabel(bestCC)} · test split`,
+    stats: [["MAE", SR.fmt(bestCC.test.mae) + " chews"], ["RMSE", SR.fmt(bestCC.test.rmse) + " chews"],
+            ["MAPE (nonzero)", bestCC.test.mape_nonzero != null ? SR.pct(bestCC.test.mape_nonzero) : "–"]],
+  });
+} else {
+  const ccFailed = combos.filter(c => c.target === "chew_count" && c.status === "failed").length;
+  const card = SR.el("div", { class: "hero-card" });
+  card.appendChild(SR.el("div", { class: "hero-tag" }, SR.el("span", { class: "hero-dot", style: "background:var(--series-2)" }), SR.el("span", { text: "Chew count" })));
+  card.appendChild(SR.el("p", { class: "hero-label", text: ccFailed ? "Blocked" : "Not started yet" }));
+  card.appendChild(SR.el("p", { class: "hero-value", style: "font-size:20px;color:var(--text-muted)", text: ccFailed ? `${ccFailed} / 8 combos failed` : "8 combos pending" }));
+  card.appendChild(SR.el("p", { class: "hero-combo", text: ccFailed ? "Missing feature_search_<w>s.json for chew_count -- see banner above." : "Runs after all 8 chew_times combos finish (search goes target-by-target)." }));
+  heroRow.appendChild(card);
+}
+
+// ---- architecture x variant series helper (shared by trend + metric grid) ----
+function archVariantKey(c) { return `${FAMILY_LABEL[c.family] || c.family} (${c.variant})`; }
+const archVariantOrder = [];
+ctDone.forEach(c => { const k = archVariantKey(c); if (!archVariantOrder.includes(k)) archVariantOrder.push(k); });
+function trendSeries(metricKey) {
+  return archVariantOrder.map((k, i) => ({
+    label: k, color: SR.colorForIndex(i),
+    points: ctDone.filter(c => archVariantKey(c) === k).map(c => ({ x: c.window, y: c.test[metricKey] })),
+  }));
+}
+
+// ---- window-size trend lines ----
+if (ctDone.length) {
+  document.getElementById("trend-card").style.display = "";
+  const trendPanels = document.getElementById("window-trend-panels");
+  SR.lineChart(trendPanels, { series: trendSeries("f1_macro") });
+  SR.lineChart(trendPanels, { series: trendSeries("roc_auc") });
+}
+
+// ---- architecture x variant comparison, at the window with the most combos done ----
+if (ctDone.length) {
+  const counts = {};
+  ctDone.forEach(c => (counts[c.window] = (counts[c.window] || 0) + 1));
+  const windows = Object.keys(counts).map(Number).sort((a, b) => counts[b] - counts[a] || a - b);
+  const cmpWindow = windows[0];
+  document.getElementById("arch-compare-card").style.display = "";
+  document.getElementById("arch-compare-desc").textContent =
+    `Compared at ${cmpWindow}s -- the window size where the most architecture x variant combos have completed so far.`;
+  const archPanels = document.getElementById("arch-compare-panels");
+  SR.barChart(archPanels, {
+    title: `F1-macro at ${cmpWindow}s`, dotColor: "var(--series-1)",
+    items: ctDone.filter(c => c.window === cmpWindow).map((c, i) => ({ label: archVariantKey(c), value: c.test.f1_macro, color: SR.colorForIndex(i) })),
+  });
+  SR.barChart(archPanels, {
+    title: `Accuracy at ${cmpWindow}s`, dotColor: "var(--series-2)",
+    items: ctDone.filter(c => c.window === cmpWindow).map((c, i) => ({ label: archVariantKey(c), value: c.test.accuracy, color: SR.colorForIndex(i) })),
+  });
+}
+
+// ---- per-metric grid ----
+if (ctDone.length) {
+  document.getElementById("metric-grid-card").style.display = "";
+  const grid = document.getElementById("chewtimes-metric-grid");
+  [["accuracy", "Accuracy"], ["f1_macro", "F1-macro"], ["precision_macro", "Precision (macro)"],
+   ["recall_macro", "Recall (macro)"], ["roc_auc", "ROC-AUC"]].forEach(([key, label]) => {
+    const wrap = SR.el("div", {});
+    wrap.appendChild(SR.el("div", { class: "hero-tag", text: label }));
+    SR.lineChart(wrap, { series: trendSeries(key), showLegend: false });
+    grid.appendChild(wrap);
+  });
+}
+
+// ---- left+right combined-rule metrics: gru/5s/v2 only, real per-timestep numbers ----
+const TECHNIQUE_LABEL = {
+  single_left: "Single (left only)", single_right: "Single (right only)",
+  or_gate_raw: "OR gate (raw)", and_gate_raw: "AND gate (raw)",
+  or_gate_calibrated: "OR gate (calibrated)", and_gate_calibrated: "AND gate (calibrated)",
+  calibrated_avg: "Calibrated average", accuracy_weighted_avg: "Accuracy-weighted average",
+  stacking: "Stacking (meta-learner)",
+};
+const lrCombined = DATA.lr_combined;
+if (lrCombined) {
+  document.getElementById("ensemble-card").style.display = "";
+  const container = document.getElementById("ensemble-tables");
+  const wrap = SR.el("div", {});
+  wrap.appendChild(SR.el("div", {
+    class: "hero-tag",
+    text: `chew_times · GRU · ${lrCombined.window_sec}s · ${lrCombined.variant} (greedy winner, n=${lrCombined.n_pairs.toLocaleString()} paired windows, ${lrCombined.n_timesteps.toLocaleString()} timesteps)`,
+  }));
+
+  // "Official" row: the combo's own test metrics (All 16 combos table /
+  // hero card), evaluated on ALL test rows regardless of device pairing --
+  // the number to compare every L/R rule against, front and center in the
+  // table/charts/matrices rather than left to a separate hero card.
+  const officialCombo = combos.find(c => c.target === "chew_times" && c.family === lrCombined.family
+    && c.window === lrCombined.window_sec && c.variant === lrCombined.variant);
+  const OFFICIAL_KEY = "official";
+  const entries = [
+    ...(officialCombo && officialCombo.test ? [[OFFICIAL_KEY, officialCombo.test]] : []),
+    ...Object.entries(lrCombined.results),
+  ];
+  const OFFICIAL_LABEL = "Official (all test windows, no L/R combination)";
+  const labelFor = key => key === OFFICIAL_KEY ? OFFICIAL_LABEL : (TECHNIQUE_LABEL[key] || key);
+  const rows = entries.map(([key, r]) => ({ ...r, _key: key }));
+  SR.dataTable(wrap, {
+    columns: [
+      { key: "name", label: "Rule" },
+      { key: "accuracy", label: "Accuracy", fmt: SR.pct },
+      { key: "f1_macro", label: "F1-macro", fmt: v => SR.fmt(v) },
+      { key: "recall", label: "Recall (chewing)", fmt: v => v != null ? SR.fmt(v) : "–" },
+      { key: "precision", label: "Precision (chewing)", fmt: v => v != null ? SR.fmt(v) : "–" },
+    ],
+    rows: rows.map(r => ({ ...r, name: labelFor(r._key) })),
+    isBest: (row) => row._key !== OFFICIAL_KEY && row === rows.filter(r => r._key !== OFFICIAL_KEY).reduce((a, b) => (b.f1_macro > a.f1_macro ? b : a)),
+  });
+
+  const chartRow = SR.el("div", { class: "panel-row", style: "margin-top:14px" });
+  SR.barChart(chartRow, {
+    title: "Accuracy by combination rule", dotColor: "var(--series-1)", yFmt: SR.pct,
+    items: entries.map(([key, r], i) => ({ label: labelFor(key), value: r.accuracy, color: key === OFFICIAL_KEY ? "var(--text-muted)" : SR.colorForIndex(i % 4) })),
+  });
+  SR.barChart(chartRow, {
+    title: "F1-macro by combination rule", dotColor: "var(--series-2)",
+    items: entries.map(([key, r], i) => ({ label: labelFor(key), value: r.f1_macro, color: key === OFFICIAL_KEY ? "var(--text-muted)" : SR.colorForIndex(i % 4) })),
+  });
+  wrap.appendChild(chartRow);
+
+  const cmTitle = SR.el("div", { class: "hero-tag", style: "margin-top:14px", text: "Confusion matrix per combination rule, incl. official (test split, row-normalized %)" });
+  wrap.appendChild(cmTitle);
+  const cmGrid = SR.el("div", { class: "confusion-grid" });
+  entries.forEach(([key, r]) => {
+    if (!r.confusion_matrix) return;
+    SR.confusionMatrix(cmGrid, {
+      title: labelFor(key), matrix: r.confusion_matrix,
+      labels: r.confusion_matrix_labels || ["0", "1"], fullLabels: ["not chewing", "chewing"],
+    });
+  });
+  wrap.appendChild(cmGrid);
+
+  container.appendChild(wrap);
+} else {
+  document.getElementById("ensemble-pending-card").style.display = "";
+}
+
+// ---- all-combos table ----
+SR.dataTable(document.getElementById("table-combos"), {
+  columns: [
+    { key: "combo", label: "Combo" },
+    { key: "status", label: "Status" },
+    { key: "n_trials", label: "Trials" },
+    { key: "metric_name", label: "Metric" },
+    { key: "metric_val", label: "Value" },
+    { key: "accuracy", label: "Accuracy / MAE" },
+    { key: "mape", label: "MAPE (nonzero, chew_count only)" },
+  ],
+  rows: combos.map(c => {
+    const isReg = c.target === "chew_count";
+    const m = c.test;
+    return {
+      combo: comboLabel(c),
+      status: c.status === "failed" ? `failed (${c.fail_reason})` : STATUS_LABEL[c.status],
+      n_trials: (c.status === "pending" || c.status === "failed") ? "–" : c.n_trials,
+      metric_name: isReg ? "R²" : "F1-macro",
+      metric_val: m ? SR.fmt(isReg ? m.r2 : m.f1_macro) : "–",
+      accuracy: m ? (isReg ? SR.fmt(m.mae) + " chews" : SR.pct(m.accuracy)) : "–",
+      mape: (isReg && m && m.mape_nonzero != null) ? SR.pct(m.mape_nonzero) : "–",
+      _key: c.key,
+    };
+  }),
+  isBest: (row) => (bestCT && row._key === bestCT.key) || (bestCC && row._key === bestCC.key),
+});
+
+// ---- confusion matrices (chew_times only, classification) ----
+const confGrid = document.getElementById("confusion-grid");
+const ctWithCm = ctDone.filter(c => c.test && c.test.confusion_matrix);
+if (ctWithCm.length) {
+  document.getElementById("confusion-card").style.display = "";
+  ctWithCm.forEach(c => {
+    SR.confusionMatrix(confGrid, {
+      title: comboLabel(c), matrix: c.test.confusion_matrix,
+      labels: c.test.confusion_matrix_labels || ["0", "1"],
+      fullLabels: ["not chewing", "chewing"],
+    });
+  });
+}
+
+// ---- search details ----
+const searchDetails = document.getElementById("search-details");
+const doneCombos = combos.filter(c => c.status === "done" && c.trials_trace && c.trials_trace.length);
+if (doneCombos.length) {
+  document.getElementById("search-details-card").style.display = "";
+  doneCombos.forEach(c => {
+    const best = c.trials_trace.reduce((b, t) => (!b || t.metric > b.metric) ? t : b, null);
+    SR.searchDetail(searchDetails, {
+      title: comboLabel(c), metricName: c.target === "chew_count" ? "R²" : "F1-macro",
+      nText: `${c.trials_trace.length} trials`,
+      hparams: { trace: c.trials_trace, best },
+    });
+  });
+}
+
+</script>
+{% endblock %}

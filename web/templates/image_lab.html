@@ -1,0 +1,359 @@
+{% extends "_base.html" %}
+{% block title %}Image manipulation — chew spectrograms{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/viewer_panel.css">
+<style>
+  .lab { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { }
+
+  .chklist { display: flex; flex-direction: column; gap: 1px; }
+  label.chk { font-size: 12px; color: var(--text-secondary); cursor: pointer; display: flex;
+              align-items: center; gap: 5px; line-height: 1.55; }
+  label.chk i { color: var(--text-muted); font-size: 10.5px; }
+  label.chk.warn span { color: #8a5a00; }
+  .fgrp { margin-bottom: 8px; }
+  .fgrp h5 { font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+             color: var(--text-muted); margin: 6px 0 2px; }
+  .allbtns { display: flex; gap: 4px; margin: 2px 0 5px; }
+  .allbtns button { font-size: 10.5px; padding: 1px 6px; color: var(--text-muted); }
+  .count.over { color: var(--loss); }
+  .bar .out { font-variant-numeric: tabular-nums; color: var(--text-secondary); min-width: 46px; }
+
+  .stagewrap { display: grid; grid-template-columns: 38px minmax(0,1fr); grid-template-rows: auto 16px;
+               gap: 2px; align-items: center; }
+  .ylab { display: flex; flex-direction: column; justify-content: space-between; height: 100%;
+          font-size: 9.5px; color: var(--text-muted); text-align: right; padding: 2px 3px; }
+  .xlab { grid-column: 2; display: flex; justify-content: space-between; font-size: 9.5px;
+          color: var(--text-muted); }
+  #stage { display: block; border: 1px solid var(--border); border-radius: 4px;
+           background: var(--page); max-width: 100%; image-rendering: pixelated; }
+  #stage-label { font-size: 12px; font-weight: 600; margin: 8px 0 2px; }
+  #stage-range { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+  #scrub { flex: 1; min-width: 160px; }
+
+  .strip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 2px 10px; }
+  .thumb { flex: 0 0 auto; text-align: center; cursor: pointer; border: 2px solid transparent;
+           border-radius: 5px; padding: 2px; }
+  .thumb.on { border-color: var(--series-1); }
+  .thumb canvas { display: block; border-radius: 3px; image-rendering: pixelated; }
+  .thumb span { display: block; font-size: 9px; color: var(--text-muted); margin-top: 2px;
+                max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .gwrap { display: flex; flex-wrap: wrap; gap: 8px; }
+  .gcell { position: relative; cursor: pointer; border: 2px solid transparent; border-radius: 6px;
+           padding: 3px; text-align: center; }
+  .gcell.on { border-color: var(--series-1); background: rgba(42,120,214,.06); }
+  .gcell canvas { display: block; border-radius: 3px; image-rendering: pixelated; }
+  .gcell span { display: block; font-size: 10px; color: var(--text-secondary); margin-top: 3px;
+                max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gcell i { color: var(--text-muted); }
+  .xbtn { position: absolute; top: 2px; right: 2px; }
+
+  .step { border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; margin-bottom: 7px;
+          background: var(--surface-1); }
+  .prow { display: grid; grid-template-columns: 108px 1fr 62px; gap: 6px; align-items: center;
+          font-size: 11px; }
+  .prow select, .prow input[type=text] { grid-column: 2 / span 2; }
+
+  .twocol { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 14px; align-items: start; }
+  @media (max-width: 900px) { .twocol { grid-template-columns: 1fr; } }
+  #binpreview { border: 1px solid var(--border); border-radius: 4px; image-rendering: pixelated;
+                max-width: 100%; }
+  .opline { display: grid; grid-template-columns: 20px 1fr; gap: 6px; align-items: center;
+            font-size: 11.5px; margin-bottom: 5px; }
+  .opline b { color: var(--text-muted); font-weight: 600; }
+  .opline select { width: 100%; }
+
+  table.ref { border-collapse: collapse; font-size: 11.5px; width: 100%; }
+  table.ref th, table.ref td { border-bottom: 1px solid var(--border); padding: 3px 8px 3px 0;
+                               text-align: left; vertical-align: top; }
+  table.ref th { color: var(--text-muted); font-weight: 600; }
+  table.ref td:first-child { white-space: nowrap; color: var(--text-primary); font-weight: 600; }
+  details > summary { cursor: pointer; font-size: 12px; color: var(--series-1); }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Image manipulation — chew spectrograms</h1>
+    <p class="subtitle">Pick any set of <b>participants</b>, <b>ears</b>, <b>foods</b> and
+      <b>feature channels</b>; the first N chews of each matching block become spectrogram
+      <b>images</b>, played as a video and manipulated with the standard computer-vision toolbox —
+      point operations, spatial filters, geometric warps, morphology, frequency-domain work,
+      augmentation, and image-against-image arithmetic. Frames come from
+      <code>chewgram_2dcnn/cache/blocks.npz</code> (120 bite-blocks, 10 participants × 2 ears ×
+      6 foods) with all 34 channels derived by <code>chewgram_2dcnn/fp/features.py</code>
+      <b>per chew clip</b> — so what you see here is exactly the signal the models are trained on,
+      not a re-derivation of it.</p>
+
+    <div class="callout">
+      <b>Read the amplitude carefully.</b> Absolute PPG and accelerometer level is dominated by skin
+      tone, earring fit and coupling — the prior feature audits found those, not the food, at the top
+      of every importance list. Two defences are built in: <b>normalised mean</b> under “combine
+      group” min-max scales each frame <i>before</i> averaging, and the display scale can be locked to
+      the whole group so one loud participant cannot flatter itself. A pattern that only appears with
+      per-image auto-scaling is a pattern about gain, not about food.
+    </div>
+
+    <div id="status" class="desc" style="font-size:12px">loading catalog…</div>
+
+    <div class="lab">
+      <!-- ============================ SELECTION ========================= -->
+      <div class="side">
+        <div class="card">
+          <h3>1 · Select</h3>
+          <div class="desc">Every combination selected below is built, so this is a cross product.</div>
+
+          <h3 style="margin-top:10px">Participants</h3>
+          <div class="allbtns">
+            <button data-all="sel-participants" data-on="1">all</button>
+            <button data-all="sel-participants" data-on="0">none</button>
+          </div>
+          <div id="sel-participants" class="chklist"></div>
+
+          <h3 style="margin-top:10px">Earring / ear</h3>
+          <div id="sel-sides" class="chklist"></div>
+
+          <h3 style="margin-top:10px">Food</h3>
+          <div class="allbtns">
+            <button data-all="sel-foods" data-on="1">all</button>
+            <button data-all="sel-foods" data-on="0">none</button>
+          </div>
+          <div id="sel-foods" class="chklist"></div>
+
+          <h3 style="margin-top:10px">Feature channel <span class="sub" id="feat-count"></span></h3>
+          <div class="allbtns">
+            <button data-all="sel-features" data-on="1">all</button>
+            <button data-all="sel-features" data-on="0">none</button>
+          </div>
+          <div id="sel-features"></div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3>2 · Chews &amp; STFT</h3>
+          <div class="grid2">
+            <label class="fld"><span>chews</span><input type="number" id="in-nchews" min="1" max="60"></label>
+            <label class="fld"><span>skip first</span><input type="number" id="in-skip" min="0" max="400"></label>
+            <label class="fld"><span>clip (ms)</span><input type="number" id="in-clip" min="200" max="8000" step="100"></label>
+            <label class="fld"><span>window (samples)</span><input type="number" id="in-nperseg" min="8" max="256"></label>
+            <label class="fld"><span>overlap</span><input type="number" id="in-overlap" min="0" max="0.95" step="0.05"></label>
+            <label class="fld"><span>FFT size</span><input type="number" id="in-nfft" min="16" max="1024" step="16"></label>
+            <label class="fld"><span>f max (Hz)</span><input type="number" id="in-fmax" min="1" max="25" step="0.5"></label>
+            <label class="fld"><span>grid (px)</span><input type="number" id="in-grid" min="8" max="160" step="8"></label>
+            <label class="fld"><span>magnitude</span>
+              <select id="in-scale"><option value="db">dB</option><option value="linear">linear</option>
+              <option value="power">power</option></select></label>
+          </div>
+          <div class="desc" style="margin-top:8px">
+            Clips are centred on each chew, earliest first. 50&nbsp;Hz sampling, so a 1200&nbsp;ms clip
+            is 60 samples — the FFT size zero-pads that for a smooth frequency axis.
+          </div>
+          <div class="bar" style="margin-top:6px">
+            <button id="btn-load" class="primary">Load frames</button>
+            <span id="frame-count" class="count">0 frames</span>
+            <span id="count-note" class="warn" style="font-size:11px"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================== STAGE ========================== -->
+      <div>
+        <div class="card">
+          <h3>3 · Stage <span class="sub">— the video, the tiling, or the group average</span></h3>
+          <div class="bar" style="margin-bottom:8px">
+            <label>group by <select id="sel-groupby"></select></label>
+            <label>group <select id="sel-group"></select></label>
+            <label>combine group <select id="sel-reducer"></select></label>
+            <label>show <select id="sel-stagemode">
+              <option value="video">video (one frame at a time)</option>
+              <option value="reduced">combined (one image)</option>
+              <option value="tile">tiled (montage)</option>
+            </select></label>
+            <span id="tileopts" style="display:none">
+              <label>cols <input type="number" id="in-tilecols" value="0" min="0" max="40" style="width:52px"></label>
+              <label>gap <input type="number" id="in-tilegap" value="1" min="0" max="8" style="width:46px"></label>
+            </span>
+          </div>
+
+          <div class="stagewrap">
+            <div class="ylab" id="stage-axes">
+              <span id="ax-fhi"></span><span id="ax-flo"></span>
+            </div>
+            <canvas id="stage" width="1" height="1"></canvas>
+            <div class="xlab"><span id="ax-t0"></span><span id="ax-t1"></span></div>
+          </div>
+
+          <div id="stage-label">nothing loaded</div>
+          <div id="stage-range"></div>
+          <div class="cbrow"><span id="cb-lo">0</span><canvas id="colorbar"></canvas><span id="cb-hi">1</span></div>
+
+          <div class="bar" style="margin-top:10px">
+            <button id="btn-play">▶ Play</button>
+            <input type="range" id="scrub" min="0" max="0" value="0">
+            <span class="out" id="frame-pos">0 / 0</span>
+            <label>fps <input type="range" id="in-fps" min="1" max="30" value="6" style="width:80px">
+              <span class="out" id="fps-out">6 fps</span></label>
+            <label>zoom <input type="range" id="in-zoom" min="1" max="12" value="5" style="width:80px">
+              <span class="out" id="zoom-out">5×</span></label>
+            <label><input type="checkbox" id="chk-smooth"> smooth</label>
+            <button id="btn-png">Save PNG</button>
+          </div>
+          <div class="desc">Space plays/pauses, ← → step frames.</div>
+
+          <div class="strip" id="filmstrip"></div>
+          <div class="desc" id="strip-note"></div>
+        </div>
+
+        <!-- ========================= COLOUR / SCALE ==================== -->
+        <div class="card" style="margin-top:12px">
+          <h3>4 · Colour &amp; display scale <span class="sub">— pseudocolouring and colour-space work</span></h3>
+          <div class="desc">The source is single-channel, so there is no RGB to undo. What is
+            meaningful is the other direction: map intensity through a colormap (a lookup table),
+            then convert that RGB into HSV / LAB / YCbCr and view one channel.</div>
+          <div class="bar">
+            <label>colormap <select id="sel-colormap"></select></label>
+            <label><input type="checkbox" id="chk-invert"> invert</label>
+            <label>colour space <select id="sel-space">
+              <option value="rgb">RGB (as mapped)</option>
+              <option value="gray">grayscale (0.299R+0.587G+0.114B)</option>
+              <option value="hsv">HSV</option>
+              <option value="ycbcr">YCbCr</option>
+              <option value="lab">LAB</option>
+            </select></label>
+            <label>channel <select id="sel-channel" disabled>
+              <option value="all">all</option><option value="c0">1st (H / Y / L)</option>
+              <option value="c1">2nd (S / Cb / a)</option><option value="c2">3rd (V / Cr / b)</option>
+            </select></label>
+            <label>hue <input type="range" id="in-hue" min="-180" max="180" value="0" step="1" style="width:70px">
+              <span class="out" id="hue-out">0°</span></label>
+            <label>sat <input type="range" id="in-sat" min="0" max="3" value="1" step="0.05" style="width:60px">
+              <span class="out" id="sat-out">1.00×</span></label>
+            <label>val <input type="range" id="in-val" min="0" max="3" value="1" step="0.05" style="width:60px">
+              <span class="out" id="val-out">1.00×</span></label>
+          </div>
+          <div class="bar" style="margin-top:8px">
+            <label>display scale <select id="sel-scalemode">
+              <option value="group">auto — whole group (comparable)</option>
+              <option value="image">auto — each image alone</option>
+              <option value="manual">manual</option>
+            </select></label>
+            <span id="manualscale" style="display:none">
+              <label>min <input type="number" id="in-vmin" value="0" step="0.1" style="width:70px"></label>
+              <label>max <input type="number" id="in-vmax" value="1" step="0.1" style="width:70px"></label>
+            </span>
+          </div>
+        </div>
+
+        <!-- =========================== PIPELINE ======================== -->
+        <div class="card" style="margin-top:12px">
+          <h3>5 · Operation pipeline <span class="sub">— applied to every frame, in order</span></h3>
+          <div class="bar" style="margin-bottom:8px">
+            <select id="sel-addop"></select>
+            <button id="btn-clearpipe">clear all</button>
+            <span class="desc" style="margin:0">● disables a step, ↑↓ reorders, ✕ removes.</span>
+          </div>
+          <div id="pipeline"></div>
+        </div>
+
+        <!-- ============================ GROUPS ========================= -->
+        <div class="card" style="margin-top:12px" id="groupgrid-wrap">
+          <h3>6 · Groups side by side</h3>
+          <div class="desc" id="groupgrid-note"></div>
+          <div class="gwrap" id="groupgrid"></div>
+        </div>
+
+        <!-- ============================ COMBINE ======================== -->
+        <div class="card" style="margin-top:12px">
+          <h3>7 · Combine two images <span class="sub">— one spectrogram against another</span></h3>
+          <div class="twocol">
+            <div>
+              <div class="opline"><b>A</b><select id="sel-a"></select></div>
+              <div class="opline"><b>B</b><select id="sel-b"></select></div>
+              <div class="bar" style="margin-bottom:6px">
+                <select id="sel-binop"></select>
+                <button id="btn-swap">swap A/B</button>
+                <button id="btn-keep" class="primary">keep result →</button>
+              </div>
+              <div class="desc" id="bindoc"></div>
+              <div id="binparams" class="params"></div>
+            </div>
+            <div>
+              <canvas id="binpreview" width="1" height="1"></canvas>
+              <div class="desc">Live preview, auto-scaled. Operands include the stage, any single
+                frame, any group's combined image, and anything already on the bench — so results
+                chain.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3>8 · Bench <span class="sub">— images you built</span></h3>
+          <div class="bar" style="margin-bottom:6px"><button id="btn-clearbench">clear bench</button></div>
+          <div class="gwrap" id="bench"></div>
+        </div>
+
+        <!-- ============================ REFERENCE ====================== -->
+        <div class="card" style="margin-top:12px">
+          <details>
+            <summary>What each operation does, and what it means on a spectrogram</summary>
+            <p class="desc">Axes are <b>time within the chew clip</b> (horizontal) and
+              <b>frequency</b> (vertical, low at the bottom). So a horizontal ridge is a sustained
+              tone, a vertical stripe is a transient (a crunch), a diagonal is a chirp, and a
+              gradient along x is energy building or fading through the chew.</p>
+            <table class="ref">
+              <tr><th>Category</th><th>Operations</th><th>What it answers here</th></tr>
+              <tr><td>Point</td><td>brightness/contrast, threshold (fixed / Otsu / mean),
+                adaptive threshold, gamma, histogram equalisation, CLAHE, invert, quantise,
+                bitwise NOT, normalise (min-max / z-score / percentile), log·√·|·|·²·exp</td>
+                <td>Pull the quiet bins up out of the floor, or cut the image into "loud" and "not"
+                  so morphology and masking have something to work on.</td></tr>
+              <tr><td>Spatial</td><td>box, Gaussian, median, bilateral; sharpen, unsharp mask;
+                Sobel / Prewitt / Scharr / Laplacian; Canny; custom kernel</td>
+                <td>Where does energy change fastest? A Sobel-x is change over time within a chew;
+                  Sobel-y is change across frequency. Bilateral smooths a ridge without dissolving
+                  its edge.</td></tr>
+              <tr><td>Geometric</td><td>translate, rotate, scale, shear, flip, crop+resize,
+                perspective (homography), resize/interpolation, image pyramid</td>
+                <td>Alignment and scale. Shifting in x is a time offset — useful for testing whether
+                  two chews match once you allow for lag.</td></tr>
+              <tr><td>Morphology</td><td>erode, dilate, open, close, gradient, top-hat, black-hat,
+                Zhang-Suen skeletonise</td>
+                <td>Clean speckle off a thresholded spectrogram, close gaps in a broken ridge, or
+                  thin ridges to a one-pixel spine you can actually count.</td></tr>
+              <tr><td>Multi-image</td><td>add, subtract, absolute difference, multiply, divide,
+                alpha blend, min/max, bitwise AND/OR/XOR, mask, mixup, CutMix, template match (NCC),
+                Lucas-Kanade optical flow, block-match disparity</td>
+                <td>The interesting half. Beef minus rice for the same person is the food difference
+                  with that person's coupling divided out; optical flow between chew 1 and chew 10
+                  is literally where the energy went as the bite softened.</td></tr>
+              <tr><td>Colour</td><td>colormaps, HSV / LAB / YCbCr conversion and channel views,
+                hue / saturation / value</td>
+                <td>Pseudocolouring changes what your eye picks out of the same numbers — an
+                  honest reason to have several colormaps, and a reason to distrust any structure
+                  that only one of them shows.</td></tr>
+              <tr><td>Frequency</td><td>2-D FFT magnitude, radial low/high/band/notch filter,
+                DCT coefficients, DCT compression</td>
+                <td>Periodic texture in the image (a regular chew rhythm) becomes an off-centre lobe
+                  in the FFT. DCT compression shows how few coefficients the picture really needs.</td></tr>
+              <tr><td>Stacking</td><td>mean, median, max, min, std, range, normalised mean, sum</td>
+                <td>Image stacking: many noisy exposures of the same subject average into one clean
+                  one. Each chew — or each participant — is an exposure of the same food.</td></tr>
+              <tr><td>Augmentation</td><td>random erasing / cutout, noise, random crop+resize,
+                mixup, CutMix, z-score normalisation</td>
+                <td>Exactly what a CNN would see during training, with the knobs visible.</td></tr>
+            </table>
+            <p class="desc" style="margin-top:10px"><b>Not implemented, on purpose:</b> image
+              stitching (needs overlapping views of one scene — two chews are not two views of the
+              same panorama) and true stereo depth (needs a calibrated baseline). The nearest
+              meaningful relatives are here instead: template matching for alignment, and a
+              block-match disparity along the time axis that measures local time-lag between two
+              spectrograms.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/imagelab_ops.js"></script>
+<script src="/static/imagelab.js"></script>
+{% endblock %}

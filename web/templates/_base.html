@@ -1,0 +1,38 @@
+{#
+  Page skeleton for every report and tool page except the two tap tools.
+
+  All 31 pages carried a byte-identical doctype, charset, viewport and
+  stylesheet link, then opened `<div class="viz-root"><div class="wrap">` and
+  closed it at the bottom. That is 31 copies of a thing that has to change
+  together -- adding one stylesheet meant editing 31 files.
+
+  BLOCK ORDER IS LOAD ORDER. `head` comes after report_components.css, so a
+  page's own <style> still wins; `scripts` comes after report_components.js,
+  so RC is defined by the time page code runs.
+#}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}{{ title|default('Report') }}{% endblock %}</title>
+<link rel="stylesheet" href="/static/session_report.css">
+<link rel="stylesheet" href="/static/report_components.css">
+{% block head %}{% endblock %}
+</head>
+<body>
+<div class="viz-root">
+  <div class="wrap {% block wrapclass %}{% endblock %}">
+{% block body %}{% endblock %}
+  </div>
+</div>
+{# nav.js was a <script src> line in all 31 templates and session_report.js
+   in 14 of them. Both load here instead, so a page only declares what is
+   actually specific to it. #}
+<script src="/static/session_report.js"></script>
+{# The menu is built from the same lists the index renders from, so a new
+   report never needs a second edit inside nav.js. #}
+<script>window.__NAV_PAGES__ = {{ nav_pages|tojson }};</script>
+<script src="/static/nav.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

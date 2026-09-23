@@ -1,0 +1,342 @@
+{% extends "_base.html" %}
+{% block title %}Chew evolution &amp; signal representations{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/analysis_panel.css">
+<style>
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; }
+  select, button { font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--border);
+                   border-radius: 6px; background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+  canvas.pl { width: 100%; height: 230px; display: block; border: 1px solid var(--border);
+              border-radius: 8px; background: var(--surface-1); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--text-muted); margin: 8px 0; }
+  .spin { font-size: 12px; color: var(--text-muted); }
+  h3.sub { font-size: 12.5px; margin: 0 0 4px; font-weight: 650; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Chew evolution &amp; representations</h1>
+    <p class="subtitle">Does a food chew the same at the end of its block as at the start? Structure breaks
+      down and moisture mixes in as a bite is worked, so a food's signature may not be stationary — which
+      would be one reason exact-food classification is hard.</p>
+
+    <div class="card">
+      <div class="bar">
+        <label>Bins <select id="bins">
+          <option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
+        <label>Participants <select id="who"><option value="">all</option></select></label>
+        <span class="spin" id="status"></span>
+      </div>
+      <p class="desc">Each contiguous food block is mapped onto 0&nbsp;&rarr;&nbsp;1 and its bursts binned, so
+        blocks of different lengths and different people average together. <b>x = progress through the block.</b></p>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="card">
+      <h2>Change across a food block</h2>
+      <div class="grid2">
+        <div><h3 class="sub">Chew rate (Hz)</h3><canvas class="pl" id="e_rate"></canvas></div>
+        <div><h3 class="sub">Chews per burst</h3><canvas class="pl" id="e_chews"></canvas></div>
+        <div><h3 class="sub">Burst duration (s)</h3><canvas class="pl" id="e_dur"></canvas></div>
+        <div><h3 class="sub">Bursts observed per bin</h3><canvas class="pl" id="e_n"></canvas></div>
+      </div>
+      <p class="desc" style="margin-top:10px">A downward-sloping rate or rising chews-per-burst means the food
+        gets harder to break down as the block goes on; flat lines mean the property is stable and the
+        difficulty is elsewhere.</p>
+      <div class="callout bad">
+        <b>Read the last bin with suspicion.</b>
+        <ul class="tight" style="color:inherit">
+          <li><b>Chews per burst falls sharply in the final bin for every food</b> — including foods whose rate
+            is rising. A change that is identical across all six is far more likely to be an artefact than a
+            property of the food.</li>
+          <li>The cause is truncation: a burst starting near the end of a block is cut off by the block
+            boundary, so it is recorded shorter than it really was.</li>
+          <li>Compare bins 1&ndash;5 for real trends; treat the last bin as an edge effect.</li>
+          <li>Bin counts are shown in the fourth panel — a bin with few bursts is noise regardless.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Spectrograms — all foods side by side</h2>
+      <div class="bar">
+        <label>Session <select id="sess"></select></label>
+        <label>Channel <select id="chan">
+          {% for group, chans in groups %}<optgroup label="{{ group }}">
+          {% for c in chans %}<option value="{{ c }}" {% if c=='acc_mag' %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          </optgroup>{% endfor %}</select></label>
+        <label>Seconds per food <select id="secs">
+          <option>60</option><option selected>120</option><option>240</option></select></label>
+        <label>f max <select id="fmax">
+          <option>5</option><option selected>10</option><option>25</option></select></label>
+        <button id="spec">Render all foods</button><span class="spin" id="specstatus"></span>
+      </div>
+      <div class="grid3" id="specGrid"></div>
+      <p class="desc">Every panel uses the <b>same seconds of audio, the same frequency axis and the same dB
+        colour scale</b> — without that each panel auto-scales to itself and all six look alike. Chewing sits
+        around 1&ndash;2&nbsp;Hz: look for whether that band is stronger, broader or more broken up for the
+        crunchy foods than the soft ones.</p>
+    </div>
+
+    <div class="card">
+      <h2>All participants &times; food &times; ear side</h2>
+      <div class="bar">
+        <label>Channel <select id="mChan">
+          {% for group, chans in groups %}<optgroup label="{{ group }}">
+          {% for c in chans %}<option value="{{ c }}" {% if c=='acc_mag' %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          </optgroup>{% endfor %}</select></label>
+        <label>Seconds per block <select id="mSecs">
+          <option>30</option><option selected>60</option><option>120</option></select></label>
+        <label>f max <select id="mFmax">
+          <option>5</option><option selected>10</option><option>25</option></select></label>
+        <button id="mGo">Render matrix</button><span class="spin" id="mStatus"></span>
+      </div>
+      <p class="desc">Rows are participants, columns are foods, one grid per ear. <b>Every cell shares one
+        colour scale</b>, so cells are comparable to each other. If a food has a signature that generalises,
+        its column should look consistent down all ten people and across both ears.</p>
+      <div id="matrixWrap"></div>
+    </div>
+
+    <div class="card">
+      <h2>Stacked composite — all participants and ears merged</h2>
+      <div class="bar">
+        <label>Method <select id="sMethod">
+          <option value="median" selected>median stack</option>
+          <option value="mean">mean stack</option>
+          <option value="max">max (brightest)</option>
+          <option value="normalised_mean">per-participant normalised mean</option>
+        </select></label>
+        <label>Ears <select id="sSide">
+          <option value="both" selected>both</option><option value="L">left only</option>
+          <option value="R">right only</option></select></label>
+        <button id="sGo">Render stack</button><span class="spin" id="sStatus"></span>
+      </div>
+      <p class="desc">Each participant is one noisy &ldquo;exposure&rdquo; of the same food; stacking them
+        keeps what is common and cancels what is not.</p>
+      <ul class="tight">
+        <li><b>median</b> — robust: one bad session cannot drag the composite.</li>
+        <li><b>mean</b> — classic stacking, noise falls about &radic;N.</li>
+        <li><b>max</b> — brightest-pixel: shows what <i>any</i> participant produced.</li>
+        <li><b>per-participant normalised mean</b> — each person scaled to their own range <i>before</i>
+          averaging. The most informative option here: absolute PPG and accelerometer level is dominated by
+          skin tone, earbud coupling and fit, which the earlier audit found were the top-ranked
+          &ldquo;features&rdquo;. Normalising first discards that nuisance, so structure that survives is
+          much more credible.</li>
+      </ul>
+      <div class="grid3" id="stackGrid"></div>
+      <div class="callout">
+        <b>How to read it.</b> If the six composites look alike, the channel carries no food-specific
+        spectral structure that survives averaging across people — which would be consistent with the
+        below-chance classification result. Differences that appear only in <b>max</b> and vanish in
+        <b>median</b> are single-participant artefacts, not food signatures.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Chew-triggered average</h2>
+      <p class="desc">Median channel shape in a window around every chew, per food, baseline-removed per chew.
+        The most direct test of whether a channel carries chew structure at all: if it does the average has
+        shape; if not it averages to noise.</p>
+      <div class="bar">
+        <button id="cta">Compute selected session + channel</button>
+        <button id="ctaAll">Compute all channels</button>
+        <span class="spin" id="ctastatus"></span>
+      </div>
+      <div class="grid3" id="ctaGrid"></div>
+    </div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/analysis.js"></script>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  const FOODS = {{ foods|tojson }};
+  let EV = null, SESSIONS = [];
+
+  async function init() {
+    const s = await AN.getJSON('/api/analysis/sessions?window=8');
+    SESSIONS = s.sessions;
+    [...new Set(SESSIONS.map(x => x.participant))].forEach(p => $('#who').add(new Option(p, p)));
+    SESSIONS.forEach(x => $('#sess').add(new Option(x.participant + ' · ' + x.device, x.id)));
+    $('#legend').innerHTML = FOODS.map(f =>
+      `<span><i class="sw" style="background:${AN.FOOD_COLORS[f]}"></i>${f}</span>`).join('');
+    loadEvolution();
+  }
+
+  async function loadEvolution() {
+    $('#status').textContent = 'computing…';
+    let ids = SESSIONS.map(s => s.id);
+    if ($('#who').value) ids = SESSIONS.filter(s => s.participant === $('#who').value).map(s => s.id);
+    try {
+      EV = await AN.getJSON(`/api/analysis/evolution?bins=${$('#bins').value}&sessions=${ids.join(',')}`);
+    } catch (e) { $('#status').textContent = e.message; return; }
+    $('#status').textContent = '';
+    drawEvolution();
+  }
+
+  function drawEvolution() {
+    const mk = key => FOODS.filter(f => EV.by_food[f]).map(f => ({
+      color: AN.FOOD_COLORS[f], width: 1.8,
+      points: EV.by_food[f].map(b => [b.frac, b[key]])
+    }));
+    AN.drawLines($('#e_rate'),  mk('chew_rate_hz'),     { xlabel: 'progress through food block  0 → 1' });
+    AN.drawLines($('#e_chews'), mk('chews_per_burst'),  { xlabel: 'progress through food block  0 → 1' });
+    AN.drawLines($('#e_dur'),   mk('burst_duration_s'), { xlabel: 'progress through food block  0 → 1' });
+    AN.drawLines($('#e_n'),     mk('n_bursts'),         { xlabel: 'progress through food block  0 → 1', y0: 0 });
+  }
+
+  async function renderSpec() {
+    $('#specstatus').textContent = 'rendering…';
+    let d;
+    try {
+      d = await AN.getJSON(`/api/analysis/spectrogram-grid?session=${$('#sess').value}` +
+        `&channel=${$('#chan').value}&seconds=${$('#secs').value}&fmax=${$('#fmax').value}`);
+    } catch (e) { $('#specstatus').textContent = e.message; return; }
+    $('#specstatus').textContent = '';
+    const g = $('#specGrid'); g.innerHTML = '';
+    d.foods.forEach(f => {
+      const box = document.createElement('div');
+      box.innerHTML = `<h3 class="sub"><i class="sw" style="background:${AN.FOOD_COLORS[f]}"></i>${f}</h3>`;
+      const cv = document.createElement('canvas'); cv.className = 'pl'; cv.style.height = '170px';
+      box.appendChild(cv); g.appendChild(box);
+      // shared zmin/zmax so panels are comparable
+      AN.drawHeatmap(cv, d.by_food[f], { label: `${d.seconds}s · time →`, zmin: d.zmin, zmax: d.zmax });
+    });
+    if (!g.children.length) g.innerHTML = '<p class="desc">No food blocks long enough in this session.</p>';
+  }
+
+  async function renderCTA(mode = 'single') {
+    $('#ctastatus').textContent = 'computing…';
+    let d;
+    const channel = mode === 'all' ? 'all' : $('#chan').value;
+    try {
+      d = await AN.getJSON(`/api/analysis/chew-average?session=${$('#sess').value}&channel=${channel}`);
+    } catch (e) { $('#ctastatus').textContent = e.message; return; }
+    $('#ctastatus').textContent = '';
+    const g = $('#ctaGrid'); g.innerHTML = '';
+    if (d.mode === 'all') {
+      (d.channels || []).forEach(ch => {
+        const byFood = d.by_channel[ch] || {};
+        const series = FOODS.map(f => {
+          const a = byFood[f];
+          return {
+            color: AN.FOOD_COLORS[f],
+            width: 1.6,
+            points: (a && a.n) ? a.t.map((t, i) => [t, a.median[i]]) : []
+          };
+        }).filter(s => s.points.length);
+        const total = FOODS.reduce((sum, f) => sum + ((byFood[f] && byFood[f].n) || 0), 0);
+        if (!series.length) return;
+        const box = document.createElement('div');
+        box.innerHTML = `<h3 class="sub">${ch} <span style="font-weight:400;color:var(--text-muted)">n=${total}</span></h3>`;
+        const cv = document.createElement('canvas'); cv.className = 'pl'; cv.style.height = '160px';
+        box.appendChild(cv); g.appendChild(box);
+        AN.drawLines(cv, series, { xlabel: 'seconds relative to chew' });
+      });
+      if (!g.children.length) g.innerHTML = '<p class="desc">No chews for this session.</p>';
+      return;
+    }
+    FOODS.forEach(f => {
+      const a = d.by_food[f]; if (!a || !a.n) return;
+      const box = document.createElement('div');
+      box.innerHTML = `<h3 class="sub">${f} <span style="font-weight:400;color:var(--text-muted)">n=${a.n}</span></h3>`;
+      const cv = document.createElement('canvas'); cv.className = 'pl'; cv.style.height = '160px';
+      box.appendChild(cv); g.appendChild(box);
+      AN.drawLines(cv, [{ color: AN.FOOD_COLORS[f], width: 1.8,
+                 points: a.t.map((t, i) => [t, a.median[i]]) }],
+                   { xlabel: 'seconds relative to chew' });
+    });
+    if (!g.children.length) g.innerHTML = '<p class="desc">No chews for this session.</p>';
+  }
+
+  ['#bins', '#who'].forEach(s => $(s).addEventListener('change', loadEvolution));
+
+  // ---- participant x food x side matrix -------------------------------------
+  async function renderMatrix() {
+    $('#mStatus').textContent = 'rendering…';
+    let d;
+    try {
+      d = await AN.getJSON(`/api/analysis/spectrogram-matrix?channel=${$('#mChan').value}` +
+        `&seconds=${$('#mSecs').value}&fmax=${$('#mFmax').value}&frames=32`);
+    } catch (e) { $('#mStatus').textContent = e.message; return; }
+    $('#mStatus').textContent = '';
+    const wrap = $('#matrixWrap'); wrap.innerHTML = '';
+
+    d.sides.forEach(side => {
+      const h = document.createElement('h3');
+      h.className = 'sub'; h.style.marginTop = '14px';
+      h.textContent = side === 'L' ? 'Left earring' : 'Right earring';
+      wrap.appendChild(h);
+
+      const tbl = document.createElement('table');
+      tbl.className = 'dt'; tbl.style.tableLayout = 'fixed';
+      let head = '<thead><tr><th style="width:52px"></th>' +
+        d.foods.map(f => `<th style="text-align:center;color:${AN.FOOD_COLORS[f]}">${f}</th>`).join('') +
+        '</tr></thead><tbody>';
+      tbl.innerHTML = head + d.participants.map(p =>
+        `<tr><th style="text-align:right;font-size:11px">${p}</th>` +
+        d.foods.map(f => `<td style="padding:2px"><canvas data-k="${side}|${p}|${f}"
+           style="width:100%;height:56px;display:block;border-radius:3px"></canvas></td>`).join('') +
+        '</tr>').join('') + '</tbody>';
+      const box = document.createElement('div');
+      box.style.overflowX = 'auto'; box.appendChild(tbl); wrap.appendChild(box);
+    });
+
+    // draw after layout, else every canvas has zero width
+    requestAnimationFrame(() => {
+      wrap.querySelectorAll('canvas[data-k]').forEach(cv => {
+        const z = d.cells[cv.dataset.k];
+        if (!z) {
+          const c = cv.getContext('2d');
+          cv.width = cv.clientWidth; cv.height = cv.clientHeight;
+          c.fillStyle = '#f0efe9'; c.fillRect(0, 0, cv.width, cv.height);
+          return;
+        }
+        AN.drawHeatmap(cv, { t: z.map((_, i) => i), f: d.f, z: z },
+                       { zmin: d.zmin, zmax: d.zmax, bare: true });
+      });
+    });
+  }
+
+  // ---- stacked composites ---------------------------------------------------
+  async function renderStack() {
+    $('#sStatus').textContent = 'stacking…';
+    let d;
+    try {
+      d = await AN.getJSON(`/api/analysis/spectrogram-stack?channel=${$('#mChan').value}` +
+        `&method=${$('#sMethod').value}&side=${$('#sSide').value}` +
+        `&seconds=${$('#mSecs').value}&fmax=${$('#mFmax').value}&frames=32`);
+    } catch (e) { $('#sStatus').textContent = e.message; return; }
+    $('#sStatus').textContent = '';
+    const g = $('#stackGrid'); g.innerHTML = '';
+    const cvs = [];
+    d.foods.forEach(f => {
+      const box = document.createElement('div');
+      box.innerHTML = `<h3 class="sub"><i class="sw" style="background:${AN.FOOD_COLORS[f]}"></i>${f}` +
+        ` <span style="font-weight:400;color:var(--text-muted)">n=${d.by_food[f].n}</span></h3>`;
+      const cv = document.createElement('canvas');
+      cv.className = 'pl'; cv.style.height = '150px';
+      box.appendChild(cv); g.appendChild(box); cvs.push([cv, f]);
+    });
+    requestAnimationFrame(() => cvs.forEach(([cv, f]) => {
+      const z = d.by_food[f].z;
+      AN.drawHeatmap(cv, { t: z.map((_, i) => i), f: d.f, z: z },
+                     { zmin: d.zmin, zmax: d.zmax, label: `${d.method} · time →` });
+    }));
+  }
+
+  $('#mGo').addEventListener('click', renderMatrix);
+  $('#sGo').addEventListener('click', renderStack);
+  ['#sMethod', '#sSide'].forEach(x => $(x).addEventListener('change', renderStack));
+
+  $('#spec').addEventListener('click', renderSpec);
+  ['#sess','#chan','#secs','#fmax'].forEach(x => $(x).addEventListener('change', renderSpec));
+  $('#cta').addEventListener('click', renderCTA);
+  $('#ctaAll').addEventListener('click', () => renderCTA('all'));
+  window.addEventListener('resize', () => EV && drawEvolution());
+  init();
+})();
+</script>
+{% endblock %}

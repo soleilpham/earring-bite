@@ -1,0 +1,300 @@
+{
+  "window_sec": 8,
+  "n_trials": 6000,
+  "subsample_frac": 0.25,
+  "proxy_participants": [
+    "P7",
+    "P8"
+  ],
+  "top_20": [
+    {
+      "trial": 606,
+      "feature_set": "random_70",
+      "n_features": 70,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.05,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.6705839833197362
+    },
+    {
+      "trial": 4494,
+      "feature_set": "random_152",
+      "n_features": 152,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.05,
+        "l2_regularization": 2.0
+      },
+      "proxy_mae": 1.6829411977617708
+    },
+    {
+      "trial": 4104,
+      "feature_set": "random_81",
+      "n_features": 81,
+      "model": "lightgbm",
+      "strategy": "hurdle",
+      "params": {
+        "n_estimators": 80,
+        "num_leaves": 15,
+        "learning_rate": 0.1,
+        "subsample": 1.0,
+        "colsample_bytree": 0.9,
+        "min_child_samples": 10
+      },
+      "proxy_mae": 1.7033193016091375
+    },
+    {
+      "trial": 4693,
+      "feature_set": "random_204",
+      "n_features": 204,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.0
+      },
+      "proxy_mae": 1.7150547822124946
+    },
+    {
+      "trial": 359,
+      "feature_set": "random_67",
+      "n_features": 67,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 15,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.733019280042422
+    },
+    {
+      "trial": 1205,
+      "feature_set": "acc_only",
+      "n_features": 96,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.05,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.7506332665625153
+    },
+    {
+      "trial": 3890,
+      "feature_set": "random_74",
+      "n_features": 74,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 50,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.1,
+        "l2_regularization": 2.0
+      },
+      "proxy_mae": 1.7599148757651153
+    },
+    {
+      "trial": 122,
+      "feature_set": "acc_plus_res1",
+      "n_features": 108,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.7633001529040881
+    },
+    {
+      "trial": 3337,
+      "feature_set": "random_186",
+      "n_features": 186,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.05,
+        "l2_regularization": 0.0
+      },
+      "proxy_mae": 1.7638542246172992
+    },
+    {
+      "trial": 5970,
+      "feature_set": "random_54",
+      "n_features": 54,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 50,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.7731552881160384
+    },
+    {
+      "trial": 3754,
+      "feature_set": "random_68",
+      "n_features": 68,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.1,
+        "l2_regularization": 2.0
+      },
+      "proxy_mae": 1.7749351370388173
+    },
+    {
+      "trial": 5935,
+      "feature_set": "acc_only",
+      "n_features": 96,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 50,
+        "max_leaf_nodes": 15,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.0
+      },
+      "proxy_mae": 1.7778655030158752
+    },
+    {
+      "trial": 5278,
+      "feature_set": "random_85",
+      "n_features": 85,
+      "model": "xgboost",
+      "strategy": "hurdle",
+      "params": {
+        "n_estimators": 80,
+        "max_depth": 5,
+        "learning_rate": 0.1,
+        "subsample": 1.0,
+        "colsample_bytree": 0.6,
+        "reg_lambda": 1.0
+      },
+      "proxy_mae": 1.781009407028879
+    },
+    {
+      "trial": 4769,
+      "feature_set": "random_97",
+      "n_features": 97,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.1,
+        "l2_regularization": 2.0
+      },
+      "proxy_mae": 1.7810750861520563
+    },
+    {
+      "trial": 2933,
+      "feature_set": "acc_plus_res1",
+      "n_features": 108,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 15,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.0
+      },
+      "proxy_mae": 1.783641205919216
+    },
+    {
+      "trial": 4666,
+      "feature_set": "random_112",
+      "n_features": 112,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 50,
+        "max_leaf_nodes": 31,
+        "learning_rate": 0.05,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.7850869189563245
+    },
+    {
+      "trial": 605,
+      "feature_set": "random_196",
+      "n_features": 196,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 15,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.7862627140713592
+    },
+    {
+      "trial": 2734,
+      "feature_set": "acc_plus_res1",
+      "n_features": 108,
+      "model": "histgbm",
+      "strategy": "hurdle",
+      "params": {
+        "max_iter": 80,
+        "max_leaf_nodes": 15,
+        "learning_rate": 0.1,
+        "l2_regularization": 0.5
+      },
+      "proxy_mae": 1.7877435471226888
+    },
+    {
+      "trial": 1172,
+      "feature_set": "random_103",
+      "n_features": 103,
+      "model": "lightgbm",
+      "strategy": "hurdle",
+      "params": {
+        "n_estimators": 80,
+        "num_leaves": 15,
+        "learning_rate": 0.1,
+        "subsample": 1.0,
+        "colsample_bytree": 0.9,
+        "min_child_samples": 40
+      },
+      "proxy_mae": 1.792216542764509
+    },
+    {
+      "trial": 2842,
+      "feature_set": "random_90",
+      "n_features": 90,
+      "model": "lightgbm",
+      "strategy": "hurdle",
+      "params": {
+        "n_estimators": 80,
+        "num_leaves": 31,
+        "learning_rate": 0.1,
+        "subsample": 0.7,
+        "colsample_bytree": 0.6,
+        "min_child_samples": 20
+      },
+      "proxy_mae": 1.795810630044497
+    }
+  ],
+  "duration_seconds": 32385.83
+}

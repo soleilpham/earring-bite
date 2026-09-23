@@ -1,0 +1,866 @@
+<title>Can a Few Chews Calibrate a New Wearer?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --paper:#E9EDF0; --surface:#FBFCFC; --sunk:#DFE5E9;
+  --ink:#0F1A21; --ink-2:#42555F; --ink-3:#6B7E88;
+  --rule:#C6D0D6; --rule-soft:#DAE2E7;
+  --real:#8E2F3F; --ctrl:#0076A8; --trip:#A8641B;
+  --real-soft:#8E2F3F1F; --ctrl-soft:#0076A81F;
+  --good:#1F6B4A; --bad:#8E2F3F;
+  --shadow:0 1px 0 #FFFFFF inset, 0 1px 2px rgba(15,26,33,.06), 0 8px 24px -16px rgba(15,26,33,.35);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0B1216; --surface:#141F25; --sunk:#101A1F;
+    --ink:#E6EDF0; --ink-2:#A2B4BD; --ink-3:#7C9099;
+    --rule:#26363F; --rule-soft:#1C2A32;
+    --real:#C4566F; --ctrl:#2E9BC4; --trip:#BE8A2E;
+    --real-soft:#C4566F26; --ctrl-soft:#2E9BC426;
+    --good:#5FB98C; --bad:#C4566F;
+    --shadow:0 1px 0 #ffffff0a inset, 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -18px #000;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0B1216; --surface:#141F25; --sunk:#101A1F;
+  --ink:#E6EDF0; --ink-2:#A2B4BD; --ink-3:#7C9099;
+  --rule:#26363F; --rule-soft:#1C2A32;
+  --real:#C4566F; --ctrl:#2E9BC4; --trip:#BE8A2E;
+  --real-soft:#C4566F26; --ctrl-soft:#2E9BC426;
+  --good:#5FB98C; --bad:#C4566F;
+  --shadow:0 1px 0 #ffffff0a inset, 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -18px #000;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  font-size:17px; line-height:1.62; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1180px; margin:0 auto; padding:0 28px 120px}
+.col{max-width:70ch; margin:0 auto}
+h1,h2,h3{font-family:"Zilla Slab",Georgia,serif; text-wrap:balance; margin:0}
+h1{font-size:clamp(2.1rem,5.2vw,3.35rem); line-height:1.06; font-weight:700; letter-spacing:-.015em}
+h2{font-size:clamp(1.42rem,2.7vw,1.85rem); line-height:1.18; font-weight:600; letter-spacing:-.01em}
+h3{font-size:1.06rem; font-weight:600; letter-spacing:-.005em}
+p{margin:0}
+a{color:var(--real)}
+code,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace; font-size:.87em}
+code{background:var(--sunk); padding:.1em .34em; border-radius:3px}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---- masthead ---------------------------------------------------------- */
+header{padding:76px 0 46px; border-bottom:1px solid var(--rule)}
+.kicker{font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.17em;
+  text-transform:uppercase; color:var(--ink-3); display:flex; gap:14px; flex-wrap:wrap; margin-bottom:22px}
+.kicker b{color:var(--real); font-weight:500}
+.standfirst{margin-top:22px; font-size:1.16rem; line-height:1.55; color:var(--ink-2); max-width:62ch}
+
+/* ---- section scaffolding ------------------------------------------------ */
+section{padding:56px 0; border-bottom:1px solid var(--rule-soft)}
+.eyebrow{font-family:"IBM Plex Mono",monospace; font-size:.68rem; letter-spacing:.19em;
+  text-transform:uppercase; color:var(--ink-3); margin-bottom:12px; display:block}
+.lede{margin-top:16px; color:var(--ink-2); font-size:1.03rem}
+.stack{display:flex; flex-direction:column; gap:18px}
+.stack-lg{display:flex; flex-direction:column; gap:34px}
+
+/* ---- verdict ------------------------------------------------------------ */
+.verdicts{display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(268px,1fr)); margin-top:8px}
+.verdict{background:var(--surface); border:1px solid var(--rule); border-radius:2px;
+  padding:22px 22px 24px; box-shadow:var(--shadow); display:flex; flex-direction:column; gap:10px}
+.verdict .tag{font-family:"IBM Plex Mono",monospace; font-size:.66rem; letter-spacing:.15em;
+  text-transform:uppercase; color:var(--ink-3)}
+.verdict h3{font-size:1.14rem; line-height:1.25}
+.verdict p{font-size:.94rem; color:var(--ink-2); line-height:1.55}
+.verdict.no{border-top:3px solid var(--real)}
+.verdict.yes{border-top:3px solid var(--ctrl)}
+.verdict.warn{border-top:3px solid var(--trip)}
+
+/* ---- figures & tables --------------------------------------------------- */
+figure{margin:0; background:var(--surface); border:1px solid var(--rule); border-radius:2px;
+  box-shadow:var(--shadow); overflow:hidden}
+figcaption{padding:16px 20px; border-top:1px solid var(--rule-soft); color:var(--ink-2);
+  font-size:.88rem; line-height:1.5}
+figcaption b{color:var(--ink); font-weight:600}
+.figbody{padding:20px 20px 6px}
+.figtitle{font-family:"Zilla Slab",serif; font-weight:600; font-size:1.02rem; padding:18px 20px 0}
+.figsub{padding:2px 20px 0; color:var(--ink-3); font-size:.83rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse; width:100%; font-size:.88rem}
+th,td{padding:8px 12px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--rule-soft)}
+th:first-child,td:first-child{text-align:left}
+thead th{font-family:"IBM Plex Mono",monospace; font-size:.68rem; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--ink-3); font-weight:500; border-bottom:1px solid var(--rule)}
+tbody tr:last-child td{border-bottom:none}
+td.n{font-variant-numeric:tabular-nums; font-family:"IBM Plex Mono",monospace}
+tr.hi td{background:var(--real-soft)}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.legend{display:flex; gap:18px; flex-wrap:wrap; padding:0 20px 4px; font-size:.82rem; color:var(--ink-2)}
+.legend span{display:inline-flex; align-items:center; gap:7px}
+.swatch{width:14px; height:3px; border-radius:2px; display:inline-block}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+
+/* ---- pull quote / statement -------------------------------------------- */
+.statement{border-left:3px solid var(--real); padding:4px 0 4px 22px; margin:8px 0;
+  font-family:"Zilla Slab",serif; font-size:1.24rem; line-height:1.38; color:var(--ink)}
+.note{background:var(--sunk); border:1px solid var(--rule-soft); border-radius:2px;
+  padding:16px 18px; font-size:.92rem; color:var(--ink-2); line-height:1.55}
+.note b{color:var(--ink)}
+
+ul{margin:0; padding-left:1.15em} li{margin:.34em 0}
+.tick{list-style:none; padding-left:0}
+.tick li{display:flex; gap:11px; align-items:baseline}
+.tick li::before{content:""; width:7px; height:7px; margin-top:.5em; flex:none;
+  background:var(--real); border-radius:1px}
+
+/* ---- tooltip ------------------------------------------------------------ */
+.tip{position:fixed; pointer-events:none; z-index:50; background:var(--ink); color:var(--paper);
+  padding:7px 10px; border-radius:3px; font-size:.78rem; line-height:1.35; opacity:0;
+  transition:opacity .1s; font-family:"IBM Plex Mono",monospace; white-space:pre; max-width:280px}
+.tip.on{opacity:1}
+svg{display:block; width:100%; height:auto; overflow:visible}
+.gridline{stroke:var(--rule-soft); stroke-width:1}
+.axis{stroke:var(--rule); stroke-width:1}
+.axlabel{fill:var(--ink-3); font-family:"IBM Plex Mono",monospace; font-size:10px}
+.serieslabel{font-family:"IBM Plex Sans",sans-serif; font-size:11px; font-weight:600}
+:focus-visible{outline:2px solid var(--real); outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+@media (max-width:700px){ body{font-size:16px} .wrap{padding:0 18px 90px} header{padding:48px 0 34px} }
+</style>
+
+<div class="tip" id="tip"></div>
+<div class="wrap">
+
+<header>
+  <div class="col">
+    <div class="kicker">
+      <span>Eating&nbsp;Detection · <b>eating_classify/fewshot</b></span>
+      <span>1,742 battery cells · 10 participants · 6 foods</span>
+      <span>2026-08-31</span>
+    </div>
+    <h1>Can a few chews calibrate a new wearer?</h1>
+    <p class="standfirst">
+      A deep test of whether few-shot personalisation can bridge the gap between
+      leave-one-participant-out food classification and the 80–90% numbers from
+      block-grouped cross-validation. Four protocols, twenty adaptation methods,
+      three controls. The answer is no — and the reason is more useful than the
+      answer.
+    </p>
+  </div>
+</header>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">Verdict</span>
+    <div class="verdicts">
+      <div class="verdict no">
+        <span class="tag">Labelled calibration</span>
+        <h3>Cannot be tested on this dataset</h3>
+        <p>Each participant ate each food once, so <em>recording → food</em> is a bijection:
+        inside a person, naming the food and naming the meal are the same task. A control
+        with zero morphology — eight clocks — scores a perfect <b class="mono">1.0000</b> on
+        <b class="mono">50 / 50</b> labelled cells.</p>
+      </div>
+      <div class="verdict no">
+        <span class="tag">Label-free adaptation</span>
+        <h3>0 of 9 methods beat their own base</h3>
+        <p>CORAL, TENT, Sinkhorn, prior matching, self-training, person-centring, source
+        prototypes: on the one protocol that cannot be gamed, every one lands at or below
+        the unadapted model. Four are significantly <em>worse</em>.</p>
+      </div>
+      <div class="verdict no">
+        <span class="tag">Meta-learning</span>
+        <h3>Optimising the objective makes it worse</h3>
+        <p>400 cross-person episodes per fold, training the exact prototype rule the few-shot
+        methods use, moves the episodic loss <b class="mono">2.4%</b> of the way from chance to
+        zero — and leaves <code>proto_src</code> <b class="mono">−0.0244</b> worse on held-out
+        people, CI <b class="mono">[−0.0385, −0.0113]</b>.</p>
+      </div>
+      <div class="verdict warn">
+        <span class="tag">More people</span>
+        <h3>Slope indistinguishable from zero</h3>
+        <p>Re-training each fold on 2 → 9 of the other participants moves macro-F1
+        <b class="mono">+0.0211</b>, CI <b class="mono">[−0.0068, +0.0500]</b>, improving for
+        only <b class="mono">5 of 10</b>. Scale is not the bottleneck either — at least not at
+        any reachable scale.</p>
+      </div>
+      <div class="verdict yes">
+        <span class="tag">What does work</span>
+        <h3>Accumulating whole mouthfuls</h3>
+        <p>Pooling 20 bursts lifts LOSO accuracy by <b class="mono" id="v-agg">…</b> — a climb
+        of the same order the block-grouped result gets from its K-sweep. But macro-F1 barely
+        moves, so it is buying accuracy by collapsing onto easy classes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">Premise · what the two numbers actually are</span>
+    <h2>The gap is 0.43 versus 0.85, and a third of it is not a model difference</h2>
+    <p class="lede">Both premises were re-measured before anything was designed, from
+    <b>976 complete 10-fold configurations</b> in the package ledgers and the baked audit of
+    the labmate drop.</p>
+  </div>
+  <div class="col stack" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">The two sides, at matched aggregation</div>
+      <div class="scroll"><table>
+        <thead><tr><th>evaluation</th><th>per-window / chew</th><th>fully aggregated</th><th>control</th></tr></thead>
+        <tbody>
+          <tr class="hi"><td>LOSO — this repo's best 6-food config</td><td class="n">~0.20</td><td class="n">0.4335</td><td class="n">0.1819</td></tr>
+          <tr><td>LOSO — the same author's own 6-food CNN</td><td class="n">0.1608</td><td class="n">—</td><td class="n">0.1667</td></tr>
+          <tr><td>Block-grouped CV — 16&nbsp;s windows</td><td class="n">0.6412</td><td class="n">0.8513</td><td class="n">—</td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>The 80–90% is <b>block-grouped, not participant-grouped</b> — its own fold
+      audit puts all ten participants in all five folds as contiguous time blocks. Its author's
+      LOSO run of the same pipeline scores <b>0.1608</b>, below the 0.1667 chance line. And
+      most of its 0.5897 → 0.8513 is <b>rolling-K aggregation</b>, which is orthogonal to how
+      folds are split — available to the LOSO side, and never credited to it.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="figtitle">“The first few chews” is a claim about how many, not which</div>
+      <div class="figsub">Matched pairs — every other knob byte-identical, one field varied.</div>
+      <div class="scroll"><table>
+        <thead><tr><th>comparison</th><th>mean Δ macro-F1</th><th>wins</th><th>reading</th></tr></thead>
+        <tbody>
+          <tr><td>8 chews vs 32</td><td class="n neg">−0.0731</td><td class="n">4 / 37</td><td>fewer chews is worse</td></tr>
+          <tr><td>12 chews vs 32</td><td class="n neg">−0.0685</td><td class="n">3 / 35</td><td>fewer chews is worse</td></tr>
+          <tr><td>16 chews vs 32</td><td class="n neg">−0.0241</td><td class="n">10 / 37</td><td>fewer chews is worse</td></tr>
+          <tr><td>32 vs 64</td><td class="n">−0.0027</td><td class="n">24 / 52</td><td>plateau</td></tr>
+          <tr class="hi"><td>keep the <b>last</b> 32 vs the <b>first</b> 32</td><td class="n">−0.0078</td><td class="n">15 / 35</td><td><b>a coin flip</b></td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>The leader's <code>--max-chews 32 --burst-split truncate</code> does literally
+      keep the first 32 chews of every burst and discard 33.7% of all chews recorded. But
+      performance rises monotonically with chew count to ~32 and then flattens, and
+      <b>taking the last 32 instead of the first 32 costs 0.008 and wins 15 of 35</b>. The
+      effect is the window size. There is no first-bite effect in the ledger.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">Structure · the constraint that shapes everything</span>
+    <h2>Inside a participant, the food label is a name for a recording</h2>
+    <p>Each participant ate each food exactly once, per ear. So within a participant the map
+    <em>recording → food</em> is a bijection, and a consequence follows immediately:</p>
+    <p class="statement">Permuting the food names leaves every support-fitted method’s score
+    exactly invariant — its prototypes permute with the labels. Verified numerically:
+    <span class="mono">0.1539</span> vs <span class="mono">0.1539</span>.</p>
+    <p>That is why this study has no shuffled-food-label control: it would print a table of
+    identical numbers dressed up as evidence. What it has instead is a control that removes
+    the sensor entirely.</p>
+    <div class="note"><b>The four protocols, weakest to strongest.</b>
+      <code>same_rec</code> — support and query from one recording, query ≥ gap later.
+      <code>cross_ear</code> — support from the left earring, query from the right earring's
+      recording of the same food: two devices, two placements, one meal.
+      <code>cross_ear_late</code> — both separations at once.
+      <code>whole</code> — <b>no support at all</b>, every chew of the held-out person, label-free
+      methods only. Only the last one cannot be gamed by matching a support chew to its own
+      recording, and its <code>base</code> row reproduces the fold's ordinary LOSO score exactly.
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">Control · the tripwire</span>
+    <h2>Eight numbers, no sensor, and a perfect score</h2>
+    <p class="lede">The <code>nuisance_id</code> control replaces the 128-dimensional encoder
+    embedding with six within-recording clocks and counters plus two session-position features.
+    No morphology of any kind. Then it runs the identical few-shot pipeline.</p>
+  </div>
+  <div class="col" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">Every labelled cell, solved without physiology</div>
+      <div class="figbody" id="fig-trip"></div>
+      <figcaption>Nearest-prototype on eight clock features scores <b>1.0000 in 50 of 50</b>
+      labelled cells. The mechanism is plain: the left and right recordings of one meal share a
+      session timestamp exactly, and inside a recording the food never changes. The real 128-d
+      embeddings score 0.19–0.44 on the same cells. <b>This is reported rather than dropped
+      because it is the cleanest available statement of what the dataset can support.</b>
+      The graded bar, <code>nuisance_rate</code>, keeps only the within-recording clocks — chewing
+      rhythm with no way to identify a meal — and that is what a real method has to clear.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">Result · the clean protocol</span>
+    <h2>Nine label-free adaptation methods, none of them help</h2>
+    <p class="lede">No support set, so nothing can be matched to its own recording. Every method
+    classifies every chew of the held-out participant using a model trained on the other nine,
+    reading at most that person's <em>unlabelled</em> chews. Paired per-episode bootstrap over
+    the ten folds.</p>
+  </div>
+  <div class="col" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">Change in per-chew accuracy against the unadapted model</div>
+      <div class="figsub">Point estimate with 95% bootstrap interval over episodes. Zero is the base model.</div>
+      <div class="figbody" id="fig-clean"></div>
+      <figcaption>Not one of the nine clears zero. <b>Sinkhorn, prior matching, CORAL and
+      z-scoring are significantly worse</b>; TENT — entropy minimisation — is the worst of all,
+      which is what happens when you sharpen a model that is wrong. This is the same shape as
+      the <code>eating_or_not</code> suite's finding that 0 of 9 pretraining objectives beat their
+      own control.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">Result · what the support set actually buys</span>
+    <h2>The gain is temporal proximity, and it dies in sixty seconds</h2>
+    <p class="lede">On the labelled protocols the support set does raise the score — by a lot.
+    Three independent readings say the mechanism is <em>when</em> the labelled chews happened,
+    not <em>what</em> was being chewed.</p>
+  </div>
+  <div class="col stack" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">Reading 1 — random labelled chews beat the first ones, at every k</div>
+      <div class="figsub">Best labelled method minus <code>base</code>, same query rows. <code>cross_ear</code> and <code>same_rec</code>, gap 0.</div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--real)"></i> support drawn at random</span>
+        <span><i class="swatch" style="background:var(--ctrl)"></i> support = the first k chews</span>
+      </div>
+      <div class="figbody" id="fig-k"></div>
+      <figcaption>Averaged over gap-0 cells, random support is worth <b>+0.1647</b> and the first
+      k chews <b>+0.0496</b> — <b>3.3× more from chews chosen at random</b>. Random support is
+      spread through the recording, so it sits close in time to every query chew. The first k are
+      all in the opening burst.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="figtitle">Reading 2 — a sixty-second gap erases it</div>
+      <div class="figbody" id="fig-gap"></div>
+      <figcaption>Requiring the query to begin at least 60 s after the support ends drops the
+      mean gain from <b>+0.1072</b> to <b>+0.0242</b>, and the number of cells where the best
+      method significantly beats base from <b>18 / 24</b> to <b>1 / 14</b>. A food signature
+      would not care how long ago the labelled bites were. A sensor-drift signature would.</figcaption>
+    </figure>
+
+    <div class="note"><b>Reading 3.</b> At <code>cross_ear</code>, k=50, random support, the best real
+    method scores <b class="mono">0.4140</b> — the highest number anywhere in this study — and the
+    rhythm-only control scores <b class="mono">0.4106</b>. The margin is <b class="mono">+0.0034</b>.
+    Whatever 50 labelled chews bought there, chewing rate bought too.</div>
+  </div>
+</section>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">Result · aggregation</span>
+    <h2>The one thing that works is more mouthfuls</h2>
+    <p class="lede">This is the LOSO version of the K-sweep that carries the block-grouped
+    result from 0.5897 to 0.8513. Decisions never cross a recording boundary; runs of chews
+    never cross a burst boundary.</p>
+  </div>
+  <div class="col stack" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">Accuracy against the evidence budget</div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--real)"></i> across mouthfuls (bursts)</span>
+        <span><i class="swatch" style="background:var(--ctrl)"></i> within one mouthful (chews)</span>
+      </div>
+      <div class="figbody" id="fig-ev-acc"></div>
+      <figcaption id="cap-ev-acc">…</figcaption>
+    </figure>
+    <figure>
+      <div class="figtitle">The same decisions, scored by macro-F1</div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--real)"></i> across mouthfuls (bursts)</span>
+        <span><i class="swatch" style="background:var(--ctrl)"></i> within one mouthful (chews)</span>
+      </div>
+      <div class="figbody" id="fig-ev-f1"></div>
+      <figcaption id="cap-ev-f1">…</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="sec-meta">
+  <div class="col stack">
+    <span class="eyebrow">Result · the objective itself</span>
+    <h2>The one measurement that needs no classifier</h2>
+    <p class="lede">Every result so far is a model failing. This one is the quantity those
+    models are failing to find, measured directly. An episodic fine-tune is run in which
+    <b>support and query participants are always disjoint</b>: class prototypes are built from
+    one half of the training people and the loss is the negative log-likelihood of the other
+    half's chews under them. That loss <em>is</em> cross-person food separability — and
+    <span class="mono">ln 6 = 1.7918</span> is what it reads when there is none.</p>
+  </div>
+  <div class="col stack" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">Cross-person episodic loss, 40 episodes per epoch</div>
+      <div class="figbody" id="fig-meta"></div>
+      <figcaption id="cap-meta">…</figcaption>
+    </figure>
+    <figure>
+      <div class="figtitle">And what the fine-tune did to the clean protocol</div>
+      <div class="figsub">Change in per-chew accuracy from adding the episodic stage, paired per held-out participant. Everything else, including the seed, is identical.</div>
+      <div class="figbody" id="fig-mvb"></div>
+      <figcaption id="cap-mvb">…</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="sec-scale">
+  <div class="col stack">
+    <span class="eyebrow">Result · scale</span>
+    <h2>Is it a people problem?</h2>
+    <p class="lede">If the gap is not closable with labels from the new person, the other
+    explanation is that nine training participants is simply too few. Each held-out participant
+    is re-trained on random subsets of the other nine, and only participants with a run at every
+    subset size contribute, so what is averaged is a set of within-participant differences.</p>
+  </div>
+  <div class="col" style="margin-top:26px">
+    <figure>
+      <div class="figtitle">LOSO score against the number of training participants</div>
+      <div class="figbody" id="fig-curve"></div>
+      <figcaption id="cap-curve"></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <div class="col stack">
+    <span class="eyebrow">What to do</span>
+    <h2>Where the next result is, and where it is not</h2>
+    <ul class="tick stack" style="gap:14px; margin-top:6px">
+      <li><b>Do not build a calibration flow for food identity on this dataset.</b> The labelled
+      protocols are not weak evidence, they are structurally uninterpretable — a bijection between
+      recordings and foods means the support set can only ever teach the model which meal it is
+      looking at.</li>
+      <li><b>Randomise, or at minimum interleave, food order in the next collection.</b> Session
+      position alone gets <span class="mono">1.0000</span> here. This is the same recommendation
+      the 2026-07-25 confound analysis reached, and nothing since has weakened it.</li>
+      <li><b>Collect a second session per person per food.</b> That single change turns every
+      protocol here from an upper bound into a real test: enrol on Monday's beef, predict
+      Thursday's. It is the only way to measure personalisation rather than meal recognition.</li>
+      <li><b>Quote macro-F1 next to any aggregated accuracy.</b> The K-sweep that produces the
+      80–90% headline nearly doubles accuracy here while macro-F1 stays flat.</li>
+      <li><b>Report the ~32-chew plateau as the input budget.</b> Beyond it the model gains
+      nothing; below it, it loses up to 0.073. Latency past ~32 chews should be spent on more
+      mouthfuls, not longer windows.</li>
+    </ul>
+  </div>
+</section>
+
+<section style="border-bottom:none">
+  <div class="col stack">
+    <span class="eyebrow">Method · how this was produced</span>
+    <h2>One training pass per fold buys every cell</h2>
+    <p>The encoder is the package's stage-8 leader — contrastive pretraining, 2-D fusion front,
+    GRU readout, <code>ppg_green</code>, bursts capped at 32 chews — with <code>--burst-split
+    drop_tail</code> so that every chew survives for the protocols to use (matched cost against
+    the reference: <span class="mono">+0.0005</span>, 17/35).</p>
+    <p>Each fold dumps its held-out per-chew embeddings, the training participants' embeddings in
+    the same space, its classifier head as plain arrays, and its per-chew logits. Because the head
+    is Dropout–Linear–GELU–Dropout–Linear and dropout is the identity at eval,
+    <span class="mono">head(emb)</span> reproduces the model's logits in NumPy to
+    <span class="mono">7e-7</span> — so the entire battery of 1,742 cells runs offline,
+    without torch and without retraining anything.</p>
+    <div class="note">
+      <b>26 assertions guard the read.</b> Embedding rows and logit rows are checked chew-by-chew
+      rather than assumed aligned; pooling is verified against the package's single implementation;
+      episodes are checked for support/query disjointness, six classes on both sides, correct
+      earrings, and that every query chew really is at least <em>gap</em> after its support; and the
+      label-permutation invariance is confirmed numerically before it is relied on in prose.
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+const DATA = {"clean": [{"method": "base", "chew_f1": 0.211, "block_f1": 0.2096, "rec_f1": 0.2412, "d": 0.0, "lo": null, "hi": null, "n_episodes": 10}, {"method": "proto_src", "chew_f1": 0.2046, "block_f1": 0.2069, "rec_f1": 0.2126, "d": 0.008400266218373625, "lo": -0.010345130753922979, "hi": 0.02663269018547848, "n_episodes": 10}, {"method": "proto_src_centered", "chew_f1": 0.2035, "block_f1": 0.2001, "rec_f1": 0.2532, "d": -0.009128120263763593, "lo": -0.042431959831702636, "hi": 0.02216996276868442, "n_episodes": 10}, {"method": "pseudo", "chew_f1": 0.2032, "block_f1": 0.1992, "rec_f1": 0.2309, "d": 0.005791587073342777, "lo": -0.012419222037778548, "hi": 0.024042194502512163, "n_episodes": 10}, {"method": "sinkhorn", "chew_f1": 0.2085, "block_f1": 0.1982, "rec_f1": 0.1806, "d": -0.01984155476321094, "lo": -0.04588600168709328, "hi": 0.0025248440345266064, "n_episodes": 10}, {"method": "sinkhorn", "chew_f1": 0.205, "block_f1": 0.195, "rec_f1": 0.246, "d": -0.019512250337155555, "lo": -0.03977255655665849, "hi": -0.0031134449434310576, "n_episodes": 10}, {"method": "prior_match", "chew_f1": 0.1954, "block_f1": 0.1915, "rec_f1": 0.206, "d": -0.023171023677340818, "lo": -0.043413735024975954, "hi": -0.005999966214030941, "n_episodes": 10}, {"method": "coral", "chew_f1": 0.1935, "block_f1": 0.1908, "rec_f1": 0.1847, "d": -0.019101635857858693, "lo": -0.0437473211565236, "hi": -0.00030327456536280635, "n_episodes": 10}, {"method": "base", "chew_f1": 0.1965, "block_f1": 0.1904, "rec_f1": 0.1949, "d": 0.0, "lo": null, "hi": null, "n_episodes": 10}, {"method": "center_qry", "chew_f1": 0.1898, "block_f1": 0.1903, "rec_f1": 0.2625, "d": -0.019826737312593753, "lo": -0.03748862880496823, "hi": -0.001391540652047718, "n_episodes": 10}, {"method": "proto_src", "chew_f1": 0.1938, "block_f1": 0.1879, "rec_f1": 0.1945, "d": -0.016000857775787587, "lo": -0.03530311550533039, "hi": 0.0012759705478799835, "n_episodes": 10}, {"method": "prior_match", "chew_f1": 0.1983, "block_f1": 0.1872, "rec_f1": 0.1353, "d": -0.024905892656906854, "lo": -0.049419575788335224, "hi": -0.0028087064556736917, "n_episodes": 10}, {"method": "center_qry", "chew_f1": 0.1952, "block_f1": 0.1824, "rec_f1": 0.2387, "d": -0.016445287864449314, "lo": -0.03861429804510912, "hi": 0.0019973616971901355, "n_episodes": 10}, {"method": "coral", "chew_f1": 0.1938, "block_f1": 0.1814, "rec_f1": 0.2314, "d": -0.01659475730456242, "lo": -0.03535088206322462, "hi": 0.0032297828300574993, "n_episodes": 10}, {"method": "proto_src_centered", "chew_f1": 0.1961, "block_f1": 0.1801, "rec_f1": 0.1753, "d": -0.024073421966226395, "lo": -0.042851405996952675, "hi": -0.0063198945467080455, "n_episodes": 10}, {"method": "zscore_qry", "chew_f1": 0.1897, "block_f1": 0.1797, "rec_f1": 0.2487, "d": -0.022475045593831736, "lo": -0.04170502946448431, "hi": -0.0018133962899203552, "n_episodes": 10}, {"method": "zscore_qry", "chew_f1": 0.1949, "block_f1": 0.1773, "rec_f1": 0.2053, "d": -0.019352792701794255, "lo": -0.04191121653540701, "hi": -0.0011965913719755236, "n_episodes": 10}, {"method": "tent", "chew_f1": 0.1741, "block_f1": 0.1718, "rec_f1": 0.1236, "d": -0.021767321344125127, "lo": -0.04415841585437551, "hi": 0.00036037392520439773, "n_episodes": 10}, {"method": "pseudo", "chew_f1": 0.1792, "block_f1": 0.1691, "rec_f1": 0.1359, "d": -0.010873067628541528, "lo": -0.0354871484335307, "hi": 0.014621840744405763, "n_episodes": 10}, {"method": "tent", "chew_f1": 0.1607, "block_f1": 0.1541, "rec_f1": 0.1203, "d": -0.02429457510266453, "lo": -0.03694295356674154, "hi": -0.0116399295604103, "n_episodes": 10}], "cells": [{"protocol": "cross_ear", "k": 1, "gap": 0.0, "pick": "first", "base": 0.2096, "best_method": "linprobe_blend", "best": 0.2281, "gain": 0.01849999999999999, "d": 0.014196202955730833, "lo": -0.0022984523191638294, "hi": 0.03034321780194761, "rate": 0.1825, "ident": 1.0, "perm": 0.1959}, {"protocol": "cross_ear", "k": 2, "gap": 0.0, "pick": "first", "base": 0.2096, "best_method": "head_ft", "best": 0.2246, "gain": 0.014999999999999986, "d": 0.003637624936398953, "lo": -0.02672972514962178, "hi": 0.031262071548917615, "rate": 0.1809, "ident": 1.0, "perm": 0.1857}, {"protocol": "cross_ear", "k": 5, "gap": 0.0, "pick": "first", "base": 0.2096, "best_method": "proto_cos", "best": 0.2376, "gain": 0.027999999999999997, "d": 0.007861062715710378, "lo": -0.014443802659841272, "hi": 0.028578659679843146, "rate": 0.185, "ident": 1.0, "perm": 0.2003}, {"protocol": "cross_ear", "k": 10, "gap": 0.0, "pick": "first", "base": 0.2096, "best_method": "knn", "best": 0.2601, "gain": 0.05049999999999999, "d": 0.02026185388586404, "lo": -0.0061812862914733075, "hi": 0.04483410348177596, "rate": 0.1832, "ident": 1.0, "perm": 0.2047}, {"protocol": "cross_ear", "k": 20, "gap": 0.0, "pick": "first", "base": 0.2096, "best_method": "knn", "best": 0.2698, "gain": 0.060199999999999976, "d": 0.027097177888877756, "lo": 0.0030875563236999882, "hi": 0.049099293316901195, "rate": 0.189, "ident": 1.0, "perm": 0.1985}, {"protocol": "cross_ear", "k": 50, "gap": 0.0, "pick": "first", "base": 0.2096, "best_method": "knn", "best": 0.2966, "gain": 0.08699999999999997, "d": 0.05570925781251625, "lo": 0.03534964732140909, "hi": 0.07638926086435034, "rate": 0.2433, "ident": 1.0, "perm": 0.193}, {"protocol": "cross_ear", "k": 1, "gap": 0.0, "pick": "random", "base": 0.2096, "best_method": "linprobe_blend", "best": 0.27, "gain": 0.06040000000000001, "d": 0.035556699607138684, "lo": 0.023153557830374625, "hi": 0.04827302110888448, "rate": 0.1918, "ident": 1.0, "perm": 0.1878}, {"protocol": "cross_ear", "k": 2, "gap": 0.0, "pick": "random", "base": 0.2096, "best_method": "head_ft", "best": 0.2953, "gain": 0.0857, "d": 0.04844613963345218, "lo": 0.025058987495698203, "hi": 0.07262526872720428, "rate": 0.2112, "ident": 1.0, "perm": 0.1845}, {"protocol": "cross_ear", "k": 5, "gap": 0.0, "pick": "random", "base": 0.2096, "best_method": "head_ft", "best": 0.3237, "gain": 0.11409999999999998, "d": 0.0797452946440312, "lo": 0.05128082757438093, "hi": 0.10785627667787266, "rate": 0.2282, "ident": 1.0, "perm": 0.1872}, {"protocol": "cross_ear", "k": 10, "gap": 0.0, "pick": "random", "base": 0.2096, "best_method": "head_ft", "best": 0.3426, "gain": 0.133, "d": 0.10302705342950873, "lo": 0.07800804548498771, "hi": 0.12793851705926906, "rate": 0.2406, "ident": 1.0, "perm": 0.2138}, {"protocol": "cross_ear", "k": 20, "gap": 0.0, "pick": "random", "base": 0.2096, "best_method": "linprobe", "best": 0.3663, "gain": 0.1567, "d": 0.12801154682656093, "lo": 0.1041049013691917, "hi": 0.15081382708365912, "rate": 0.269, "ident": 1.0, "perm": 0.1957}, {"protocol": "cross_ear", "k": 50, "gap": 0.0, "pick": "random", "base": 0.2096, "best_method": "head_ft", "best": 0.414, "gain": 0.20439999999999997, "d": 0.16573741652471569, "lo": 0.1373260443082388, "hi": 0.195351974500153, "rate": 0.4106, "ident": 1.0, "perm": 0.1898}, {"protocol": "cross_ear_late", "k": 1, "gap": 60.0, "pick": "first", "base": 0.2119, "best_method": "linprobe_blend", "best": 0.2131, "gain": 0.0012000000000000066, "d": -0.002826321453890823, "lo": -0.018407921929197744, "hi": 0.012540024055551689, "rate": 0.1417, "ident": 1.0, "perm": 0.194}, {"protocol": "cross_ear_late", "k": 2, "gap": 60.0, "pick": "first", "base": 0.2127, "best_method": "head_ft", "best": 0.2079, "gain": -0.004799999999999999, "d": -0.01870675170959831, "lo": -0.051935460409520635, "hi": 0.010631841841971454, "rate": 0.1453, "ident": 1.0, "perm": 0.1905}, {"protocol": "cross_ear_late", "k": 5, "gap": 60.0, "pick": "first", "base": 0.2126, "best_method": "proto_cos", "best": 0.2146, "gain": 0.0020000000000000018, "d": -0.016613117336684722, "lo": -0.04058526058567222, "hi": 0.0041178755418778525, "rate": 0.1366, "ident": 1.0, "perm": 0.203}, {"protocol": "cross_ear_late", "k": 10, "gap": 60.0, "pick": "first", "base": 0.2124, "best_method": "knn", "best": 0.2323, "gain": 0.0199, "d": -0.007678592114078418, "lo": -0.036056607845127826, "hi": 0.018877358914331295, "rate": 0.1346, "ident": 1.0, "perm": 0.2027}, {"protocol": "cross_ear_late", "k": 20, "gap": 60.0, "pick": "first", "base": 0.213, "best_method": "linprobe_blend", "best": 0.2316, "gain": 0.018600000000000005, "d": -0.00628874828624702, "lo": -0.031423627819472146, "hi": 0.0194172650977228, "rate": 0.1376, "ident": 1.0, "perm": 0.2016}, {"protocol": "cross_ear_late", "k": 50, "gap": 60.0, "pick": "first", "base": 0.2129, "best_method": "maha", "best": 0.2332, "gain": 0.020299999999999985, "d": -0.02271839963174284, "lo": -0.046309927761322034, "hi": -0.001178113597058874, "rate": 0.1278, "ident": 1.0, "perm": 0.1975}, {"protocol": "cross_ear_late", "k": 1, "gap": 300.0, "pick": "first", "base": 0.1884, "best_method": "linprobe_blend", "best": 0.2846, "gain": 0.09620000000000001, "d": -0.0004033804327842431, "lo": -0.07811152585020882, "hi": 0.06799387381074547, "rate": 0.0477, "ident": 1.0, "perm": 0.1759}, {"protocol": "cross_ear_late", "k": 2, "gap": 300.0, "pick": "first", "base": 0.1785, "best_method": "linprobe_blend", "best": 0.2437, "gain": 0.06520000000000001, "d": -0.0005605908646843849, "lo": -0.07057948168402195, "hi": 0.06568847602965608, "rate": 0.0592, "ident": 1.0, "perm": 0.1898}, {"protocol": "cross_ear_late", "k": 5, "gap": 300.0, "pick": "first", "base": 0.1441, "best_method": "head_ft", "best": 0.2623, "gain": 0.11819999999999997, "d": 0.0626597959684013, "lo": 0.009310134310134312, "hi": 0.10311572700296734, "rate": 0.0488, "ident": 1.0, "perm": 0.1689}, {"protocol": "cross_ear_late", "k": 10, "gap": 300.0, "pick": "first", "base": 0.1462, "best_method": "head_ft", "best": 0.2806, "gain": 0.13440000000000002, "d": 0.09468496642728007, "lo": 0.05649723389210099, "hi": 0.14163600839724805, "rate": 0.0504, "ident": 1.0, "perm": 0.1865}, {"protocol": "cross_ear_late", "k": 20, "gap": 300.0, "pick": "first", "base": 0.1458, "best_method": "head_ft", "best": 0.2389, "gain": 0.09309999999999999, "d": 0.05470627503337784, "lo": -0.020567105346811623, "hi": 0.10507184182084048, "rate": 0.0678, "ident": 1.0, "perm": 0.233}, {"protocol": "cross_ear_late", "k": 50, "gap": 300.0, "pick": "first", "base": 0.1301, "best_method": "proto_cos", "best": 0.2581, "gain": 0.128, "d": null, "lo": null, "hi": null, "rate": 0.0328, "ident": 1.0, "perm": 0.1599}, {"protocol": "same_rec", "k": 1, "gap": 0.0, "pick": "first", "base": 0.2096, "best_method": "linprobe_blend", "best": 0.2329, "gain": 0.023299999999999987, "d": 0.02033141030658876, "lo": 0.003218541944240934, "hi": 0.036126169039778284, "rate": 0.1823, "ident": 1.0, "perm": 0.1962}, {"protocol": "same_rec", "k": 2, "gap": 0.0, "pick": "first", "base": 0.2097, "best_method": "linprobe_blend", "best": 0.2523, "gain": 0.04260000000000003, "d": 0.021988484699641504, "lo": 0.0021670524788227155, "hi": 0.040252417446717356, "rate": 0.1821, "ident": 1.0, "perm": 0.1816}, {"protocol": "same_rec", "k": 5, "gap": 0.0, "pick": "first", "base": 0.2083, "best_method": "linprobe_blend", "best": 0.2652, "gain": 0.05689999999999998, "d": 0.03493058284766185, "lo": 0.016275078029632368, "hi": 0.05228507860462983, "rate": 0.1811, "ident": 1.0, "perm": 0.1858}, {"protocol": "same_rec", "k": 10, "gap": 0.0, "pick": "first", "base": 0.2099, "best_method": "linprobe_blend", "best": 0.2801, "gain": 0.07020000000000001, "d": 0.03703805744545709, "lo": 0.017935696265927694, "hi": 0.055711437961577105, "rate": 0.1781, "ident": 1.0, "perm": 0.2146}, {"protocol": "same_rec", "k": 20, "gap": 0.0, "pick": "first", "base": 0.2112, "best_method": "linprobe_blend", "best": 0.2877, "gain": 0.07650000000000001, "d": 0.03757182300163951, "lo": 0.01794860220818283, "hi": 0.05704969603813926, "rate": 0.1695, "ident": 1.0, "perm": 0.1967}, {"protocol": "same_rec", "k": 50, "gap": 0.0, "pick": "first", "base": 0.2103, "best_method": "linprobe_blend", "best": 0.2772, "gain": 0.06690000000000002, "d": 0.04433069121043885, "lo": 0.021556645195175587, "hi": 0.06434016308321305, "rate": 0.1436, "ident": 1.0, "perm": 0.1987}, {"protocol": "same_rec", "k": 1, "gap": 60.0, "pick": "first", "base": 0.2119, "best_method": "linprobe_blend", "best": 0.2147, "gain": 0.002799999999999997, "d": 0.0024766748038383885, "lo": -0.01397280475744741, "hi": 0.017990408866138126, "rate": 0.1417, "ident": 1.0, "perm": 0.1948}, {"protocol": "same_rec", "k": 2, "gap": 60.0, "pick": "first", "base": 0.2129, "best_method": "linprobe_blend", "best": 0.2387, "gain": 0.02579999999999999, "d": 0.003077531300675744, "lo": -0.015324852318480043, "hi": 0.021151877344231462, "rate": 0.1449, "ident": 1.0, "perm": 0.1842}, {"protocol": "same_rec", "k": 5, "gap": 60.0, "pick": "first", "base": 0.2122, "best_method": "linprobe_blend", "best": 0.2386, "gain": 0.026400000000000007, "d": 0.00845023521833211, "lo": -0.00988004156077624, "hi": 0.027350200313872395, "rate": 0.1367, "ident": 1.0, "perm": 0.1875}, {"protocol": "same_rec", "k": 10, "gap": 60.0, "pick": "first", "base": 0.2124, "best_method": "linprobe_blend", "best": 0.2516, "gain": 0.039199999999999985, "d": 0.00948884178494516, "lo": -0.011053989150244322, "hi": 0.030461760240157315, "rate": 0.1346, "ident": 1.0, "perm": 0.2186}, {"protocol": "same_rec", "k": 20, "gap": 60.0, "pick": "first", "base": 0.2131, "best_method": "linprobe_blend", "best": 0.2472, "gain": 0.03409999999999999, "d": 0.014158250174096266, "lo": -0.0063420862071673365, "hi": 0.035837924280344005, "rate": 0.1377, "ident": 1.0, "perm": 0.1953}, {"protocol": "same_rec", "k": 50, "gap": 60.0, "pick": "first", "base": 0.2129, "best_method": "linprobe_blend", "best": 0.2596, "gain": 0.04669999999999999, "d": 0.02709367724735265, "lo": 0.004741715947672491, "hi": 0.04828938667870078, "rate": 0.1278, "ident": 1.0, "perm": 0.202}, {"protocol": "same_rec", "k": 1, "gap": 300.0, "pick": "first", "base": 0.1884, "best_method": "linprobe_blend", "best": 0.295, "gain": 0.10659999999999997, "d": 0.008566401446884744, "lo": -0.06922936871647306, "hi": 0.07874125853732422, "rate": 0.0477, "ident": 1.0, "perm": 0.1526}, {"protocol": "same_rec", "k": 2, "gap": 300.0, "pick": "first", "base": 0.1902, "best_method": "linprobe_blend", "best": 0.3334, "gain": 0.14319999999999997, "d": 0.006911086883374995, "lo": -0.09169338405107998, "hi": 0.09493422685529908, "rate": 0.0611, "ident": 1.0, "perm": 0.1928}, {"protocol": "same_rec", "k": 5, "gap": 300.0, "pick": "first", "base": 0.1433, "best_method": "linprobe_blend", "best": 0.2901, "gain": 0.1468, "d": 0.10712874560209054, "lo": 0.05835543766578251, "hi": 0.15264504246393124, "rate": 0.0488, "ident": 1.0, "perm": 0.1706}, {"protocol": "same_rec", "k": 10, "gap": 300.0, "pick": "first", "base": 0.1462, "best_method": "linprobe_blend", "best": 0.2741, "gain": 0.1279, "d": 0.09910155681652845, "lo": 0.04835432645340983, "hi": 0.14984878717964706, "rate": 0.0504, "ident": 1.0, "perm": 0.1867}, {"protocol": "same_rec", "k": 20, "gap": 300.0, "pick": "first", "base": 0.1458, "best_method": "knn", "best": 0.2595, "gain": 0.1137, "d": 0.049233899167143484, "lo": -0.042517006802721094, "hi": 0.1278816199376947, "rate": 0.0678, "ident": 1.0, "perm": 0.2048}, {"protocol": "same_rec", "k": 50, "gap": 300.0, "pick": "first", "base": 0.1301, "best_method": "linprobe_blend", "best": 0.2551, "gain": 0.125, "d": null, "lo": null, "hi": null, "rate": 0.0328, "ident": 1.0, "perm": 0.2253}, {"protocol": "same_rec", "k": 1, "gap": 0.0, "pick": "random", "base": 0.2182, "best_method": "proto_cos", "best": 0.3254, "gain": 0.10720000000000002, "d": 0.04321094154991385, "lo": 0.001644264760883989, "hi": 0.08533003230192834, "rate": 0.209, "ident": 1.0, "perm": 0.1999}, {"protocol": "same_rec", "k": 2, "gap": 0.0, "pick": "random", "base": 0.2226, "best_method": "head_ft", "best": 0.3347, "gain": 0.1121, "d": 0.1106165163091444, "lo": 0.06384798151534408, "hi": 0.15775626667020495, "rate": 0.2195, "ident": 1.0, "perm": 0.1805}, {"protocol": "same_rec", "k": 5, "gap": 0.0, "pick": "random", "base": 0.2126, "best_method": "head_ft", "best": 0.4048, "gain": 0.19219999999999998, "d": 0.10209353510917618, "lo": 0.03339738038609358, "hi": 0.16804358026261407, "rate": 0.1743, "ident": 1.0, "perm": 0.2131}, {"protocol": "same_rec", "k": 10, "gap": 0.0, "pick": "random", "base": 0.1814, "best_method": "proto_l2", "best": 0.3758, "gain": 0.19440000000000002, "d": 0.14041834795278668, "lo": 0.07150774915897092, "hi": 0.20090890762925556, "rate": 0.2004, "ident": 1.0, "perm": 0.2067}, {"protocol": "same_rec", "k": 20, "gap": 0.0, "pick": "random", "base": 0.2728, "best_method": "head_ft", "best": 0.4443, "gain": 0.17149999999999999, "d": 0.08902726902726904, "lo": -0.1542857142857143, "hi": 0.2435897435897436, "rate": 0.3329, "ident": 1.0, "perm": 0.2554}, {"protocol": "same_rec", "k": 50, "gap": 0.0, "pick": "random", "base": 0.0, "best_method": "maha", "best": 0.4444, "gain": 0.4444, "d": null, "lo": null, "hi": null, "rate": 0.1944, "ident": 1.0, "perm": 0.1667}, {"protocol": "same_rec", "k": 1, "gap": 60.0, "pick": "random", "base": 0.1094, "best_method": "linprobe", "best": 0.1985, "gain": 0.08910000000000001, "d": null, "lo": null, "hi": null, "rate": 0.1423, "ident": 1.0, "perm": 0.1926}, {"protocol": "same_rec", "k": 2, "gap": 60.0, "pick": "random", "base": 0.1802, "best_method": "proto_cos", "best": 0.1972, "gain": 0.016999999999999987, "d": null, "lo": null, "hi": null, "rate": 0.0877, "ident": 1.0, "perm": 0.1466}], "evidence": {"base|chews": [{"n": 1, "acc": 0.22494590290264577, "f1": 0.1730261238119702, "n_dec": 46716}, {"n": 2, "acc": 0.22657599032084602, "f1": 0.1735185113819681, "n_dec": 44632}, {"n": 3, "acc": 0.22654750399548743, "f1": 0.17298589357901664, "n_dec": 42548}, {"n": 5, "acc": 0.22744118287937742, "f1": 0.17185053696498054, "n_dec": 38550}, {"n": 8, "acc": 0.22889224321205126, "f1": 0.1715467715483205, "n_dec": 32926}, {"n": 12, "acc": 0.23134401692958828, "f1": 0.17182564063101194, "n_dec": 25990}, {"n": 20, "acc": 0.24053874672870024, "f1": 0.17410251526606574, "n_dec": 13756}, {"n": 32, "acc": 0.24880476190476192, "f1": 0.17817880952380952, "n_dec": 840}], "base|blocks": [{"n": 1, "acc": 0.22072428023032628, "f1": 0.16929193857965452, "n_dec": 2084}, {"n": 2, "acc": 0.24083004073319755, "f1": 0.17974551934826882, "n_dec": 1964}, {"n": 3, "acc": 0.2451261388286334, "f1": 0.17760932754880693, "n_dec": 1844}, {"n": 5, "acc": 0.25498129675810477, "f1": 0.18269950124688278, "n_dec": 1604}, {"n": 8, "acc": 0.2668818327974276, "f1": 0.18160996784565916, "n_dec": 1244}, {"n": 12, "acc": 0.29821015228426395, "f1": 0.18085507614213198, "n_dec": 788}, {"n": 20, "acc": 0.38400239999999997, "f1": 0.197168, "n_dec": 250}, {"n": 32, "acc": 0.5769307692307692, "f1": 0.22290000000000004, "n_dec": 26}], "proto_src|chews": [{"n": 1, "acc": 0.23507505351485572, "f1": 0.16709916516825069, "n_dec": 46716}, {"n": 2, "acc": 0.2365186547768417, "f1": 0.1666952590069905, "n_dec": 44632}, {"n": 3, "acc": 0.23819591990222808, "f1": 0.16646445896399362, "n_dec": 42548}, {"n": 5, "acc": 0.24043284046692606, "f1": 0.16502739299610894, "n_dec": 38550}, {"n": 8, "acc": 0.24301149851181433, "f1": 0.16466892425438864, "n_dec": 32926}, {"n": 12, "acc": 0.24708908811081182, "f1": 0.16617303578299344, "n_dec": 25990}, {"n": 20, "acc": 0.2609765338761268, "f1": 0.16998915382378596, "n_dec": 13756}, {"n": 32, "acc": 0.2666657142857143, "f1": 0.17012309523809524, "n_dec": 840}], "proto_src|blocks": [{"n": 1, "acc": 0.22648320537428024, "f1": 0.1710986564299424, "n_dec": 2084}, {"n": 2, "acc": 0.2286081466395112, "f1": 0.15645885947046842, "n_dec": 1964}, {"n": 3, "acc": 0.2429624728850325, "f1": 0.1599353579175705, "n_dec": 1844}, {"n": 5, "acc": 0.25810910224438904, "f1": 0.16355, "n_dec": 1604}, {"n": 8, "acc": 0.25963874598070735, "f1": 0.15683327974276526, "n_dec": 1244}, {"n": 12, "acc": 0.2741126903553299, "f1": 0.14563984771573601, "n_dec": 788}, {"n": 20, "acc": 0.38399120000000003, "f1": 0.19638, "n_dec": 250}, {"n": 32, "acc": 0.5769230769230769, "f1": 0.18145384615384616, "n_dec": 26}], "proto_src_centered|chews": [{"n": 1, "acc": 0.21430306533093585, "f1": 0.18642283157804607, "n_dec": 46716}, {"n": 2, "acc": 0.2150961776303997, "f1": 0.18557970066320129, "n_dec": 44632}, {"n": 3, "acc": 0.21572755476168093, "f1": 0.18381708658456336, "n_dec": 42548}, {"n": 5, "acc": 0.21925989105058366, "f1": 0.18352182101167316, "n_dec": 38550}, {"n": 8, "acc": 0.22363007349814737, "f1": 0.18277477373504222, "n_dec": 32926}, {"n": 12, "acc": 0.2283528357060408, "f1": 0.1810338668718738, "n_dec": 25990}, {"n": 20, "acc": 0.2396192643210236, "f1": 0.18113165164291944, "n_dec": 13756}, {"n": 32, "acc": 0.24285333333333334, "f1": 0.17692880952380952, "n_dec": 840}], "proto_src_centered|blocks": [{"n": 1, "acc": 0.2082539347408829, "f1": 0.18267476007677544, "n_dec": 2084}, {"n": 2, "acc": 0.2092725050916497, "f1": 0.18588075356415476, "n_dec": 1964}, {"n": 3, "acc": 0.21964349240780912, "f1": 0.19466702819956616, "n_dec": 1844}, {"n": 5, "acc": 0.21320835411471323, "f1": 0.18647668329177058, "n_dec": 1604}, {"n": 8, "acc": 0.20336511254019293, "f1": 0.16956318327974274, "n_dec": 1244}, {"n": 12, "acc": 0.22080609137055834, "f1": 0.1597994923857868, "n_dec": 788}, {"n": 20, "acc": 0.3039864, "f1": 0.19529760000000002, "n_dec": 250}, {"n": 32, "acc": 0.34615384615384615, "f1": 0.14526923076923076, "n_dec": 26}], "center_qry|chews": [{"n": 1, "acc": 0.20554647230071071, "f1": 0.1800703656134943, "n_dec": 46716}, {"n": 2, "acc": 0.20726088904821655, "f1": 0.1805297320308299, "n_dec": 44632}, {"n": 3, "acc": 0.20851450596972831, "f1": 0.18026507473911815, "n_dec": 42548}, {"n": 5, "acc": 0.21186285343709466, "f1": 0.1808531206225681, "n_dec": 38550}, {"n": 8, "acc": 0.21691898195954565, "f1": 0.18131049019012332, "n_dec": 32926}, {"n": 12, "acc": 0.22223312812620238, "f1": 0.18157477491342827, "n_dec": 25990}, {"n": 20, "acc": 0.23115987205583022, "f1": 0.1818087525443443, "n_dec": 13756}, {"n": 32, "acc": 0.24047309523809524, "f1": 0.19011547619047617, "n_dec": 840}], "center_qry|blocks": [{"n": 1, "acc": 0.19148099808061417, "f1": 0.1680637236084453, "n_dec": 2084}, {"n": 2, "acc": 0.2006102851323829, "f1": 0.17909052953156823, "n_dec": 1964}, {"n": 3, "acc": 0.21148611713665944, "f1": 0.18744696312364426, "n_dec": 1844}, {"n": 5, "acc": 0.19638952618453867, "f1": 0.1630947630922693, "n_dec": 1604}, {"n": 8, "acc": 0.1864958199356913, "f1": 0.1514893890675241, "n_dec": 1244}, {"n": 12, "acc": 0.20303604060913705, "f1": 0.15786395939086295, "n_dec": 788}, {"n": 20, "acc": 0.2879976, "f1": 0.15922000000000003, "n_dec": 250}, {"n": 32, "acc": 0.34615384615384615, "f1": 0.16237692307692309, "n_dec": 26}], "coral|chews": [{"n": 1, "acc": 0.2071944858292662, "f1": 0.18695973114136485, "n_dec": 46716}, {"n": 2, "acc": 0.20864418354543826, "f1": 0.18789997311346118, "n_dec": 44632}, {"n": 3, "acc": 0.21093443640124096, "f1": 0.18875387797311272, "n_dec": 42548}, {"n": 5, "acc": 0.21357971984435797, "f1": 0.18891469779507133, "n_dec": 38550}, {"n": 8, "acc": 0.21965372653829798, "f1": 0.1914325700054668, "n_dec": 32926}, {"n": 12, "acc": 0.22513415929203542, "f1": 0.19261380530973451, "n_dec": 25990}, {"n": 20, "acc": 0.23530927595231177, "f1": 0.1946058592614132, "n_dec": 13756}, {"n": 32, "acc": 0.2500038095238095, "f1": 0.2091973809523809, "n_dec": 840}], "coral|blocks": [{"n": 1, "acc": 0.20249309021113246, "f1": 0.1915612284069098, "n_dec": 2084}, {"n": 2, "acc": 0.1924675152749491, "f1": 0.1789245417515275, "n_dec": 1964}, {"n": 3, "acc": 0.20065802603036878, "f1": 0.18904154013015187, "n_dec": 1844}, {"n": 5, "acc": 0.1864351620947631, "f1": 0.16920486284289277, "n_dec": 1604}, {"n": 8, "acc": 0.1800725080385852, "f1": 0.1581943729903537, "n_dec": 1244}, {"n": 12, "acc": 0.20939060913705582, "f1": 0.17616649746192892, "n_dec": 788}, {"n": 20, "acc": 0.30401520000000004, "f1": 0.19681680000000001, "n_dec": 250}, {"n": 32, "acc": 0.26923846153846154, "f1": 0.16412307692307693, "n_dec": 26}], "prior_match|chews": [{"n": 1, "acc": 0.20287400462368352, "f1": 0.18938720352769933, "n_dec": 46716}, {"n": 2, "acc": 0.20402832944972216, "f1": 0.18957726295034955, "n_dec": 44632}, {"n": 3, "acc": 0.20561487731503245, "f1": 0.19032711290777476, "n_dec": 42548}, {"n": 5, "acc": 0.20660111543450066, "f1": 0.18974555123216605, "n_dec": 38550}, {"n": 8, "acc": 0.20846789771001636, "f1": 0.1891684322419972, "n_dec": 32926}, {"n": 12, "acc": 0.21076937283570604, "f1": 0.18746894959599844, "n_dec": 25990}, {"n": 20, "acc": 0.22098156440825825, "f1": 0.18989498400697874, "n_dec": 13756}, {"n": 32, "acc": 0.22500285714285717, "f1": 0.18709166666666666, "n_dec": 840}], "prior_match|blocks": [{"n": 1, "acc": 0.19626785028790786, "f1": 0.1854852207293666, "n_dec": 2084}, {"n": 2, "acc": 0.1909367617107943, "f1": 0.1821753564154786, "n_dec": 1964}, {"n": 3, "acc": 0.195782863340564, "f1": 0.18614750542299346, "n_dec": 1844}, {"n": 5, "acc": 0.19511571072319206, "f1": 0.1765925187032419, "n_dec": 1604}, {"n": 8, "acc": 0.20658424437299033, "f1": 0.1792522508038585, "n_dec": 1244}, {"n": 12, "acc": 0.23855964467005078, "f1": 0.20195609137055834, "n_dec": 788}, {"n": 20, "acc": 0.36400720000000003, "f1": 0.2327912, "n_dec": 250}, {"n": 32, "acc": 0.3846076923076923, "f1": 0.21794615384615385, "n_dec": 26}], "sinkhorn|chews": [{"n": 1, "acc": 0.20693503724633958, "f1": 0.2003059166024488, "n_dec": 46716}, {"n": 2, "acc": 0.20900574923821474, "f1": 0.20172237408137658, "n_dec": 44632}, {"n": 3, "acc": 0.21028672558052083, "f1": 0.20245744570837643, "n_dec": 42548}, {"n": 5, "acc": 0.21209958495460438, "f1": 0.20303380025940335, "n_dec": 38550}, {"n": 8, "acc": 0.21444581789467293, "f1": 0.20395124217943264, "n_dec": 32926}, {"n": 12, "acc": 0.2167432012312428, "f1": 0.2032286263947672, "n_dec": 25990}, {"n": 20, "acc": 0.22135266065716774, "f1": 0.20045569933120094, "n_dec": 13756}, {"n": 32, "acc": 0.2130838095238095, "f1": 0.19032142857142859, "n_dec": 840}], "sinkhorn|blocks": [{"n": 1, "acc": 0.19433454894433783, "f1": 0.1957531669865643, "n_dec": 2084}, {"n": 2, "acc": 0.1980753564154786, "f1": 0.19170743380855398, "n_dec": 1964}, {"n": 3, "acc": 0.20063774403470716, "f1": 0.18796431670281996, "n_dec": 1844}, {"n": 5, "acc": 0.19826608478802993, "f1": 0.17657855361596012, "n_dec": 1604}, {"n": 8, "acc": 0.21142588424437303, "f1": 0.17801623794212218, "n_dec": 1244}, {"n": 12, "acc": 0.22967208121827412, "f1": 0.17903426395939084, "n_dec": 788}, {"n": 20, "acc": 0.37200720000000004, "f1": 0.2633024, "n_dec": 250}, {"n": 32, "acc": 0.3076846153846154, "f1": 0.18293076923076923, "n_dec": 26}]}, "curve": [{"n": 2, "block_f1": 0.1245795862522665, "block_sd": 0.029822977469744667, "rec_f1": 0.1139596052096052, "n_participants": 10, "n_runs": 20}, {"n": 3, "block_f1": 0.11809099019507947, "block_sd": 0.028432036147049464, "rec_f1": 0.10022861397861398, "n_participants": 10, "n_runs": 20}, {"n": 5, "block_f1": 0.12505635659174855, "block_sd": 0.027169223693880813, "rec_f1": 0.11615199615199615, "n_participants": 10, "n_runs": 20}, {"n": 7, "block_f1": 0.13280667767210536, "block_sd": 0.03202316414855168, "rec_f1": 0.08287393162393163, "n_participants": 10, "n_runs": 20}, {"n": 9, "block_f1": 0.14568282165343222, "block_sd": 0.04027819401724091, "rec_f1": 0.10083842083842084, "n_participants": 10, "n_runs": 10}], "curve_stats": {"n_people": 10, "ns": [2, 3, 5, 7, 9], "delta": 0.02110323540116571, "delta_lo": -0.006841783693525206, "delta_hi": 0.04995074744319585, "delta_positive": 5, "slope": 0.013808303350985438, "slope_lo": -0.00031890485465932216, "slope_hi": 0.029026370870653597, "slope_positive": 6, "fit_a": 0.013808303350985424, "fit_b": 0.10840840120720951, "need": {"0.1707": 91.02822610126755, "0.3000": 1061401.3798787596, "0.4335": 16775687054.657429, "0.8500": 2.1101307497276672e+23}}, "meta_loss": {"n_folds": 10, "chance": 1.791759469228055, "mean": [1.77338, 1.7642600000000002, 1.7587899999999999, 1.7554199999999998, 1.7592500000000002, 1.74553, 1.75552, 1.75503, 1.7435800000000001, 1.7435800000000001], "first": 1.77338, "last": 1.7435800000000001, "best": 1.73849}, "meta_vs_base": [{"method": "base", "s": 0.2096, "m": 0.1904, "delta": -0.019199999999999995, "d": -0.011390502647525214, "lo": -0.028056758609987083, "hi": 0.0039639112345025325, "n": 10}, {"method": "proto_src", "s": 0.2069, "m": 0.1879, "delta": -0.01899999999999999, "d": -0.024401123994161212, "lo": -0.038492992650057116, "hi": -0.011318856454649995, "n": 10}, {"method": "proto_src_centered", "s": 0.2001, "m": 0.1801, "delta": -0.01999999999999999, "d": -0.0149453017024628, "lo": -0.03431905195550486, "hi": 0.0038639402152898486, "n": 10}, {"method": "center_qry", "s": 0.1824, "m": 0.1903, "delta": 0.00789999999999999, "d": -0.003381449448144441, "lo": -0.02837602760373845, "hi": 0.01923821790637174, "n": 10}, {"method": "zscore_qry", "s": 0.1773, "m": 0.1797, "delta": 0.0023999999999999855, "d": -0.00312225289203748, "lo": -0.0247529450814394, "hi": 0.01894735132004072, "n": 10}, {"method": "coral", "s": 0.1908, "m": 0.1814, "delta": -0.009399999999999992, "d": 0.002506878553296274, "lo": -0.01605683226632457, "hi": 0.021325028634694345, "n": 10}, {"method": "prior_match", "s": 0.1915, "m": 0.1872, "delta": -0.004299999999999998, "d": -0.0017348689795660343, "lo": -0.02132814550384406, "hi": 0.016418331418790365, "n": 10}, {"method": "sinkhorn", "s": 0.195, "m": 0.1982, "delta": 0.0031999999999999806, "d": -0.00032930442605538514, "lo": -0.018649629227957962, "hi": 0.01689465829436321, "n": 10}, {"method": "pseudo", "s": 0.1992, "m": 0.1691, "delta": -0.030099999999999988, "d": -0.016664654701884305, "lo": -0.0368998888313617, "hi": 0.0013886653969546376, "n": 10}, {"method": "tent", "s": 0.1718, "m": 0.1541, "delta": -0.01770000000000002, "d": -0.0025272537585394024, "lo": -0.022453564709927158, "hi": 0.017003667154743572, "n": 10}], "substrate": {"per_fold": {"P10": 0.17463647579926653, "P11": 0.14575925533412507, "P12": 0.18682489562626806, "P2": 0.10605348178266055, "P3": 0.125, "P4": 0.17134472827731587, "P5": 0.2119321406713058, "P7": 0.15526240526240526, "P8": 0.20840832405149592, "P9": 0.22181421864520456}, "fold_mean": 0.17070359254500475, "fold_sd": 0.036247229569141094, "pooled_f1": 0.20962749944174075}, "n_cells": 1742};
+const tip = document.getElementById('tip');
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function showTip(e, html){ tip.textContent = html; tip.classList.add('on');
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(window.innerWidth - r.width - 10, e.clientX + 14) + 'px';
+  tip.style.top  = Math.max(8, e.clientY - r.height - 12) + 'px'; }
+function hideTip(){ tip.classList.remove('on'); }
+
+const NS='http://www.w3.org/2000/svg';
+function el(n, a){ const e=document.createElementNS(NS,n); for(const k in a) e.setAttribute(k,a[k]); return e; }
+
+/* ---------- generic axes ------------------------------------------------- */
+function frame(host, W, H, m){
+  const svg = el('svg',{viewBox:`0 0 ${W} ${H}`, role:'img'});
+  host.innerHTML=''; host.appendChild(svg);
+  return {svg, W, H, m,
+    x: null, y: null,
+    gx(v){ return this.x(v); }, gy(v){ return this.y(v); }};
+}
+function yAxis(f, lo, hi, ticks, fmt){
+  const {svg,W,H,m}=f;
+  f.y = v => H-m.b - (v-lo)/(hi-lo)*(H-m.t-m.b);
+  ticks.forEach(t=>{
+    svg.appendChild(el('line',{x1:m.l,x2:W-m.r,y1:f.y(t),y2:f.y(t),class:'gridline'}));
+    const lb=el('text',{x:m.l-8,y:f.y(t)+3.5,'text-anchor':'end',class:'axlabel'});
+    lb.textContent=fmt(t); svg.appendChild(lb);
+  });
+}
+function xLabels(f, xs, fmt){
+  const {svg,H,m}=f;
+  xs.forEach(v=>{ const lb=el('text',{x:f.x(v),y:H-m.b+16,'text-anchor':'middle',class:'axlabel'});
+    lb.textContent=fmt(v); svg.appendChild(lb); });
+}
+function line(f, pts, color, w){
+  const d = pts.map((p,i)=>(i?'L':'M')+f.x(p[0]).toFixed(1)+' '+f.y(p[1]).toFixed(1)).join(' ');
+  f.svg.appendChild(el('path',{d, fill:'none', stroke:color, 'stroke-width':w||2,
+    'stroke-linejoin':'round','stroke-linecap':'round'}));
+}
+function dots(f, pts, color, tips){
+  pts.forEach((p,i)=>{
+    f.svg.appendChild(el('circle',{cx:f.x(p[0]),cy:f.y(p[1]),r:5.5,fill:css('--surface'),
+      stroke:color,'stroke-width':2}));
+    const hit=el('circle',{cx:f.x(p[0]),cy:f.y(p[1]),r:13,fill:'transparent'});
+    hit.addEventListener('mousemove',e=>showTip(e,tips[i]));
+    hit.addEventListener('mouseleave',hideTip);
+    f.svg.appendChild(hit);
+  });
+}
+
+/* ---------- 1. tripwire -------------------------------------------------- */
+(function(){
+  const host=document.getElementById('fig-trip'); if(!host) return;
+  const rows = DATA.cells.slice().sort((a,b)=>b.best-a.best);
+  const W=680,H=Math.max(180, rows.length*7+52), m={l:8,r:8,t:26,b:26};
+  const f=frame(host,W,H,m);
+  f.x = v => m.l + v*(W-m.l-m.r);
+  const rowH=(H-m.t-m.b)/rows.length;
+  rows.forEach((r,i)=>{
+    const y=m.t+i*rowH+rowH/2;
+    f.svg.appendChild(el('line',{x1:f.x(0),x2:f.x(1),y1:y,y2:y,stroke:css('--rule-soft'),'stroke-width':1}));
+    if(r.rate!=null) f.svg.appendChild(el('circle',{cx:f.x(r.rate),cy:y,r:2.6,fill:css('--trip'),opacity:.85}));
+    f.svg.appendChild(el('circle',{cx:f.x(r.best),cy:y,r:2.6,fill:css('--real')}));
+    f.svg.appendChild(el('circle',{cx:f.x(r.ident),cy:y,r:2.6,fill:css('--ctrl')}));
+    const hit=el('rect',{x:m.l,y:y-rowH/2,width:W-m.l-m.r,height:rowH,fill:'transparent'});
+    hit.addEventListener('mousemove',e=>showTip(e,
+      `${r.protocol}  k=${r.k}  gap=${r.gap}s  ${r.pick}\nreal (${r.best_method})  ${r.best.toFixed(4)}\nrhythm only        ${r.rate==null?'—':r.rate.toFixed(4)}\nclocks + session   ${r.ident.toFixed(4)}`));
+    hit.addEventListener('mouseleave',hideTip);
+    f.svg.appendChild(hit);
+  });
+  [[0,'0'],[.25,'0.25'],[.5,'0.50'],[.75,'0.75'],[1,'1.00']].forEach(([v,t])=>{
+    f.svg.appendChild(el('line',{x1:f.x(v),x2:f.x(v),y1:m.t-6,y2:H-m.b+2,class:'gridline'}));
+    const lb=el('text',{x:f.x(v),y:H-m.b+16,'text-anchor':'middle',class:'axlabel'}); lb.textContent=t;
+    f.svg.appendChild(lb);
+  });
+  const key=[['--real','best real method'],['--trip','rhythm only'],['--ctrl','clocks + session position']];
+  let cx=m.l;
+  key.forEach(([c,t])=>{
+    f.svg.appendChild(el('circle',{cx:cx+4,cy:m.t-14,r:3.4,fill:css(c)}));
+    const lb=el('text',{x:cx+13,y:m.t-10,class:'serieslabel',fill:css('--ink-2')});
+    lb.textContent=t; f.svg.appendChild(lb); cx += 22 + t.length*6.1;
+  });
+  const cap=el('text',{x:W-m.r,y:m.t-10,'text-anchor':'end',class:'axlabel'});
+  cap.textContent='block-level macro-F1 · one row per labelled cell'; f.svg.appendChild(cap);
+})();
+
+/* ---------- 2. clean protocol dot + CI ----------------------------------- */
+(function(){
+  const host=document.getElementById('fig-clean'); if(!host) return;
+  const rows=DATA.clean.filter(r=>r.method!=='base').sort((a,b)=>b.d-a.d);
+  const W=680,H=rows.length*34+56,m={l:150,r:60,t:14,b:34};
+  const f=frame(host,W,H,m);
+  const lo=Math.min(...rows.map(r=>r.lo))-.006, hi=Math.max(...rows.map(r=>r.hi))+.006;
+  f.x = v => m.l + (v-lo)/(hi-lo)*(W-m.l-m.r);
+  [-0.04,-0.02,0,0.02].forEach(t=>{
+    if(t<lo||t>hi) return;
+    f.svg.appendChild(el('line',{x1:f.x(t),x2:f.x(t),y1:m.t,y2:H-m.b,
+      class:'gridline', 'stroke-dasharray': t===0?'':'2 3'}));
+    const lb=el('text',{x:f.x(t),y:H-m.b+16,'text-anchor':'middle',class:'axlabel'});
+    lb.textContent=(t>0?'+':'')+t.toFixed(2); f.svg.appendChild(lb);
+  });
+  f.svg.appendChild(el('line',{x1:f.x(0),x2:f.x(0),y1:m.t,y2:H-m.b,stroke:css('--ink-3'),'stroke-width':1.5}));
+  rows.forEach((r,i)=>{
+    const y=m.t+i*34+17, sig=r.hi<0||r.lo>0, col=sig?css('--real'):css('--ink-3');
+    f.svg.appendChild(el('line',{x1:f.x(r.lo),x2:f.x(r.hi),y1:y,y2:y,stroke:col,'stroke-width':2,'stroke-linecap':'round'}));
+    f.svg.appendChild(el('circle',{cx:f.x(r.d),cy:y,r:5,fill:col,stroke:css('--surface'),'stroke-width':2}));
+    const nm=el('text',{x:m.l-14,y:y+4,'text-anchor':'end',class:'axlabel'});
+    nm.setAttribute('font-size','11.5'); nm.setAttribute('fill',css('--ink'));
+    nm.textContent=r.method; f.svg.appendChild(nm);
+    const bf=el('text',{x:W-m.r+8,y:y+4,class:'axlabel'});
+    bf.textContent=r.block_f1.toFixed(4); f.svg.appendChild(bf);
+    const hit=el('rect',{x:m.l,y:y-16,width:W-m.l-m.r,height:32,fill:'transparent'});
+    hit.addEventListener('mousemove',e=>showTip(e,
+      `${r.method}\nΔ chew acc  ${r.d>=0?'+':''}${r.d.toFixed(4)}\n95% CI      [${r.lo.toFixed(3)}, ${r.hi.toFixed(3)}]\nblock F1    ${r.block_f1.toFixed(4)}${sig?'\nsignificant':''}`));
+    hit.addEventListener('mouseleave',hideTip); f.svg.appendChild(hit);
+  });
+  const t1=el('text',{x:m.l,y:H-m.b+30,class:'axlabel'});
+  t1.textContent='← worse than no adaptation'; f.svg.appendChild(t1);
+  const t2=el('text',{x:W-m.r,y:H-m.b+30,'text-anchor':'end',class:'axlabel'});
+  t2.textContent='block macro-F1 →'; f.svg.appendChild(t2);
+})();
+
+/* ---------- 3. k sweep, first vs random ---------------------------------- */
+(function(){
+  const host=document.getElementById('fig-k'); if(!host) return;
+  const ks=[1,2,5,10,20,50];
+  const pick=p=>ks.map(k=>{
+    const c=DATA.cells.filter(r=>r.gap===0&&r.pick===p&&r.k===k);
+    return [k, c.length? c.reduce((s,r)=>s+r.gain,0)/c.length : null];
+  }).filter(d=>d[1]!==null);
+  const A=pick('random'), B=pick('first');
+  const W=680,H=300,m={l:52,r:22,t:16,b:44};
+  const f=frame(host,W,H,m);
+  const xi=v=>ks.indexOf(v);
+  f.x=v=>m.l+xi(v)/(ks.length-1)*(W-m.l-m.r);
+  yAxis(f,0,0.26,[0,0.05,0.10,0.15,0.20,0.25],t=>'+'+t.toFixed(2));
+  line(f,A,css('--real')); line(f,B,css('--ctrl'));
+  dots(f,A,css('--real'),A.map(d=>`random support\nk = ${d[0]} chews per food\ngain over base  +${d[1].toFixed(4)}`));
+  dots(f,B,css('--ctrl'),B.map(d=>`first k chews\nk = ${d[0]} chews per food\ngain over base  +${d[1].toFixed(4)}`));
+  xLabels(f,ks,v=>'k='+v);
+  const yl=el('text',{x:m.l-38,y:m.t-2,class:'axlabel'}); yl.textContent='gain vs base';
+  f.svg.appendChild(yl);
+})();
+
+/* ---------- 4. gap decay -------------------------------------------------- */
+(function(){
+  const host=document.getElementById('fig-gap'); if(!host) return;
+  const gaps=[0,60,300];
+  const bars=gaps.map(g=>{
+    const c=DATA.cells.filter(r=>r.gap===g);
+    const sig=c.filter(r=>r.lo===r.lo&&r.lo>0).length;
+    return {g, mean:c.reduce((s,r)=>s+r.gain,0)/c.length, sig, n:c.length};
+  });
+  const W=680,H=250,m={l:52,r:22,t:16,b:52};
+  const f=frame(host,W,H,m);
+  yAxis(f,0,0.13,[0,0.03,0.06,0.09,0.12],t=>'+'+t.toFixed(2));
+  const bw=(W-m.l-m.r)/gaps.length;
+  bars.forEach((b,i)=>{
+    const x=m.l+i*bw+bw*0.24, w=bw*0.52, y=f.y(b.mean), h=f.y(0)-y;
+    const col = b.g===0?css('--real'):(b.g===60?css('--ctrl'):css('--trip'));
+    f.svg.appendChild(el('rect',{x,y,width:w,height:Math.max(h,1),fill:col,rx:4,
+      style:'clip-path: inset(0 0 0 0 round 4px 4px 0 0)'}));
+    const v=el('text',{x:x+w/2,y:y-9,'text-anchor':'middle',class:'axlabel'});
+    v.setAttribute('fill',css('--ink')); v.setAttribute('font-size','12');
+    v.textContent='+'+b.mean.toFixed(4); f.svg.appendChild(v);
+    const l1=el('text',{x:x+w/2,y:H-m.b+17,'text-anchor':'middle',class:'axlabel'});
+    l1.textContent = b.g===0?'no gap':(b.g+' s gap'); f.svg.appendChild(l1);
+    const l2=el('text',{x:x+w/2,y:H-m.b+32,'text-anchor':'middle',class:'axlabel'});
+    l2.textContent = b.sig+' / '+b.n+' significant'; f.svg.appendChild(l2);
+    const hit=el('rect',{x,y:m.t,width:w,height:H-m.t-m.b,fill:'transparent'});
+    hit.addEventListener('mousemove',e=>showTip(e,
+      `${b.g===0?'no gap':b.g+' s gap between support and query'}\nmean gain over base  +${b.mean.toFixed(4)}\ncells where it is significant  ${b.sig} / ${b.n}`));
+    hit.addEventListener('mouseleave',hideTip); f.svg.appendChild(hit);
+  });
+  f.svg.appendChild(el('line',{x1:m.l,x2:W-m.r,y1:f.y(0),y2:f.y(0),class:'axis'}));
+  const yl=el('text',{x:m.l-38,y:m.t-2,class:'axlabel'}); yl.textContent='mean gain'; f.svg.appendChild(yl);
+})();
+
+/* ---------- 5 & 6. evidence curves --------------------------------------- */
+function evidenceChart(id, metric, loA, hiA, ticks){
+  const host=document.getElementById(id); if(!host) return;
+  const B=DATA.evidence['base|blocks']||[], C=DATA.evidence['base|chews']||[];
+  const use = a => a.filter(p=>p.n_dec>=200);
+  const bb=use(B), cc=use(C);
+  const ns=[...new Set([...bb,...cc].map(p=>p.n))].sort((a,b)=>a-b);
+  const W=680,H=290,m={l:52,r:22,t:16,b:42};
+  const f=frame(host,W,H,m);
+  f.x=v=>m.l+ns.indexOf(v)/(ns.length-1)*(W-m.l-m.r);
+  yAxis(f,loA,hiA,ticks,t=>t.toFixed(2));
+  const pa=bb.map(p=>[p.n,p[metric]]), pb=cc.map(p=>[p.n,p[metric]]);
+  line(f,pa,css('--real')); line(f,pb,css('--ctrl'));
+  dots(f,pa,css('--real'),bb.map(p=>`across mouthfuls\nn = ${p.n} bursts pooled\naccuracy  ${p.acc.toFixed(4)}\nmacro-F1  ${p.f1.toFixed(4)}\n${p.n_dec.toLocaleString()} decisions`));
+  dots(f,pb,css('--ctrl'),cc.map(p=>`within one mouthful\nn = ${p.n} chews pooled\naccuracy  ${p.acc.toFixed(4)}\nmacro-F1  ${p.f1.toFixed(4)}\n${p.n_dec.toLocaleString()} decisions`));
+  xLabels(f,ns,v=>'n='+v);
+  const yl=el('text',{x:m.l-38,y:m.t-2,class:'axlabel'});
+  yl.textContent = metric==='acc'?'accuracy':'macro-F1'; f.svg.appendChild(yl);
+}
+evidenceChart('fig-ev-acc','acc',0.20,0.40,[0.20,0.25,0.30,0.35,0.40]);
+evidenceChart('fig-ev-f1','f1',0.16,0.21,[0.16,0.17,0.18,0.19,0.20,0.21]);
+(function(){
+  // Every number in these three sentences is read from the ledger export, not
+  // typed: an earlier draft quoted 0.4242 here, which came from a report query
+  // that had pooled the joint-surface rows in with the label-free ones.
+  const B=DATA.evidence['base|blocks']||[], C=DATA.evidence['base|chews']||[];
+  const at=(a,n)=>a.find(p=>p.n===n);
+  const usable=a=>a.filter(p=>p.n_dec>=200);
+  const bLast=usable(B).slice(-1)[0], cLast=usable(C).slice(-1)[0];
+  const b1=at(B,1), c1=at(C,1);
+  if(!bLast||!b1) return;
+  const dB=bLast.acc-b1.acc, dC=cLast.acc-c1.acc;
+  const v=document.getElementById('v-agg');
+  if(v) v.textContent = `${b1.acc.toFixed(4)} \u2192 ${bLast.acc.toFixed(4)}`;
+  const a=document.getElementById('cap-ev-acc');
+  if(a) a.innerHTML = `Pooling <b>${bLast.n}</b> bursts takes accuracy from `
+    + `<b>${b1.acc.toFixed(4)} to ${bLast.acc.toFixed(4)}</b> (<b>${dB>=0?'+':''}${dB.toFixed(4)}</b>). `
+    + `Pooling <b>${cLast.n}</b> chews <em>inside</em> one burst takes it from `
+    + `${c1.acc.toFixed(4)} to ${cLast.acc.toFixed(4)} (only ${dC>=0?'+':''}${dC.toFixed(4)}) — `
+    + `<b>${(dB/Math.max(dC,1e-9)).toFixed(1)}× less</b>. <b>Aggregation works, but only across `
+    + `mouthfuls</b>, which matches the ledger's finding that the model's input saturates at `
+    + `~32 chews. Budgets past that should be spent on more mouthfuls, not longer windows. `
+    + `Points with fewer than 200 decisions are not plotted; the last point here rests on `
+    + `${bLast.n_dec.toLocaleString()}.`;
+  const g=document.getElementById('cap-ev-f1');
+  if(g) g.innerHTML = `The same decisions, scored by macro-F1: <b>${b1.f1.toFixed(4)} \u2192 `
+    + `${bLast.f1.toFixed(4)}</b> across mouthfuls, a move of `
+    + `<b>${(bLast.f1-b1.f1>=0?'+':'')}${(bLast.f1-b1.f1).toFixed(4)}</b> against the `
+    + `<b>${dB>=0?'+':''}${dB.toFixed(4)}</b> the accuracy gained. <b>Aggregation is buying `
+    + `accuracy by collapsing predictions onto the classes the model already favours</b>, not by `
+    + `discriminating better across six foods. Any aggregated headline on this task — including `
+    + `the 0.8513 one — should be quoted with its macro-F1 beside it.`;
+})();
+
+/* ---------- 6b. cross-person episodic loss -------------------------------- */
+(function(){
+  const host=document.getElementById('fig-meta'); if(!host) return;
+  const ml=DATA.meta_loss;
+  const cap=document.getElementById('cap-meta');
+  if(!ml){ host.innerHTML='<p style="padding:18px 0;color:var(--ink-3)">Still training.</p>';
+    if(cap) cap.textContent='Still training.'; return; }
+  const W=680,H=270,m={l:56,r:22,t:16,b:42};
+  const f=frame(host,W,H,m);
+  const xs=ml.mean.map((_,i)=>i+1);
+  f.x=v=>m.l+(v-1)/(xs.length-1)*(W-m.l-m.r);
+  const lo=Math.min(...ml.mean)-0.006, hi=ml.chance+0.004;
+  const ticks=[]; for(let t=Math.ceil(lo*200)/200;t<=hi;t+=0.01) ticks.push(+t.toFixed(3));
+  yAxis(f,lo,hi,ticks,t=>t.toFixed(2));
+  f.svg.appendChild(el('line',{x1:m.l,x2:W-m.r,y1:f.y(ml.chance),y2:f.y(ml.chance),
+    stroke:css('--trip'),'stroke-width':1.5,'stroke-dasharray':'5 4'}));
+  const al=el('text',{x:W-m.r,y:f.y(ml.chance)-7,'text-anchor':'end',class:'axlabel'});
+  al.setAttribute('fill',css('--trip'));
+  al.textContent='ln 6 = '+ml.chance.toFixed(4)+'  \u2014  no cross-person food information';
+  f.svg.appendChild(al);
+  const pts=ml.mean.map((v,i)=>[i+1,v]);
+  line(f,pts,css('--real'));
+  dots(f,pts,css('--real'),ml.mean.map((v,i)=>
+    `epoch ${i+1}\nepisodic loss  ${v.toFixed(4)}\nbelow chance   ${(ml.chance-v).toFixed(4)}\nmean over ${ml.n_folds} folds`));
+  xLabels(f,xs,v=>v);
+  const yl=el('text',{x:m.l-42,y:m.t-2,class:'axlabel'});
+  yl.textContent='episodic NLL'; f.svg.appendChild(yl);
+  const xl=el('text',{x:W/2,y:H-6,'text-anchor':'middle',class:'axlabel'});
+  xl.textContent='meta epoch'; f.svg.appendChild(xl);
+  if(cap){
+    const drop=ml.chance-ml.best;
+    cap.innerHTML = `Averaged over <b>${ml.n_folds}</b> folds, 400 cross-person episodes each. `
+      + `The loss starts at <b>${ml.first.toFixed(4)}</b> and its best point is `
+      + `<b>${ml.best.toFixed(4)}</b> — <b>${drop.toFixed(4)} below chance</b>, or `
+      + `<b>${(100*drop/ml.chance).toFixed(1)}%</b> of the way from “knows nothing” to zero. `
+      + `Directly optimising the exact rule the prototype methods use at test time, with `
+      + `hundreds of episodes and full gradient access to the encoder, <b>barely moves it</b>. `
+      + `That is the mechanism underneath every other null on this page: there is almost no `
+      + `metric under which two different people's chews of the same food are close, so no `
+      + `amount of calibration on a new person has anything to calibrate onto.`;
+  }
+})();
+
+/* ---------- 6c. meta vs base --------------------------------------------- */
+(function(){
+  const host=document.getElementById('fig-mvb'); if(!host) return;
+  const rows=(DATA.meta_vs_base||[]).slice().sort((a,b)=>b.d-a.d);
+  const cap=document.getElementById('cap-mvb');
+  if(!rows.length){ host.innerHTML='<p style="padding:18px 0;color:var(--ink-3)">Still training.</p>';
+    if(cap) cap.textContent='Still training.'; return; }
+  const W=680,H=rows.length*32+56,m={l:150,r:74,t:14,b:34};
+  const f=frame(host,W,H,m);
+  const lo=Math.min(...rows.map(r=>r.lo))-.004, hi=Math.max(...rows.map(r=>r.hi))+.004;
+  f.x=v=>m.l+(v-lo)/(hi-lo)*(W-m.l-m.r);
+  [-0.03,-0.02,-0.01,0,0.01,0.02].forEach(t=>{
+    if(t<lo||t>hi) return;
+    f.svg.appendChild(el('line',{x1:f.x(t),x2:f.x(t),y1:m.t,y2:H-m.b,class:'gridline',
+      'stroke-dasharray':t===0?'':'2 3'}));
+    const lb=el('text',{x:f.x(t),y:H-m.b+16,'text-anchor':'middle',class:'axlabel'});
+    lb.textContent=(t>0?'+':'')+t.toFixed(2); f.svg.appendChild(lb);
+  });
+  f.svg.appendChild(el('line',{x1:f.x(0),x2:f.x(0),y1:m.t,y2:H-m.b,stroke:css('--ink-3'),'stroke-width':1.5}));
+  rows.forEach((r,i)=>{
+    const y=m.t+i*32+16, sig=r.hi<0||r.lo>0, col=sig?css('--real'):css('--ink-3');
+    f.svg.appendChild(el('line',{x1:f.x(r.lo),x2:f.x(r.hi),y1:y,y2:y,stroke:col,'stroke-width':2,'stroke-linecap':'round'}));
+    f.svg.appendChild(el('circle',{cx:f.x(r.d),cy:y,r:5,fill:col,stroke:css('--surface'),'stroke-width':2}));
+    const nm=el('text',{x:m.l-14,y:y+4,'text-anchor':'end',class:'axlabel'});
+    nm.setAttribute('font-size','11.5');
+    nm.setAttribute('fill', r.method==='proto_src'?css('--real'):css('--ink'));
+    nm.setAttribute('font-weight', r.method==='proto_src'?'600':'400');
+    nm.textContent=r.method; f.svg.appendChild(nm);
+    const dl=el('text',{x:W-m.r+8,y:y+4,class:'axlabel'});
+    dl.textContent=(r.delta>=0?'+':'')+r.delta.toFixed(4); f.svg.appendChild(dl);
+    const hit=el('rect',{x:m.l,y:y-15,width:W-m.l-m.r,height:30,fill:'transparent'});
+    hit.addEventListener('mousemove',e=>showTip(e,
+      `${r.method}\nwithout episodic stage  ${r.s.toFixed(4)}\nwith episodic stage     ${r.m.toFixed(4)}\nΔ chew acc  ${r.d>=0?'+':''}${r.d.toFixed(4)}\n95% CI      [${r.lo.toFixed(4)}, ${r.hi.toFixed(4)}]${sig?'\nsignificant':''}`));
+    hit.addEventListener('mouseleave',hideTip); f.svg.appendChild(hit);
+  });
+  const t1=el('text',{x:m.l,y:H-m.b+30,class:'axlabel'});
+  t1.textContent='← the episodic stage made it worse'; f.svg.appendChild(t1);
+  const t2=el('text',{x:W-m.r+8,y:H-m.b+30,'text-anchor':'end',class:'axlabel'});
+  t2.textContent='Δ block F1'; f.svg.appendChild(t2);
+  if(cap){
+    const ps=rows.find(r=>r.method==='proto_src');
+    const worse=rows.filter(r=>r.hi<0), better=rows.filter(r=>r.lo>0);
+    cap.innerHTML = `<b>${better.length} of ${rows.length}</b> methods improved significantly; `
+      + `<b>${worse.length}</b> got significantly worse. `
+      + (ps ? `The row to read is <b>proto_src</b> — the exact nearest-prototype rule the `
+        + `episodic loss optimises. Training on that objective for 400 cross-person episodes a `
+        + `fold made it <b>${ps.d.toFixed(4)}</b> worse on held-out people, CI `
+        + `<b>[${ps.lo.toFixed(4)}, ${ps.hi.toFixed(4)}]</b> — the one significant effect in the `
+        + `table, and it points the wrong way. ` : '')
+      + `What the episodic stage can find in the training people does not survive meeting a new one; `
+      + `it is fitting the structure that makes those nine people separable from each other.`;
+  }
+})();
+
+/* ---------- 7. participant curve ----------------------------------------- */
+(function(){
+  const host=document.getElementById('fig-curve'); if(!host) return;
+  const cur=(DATA.curve||[]).filter(p=>p.block_f1===p.block_f1);
+  const cap=document.getElementById('cap-curve');
+  if(!cur.length){ host.innerHTML='<p style="padding:18px 0;color:var(--ink-3)">Runs still in flight.</p>';
+    if(cap) cap.textContent='Still running.'; return; }
+  const W=680,H=290,m={l:56,r:22,t:16,b:42};
+  const f=frame(host,W,H,m);
+  const ns=cur.map(p=>p.n);
+  f.x=v=>m.l+(v-Math.min(...ns))/(Math.max(...ns)-Math.min(...ns))*(W-m.l-m.r);
+  const anchor=(DATA.substrate||{}).fold_mean;
+  const all=cur.flatMap(p=>[p.block_f1-p.block_sd,p.block_f1+p.block_sd]).concat(anchor?[anchor]:[]);
+  const lo=Math.max(0,Math.min(...all)-0.02), hi=Math.max(...all)+0.02;
+  const ticks=[]; for(let t=Math.ceil(lo*20)/20;t<=hi;t+=0.05) ticks.push(+t.toFixed(2));
+  yAxis(f,lo,hi,ticks,t=>t.toFixed(2));
+  const band=cur.map(p=>`${f.x(p.n).toFixed(1)} ${f.y(p.block_f1+p.block_sd).toFixed(1)}`)
+    .concat(cur.slice().reverse().map(p=>`${f.x(p.n).toFixed(1)} ${f.y(p.block_f1-p.block_sd).toFixed(1)}`));
+  f.svg.appendChild(el('path',{d:'M'+band.join(' L')+' Z', fill:css('--real'), opacity:.12}));
+  if(anchor){
+    f.svg.appendChild(el('line',{x1:m.l,x2:W-m.r,y1:f.y(anchor),y2:f.y(anchor),
+      stroke:css('--ctrl'),'stroke-width':1.5,'stroke-dasharray':'5 4'}));
+    const al=el('text',{x:W-m.r,y:f.y(anchor)-7,'text-anchor':'end',class:'axlabel'});
+    al.setAttribute('fill',css('--ctrl'));
+    al.textContent='full training budget, 9 participants  '+anchor.toFixed(4);
+    f.svg.appendChild(al);
+  }
+  const pts=cur.map(p=>[p.n,p.block_f1]);
+  line(f,pts,css('--real'));
+  dots(f,pts,css('--real'),cur.map(p=>`${p.n} training participants\nblock macro-F1  ${p.block_f1.toFixed(4)}\nspread (sd)     ${p.block_sd.toFixed(4)}\n${p.n_participants} held-out people · ${p.n_runs} runs`));
+  xLabels(f,ns,v=>v);
+  const yl=el('text',{x:m.l-40,y:m.t-2,class:'axlabel'});
+  yl.textContent='block macro-F1'; f.svg.appendChild(yl);
+  const xl=el('text',{x:(W)/2,y:H-6,'text-anchor':'middle',class:'axlabel'});
+  xl.textContent='training participants'; f.svg.appendChild(xl);
+  const st=DATA.curve_stats;
+  if(cap && st){
+    const a=cur[0], b=cur[cur.length-1];
+    const fmt=v=>v>=1e5 ? v.toExponential(1).replace('e+','\u00d710^') : Math.round(v).toLocaleString();
+    cap.innerHTML = `Paired within held-out participant; shaded band is 1 sd across people. `
+      + `Going from <b>${a.n}</b> to <b>${b.n}</b> training participants moves block macro-F1 `
+      + `<b>${st.delta>=0?'+':''}${st.delta.toFixed(4)}</b>, 95% CI `
+      + `<b>[${st.delta_lo.toFixed(4)}, ${st.delta_hi.toFixed(4)}]</b> — it improves for `
+      + `<b>${st.delta_positive} of ${st.n_people}</b> people and gets worse for the rest. `
+      + `Fitting a log-linear slope to each person separately gives `
+      + `<b>${st.slope>=0?'+':''}${st.slope.toFixed(4)}</b> per ln(n), CI `
+      + `<b>[${st.slope_lo.toFixed(4)}, ${st.slope_hi.toFixed(4)}]</b>: <b>not distinguishable `
+      + `from zero</b>. Taking that point estimate literally anyway, reaching macro-F1 0.30 `
+      + `would need about <b>${fmt(st.need['0.3000'])}</b> participants and reaching the `
+      + `block-grouped 0.85 about <b>${fmt(st.need['0.8500'])}</b> — an extrapolation of five `
+      + `points over a 4.5× range, quoted only to show that no plausible number of people `
+      + `closes this gap. The dashed line is the same folds at the substrate's full training `
+      + `budget (${anchor?anchor.toFixed(4):'—'}); the curve uses a cheaper one, which costs `
+      + `level, not shape.`;
+  }
+})();
+</script>

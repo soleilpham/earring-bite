@@ -1,0 +1,127 @@
+/* /signal-viewer — layout for the participant x device signal viewer.
+ *
+ * Sits on top of session_report.css and only adds what a viewer needs that a
+ * report does not: a wider page, a settings rail that does not push the panels
+ * off screen, and panel chrome. Every colour is one of the shared tokens, so
+ * the viewer and the reports stay one design.
+ *
+ * The panels themselves are canvases and carry no CSS beyond a box: axes,
+ * labels, ribbons and the chew rail are all drawn in signal_viewer.js, because
+ * the PNG export re-runs exactly the same draw calls into an offscreen canvas
+ * and anything expressed in CSS would be missing from the downloaded figure.
+ */
+
+.viz-root .wrap.wide { max-width: 1680px; }
+
+/* ── control chrome ─────────────────────────────────────────────────────── */
+.sv-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.sv-bar + .sv-bar { margin-top: 10px; }
+.sv-bar label { display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.sv-bar .sep { width: 1px; height: 20px; background: var(--border); }
+
+.sv select, .sv input[type=number], .sv input[type=text], .sv button {
+  font: inherit; font-size: 12px; color: var(--text-primary);
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 7px; }
+.sv button { cursor: pointer; }
+.sv button:hover { border-color: var(--series-1); color: var(--series-1); }
+.sv button.primary { background: var(--series-1); color: #fff; border-color: transparent; }
+.sv button.primary:hover { background: #1f66bd; color: #fff; }
+.sv button.on { background: #e8f0fb; border-color: var(--series-1); color: var(--series-1); }
+.sv input[type=number] { width: 74px; }
+.sv input[type=range] { width: 132px; vertical-align: middle; }
+.sv .val { font-variant-numeric: tabular-nums; font-size: 11.5px;
+  color: var(--text-muted); min-width: 52px; display: inline-block; }
+
+.sv .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px;
+  overflow: hidden; background: var(--surface-1); }
+.sv .seg button { border: 0; border-radius: 0; padding: 4px 9px; }
+.sv .seg button + button { border-left: 1px solid var(--border); }
+
+/* ── channel picker ─────────────────────────────────────────────────────── */
+.sv-chans { display: grid; gap: 14px 22px;
+  grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); }
+.sv-chgrp h4 { font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-muted); margin: 0 0 6px; font-weight: 650; }
+.sv-chrow { display: grid; grid-template-columns: 1fr auto auto; gap: 6px;
+  align-items: center; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.sv-chrow:last-child { border-bottom: 0; }
+.sv-chrow .nm { font-size: 12px; color: var(--text-secondary); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.sv-chrow .nm b { color: var(--text-primary); font-weight: 600; }
+.sv-chrow .u { font-size: 10.5px; color: var(--text-muted); }
+.sv-chrow button { padding: 2px 8px; font-size: 11px; min-width: 34px; }
+
+/* ── panels ─────────────────────────────────────────────────────────────── */
+.sv-panels { display: flex; flex-direction: column; gap: 10px; }
+.sv-panel { position: relative; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface-1); overflow: hidden; }
+.sv-panel .cvwrap { position: relative; }
+.sv-panel canvas { display: block; width: 100%; cursor: crosshair; }
+.sv-panel.dragging canvas { cursor: grabbing; }
+/* Bottom-right, not top-right: the header row's right half already carries the
+   transform readout, and a hover overlay that covers it hides the one place the
+   panel says what it actually computed. The rail's right end is empty. */
+.sv-panel .tools { position: absolute; bottom: 3px; right: 8px; display: flex; gap: 4px;
+  opacity: 0; transition: opacity .12s; }
+.sv-panel:hover .tools, .sv-panel:focus-within .tools { opacity: 1; }
+.sv-panel .tools button { padding: 2px 7px; font-size: 11px;
+  background: rgba(252,252,251,.92); }
+.sv-note { font-size: 11.5px; color: #8a5a00; background: #fffaf0;
+  border-top: 1px solid #eda10033; padding: 5px 10px; }
+.sv-note + .sv-note { border-top-color: #eda10022; }
+
+.sv-empty { font-size: 12.5px; color: var(--text-muted); padding: 26px 4px;
+  text-align: center; }
+
+/* ── readout ────────────────────────────────────────────────────────────── */
+.sv-read { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 12px;
+  font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.sv-read .k { color: var(--text-muted); }
+.sv-read b { color: var(--text-primary); font-weight: 600; }
+
+.sv-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px;
+  color: var(--text-muted); margin-top: 8px; align-items: center; }
+.sv-legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px;
+  margin-right: 5px; vertical-align: -1px; }
+
+details.sv-fold > summary { cursor: pointer; font-size: 13px; font-weight: 600;
+  color: var(--text-primary); list-style: none; display: flex; align-items: center;
+  gap: 7px; }
+details.sv-fold > summary::-webkit-details-marker { display: none; }
+details.sv-fold > summary::before { content: '▸'; color: var(--text-muted);
+  font-size: 11px; }
+details.sv-fold[open] > summary::before { content: '▾'; }
+details.sv-fold > summary .hint { font-weight: 400; font-size: 11.5px;
+  color: var(--text-muted); }
+details.sv-fold[open] > summary { margin-bottom: 12px; }
+
+.sv-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px 26px; }
+.sv-set h4 { font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-muted); margin: 0 0 7px; font-weight: 650; }
+.sv-set .sv-bar { margin-bottom: 7px; }
+
+.sv-kbd { font-size: 11.5px; color: var(--text-muted); line-height: 1.9; }
+.sv-kbd kbd { font: inherit; font-family: ui-monospace, Menlo, monospace;
+  font-size: 10.5px; background: #f1f0ea; border: 1px solid var(--border);
+  border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; color: var(--text-secondary); }
+
+/* ── the microphone's own axis ──────────────────────────────────────────── */
+/* Boxed and set apart from the shared transform settings above it, because the
+   numbers in it are three orders of magnitude away from the ones there and two
+   rows of "Min / Max Hz" that mean different bands would otherwise read as one
+   set of controls. */
+.sv-audioset { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--border);
+  border-radius: 9px; background: var(--surface-2, #faf9f5); }
+.sv-audioset h4 { font-size: 10px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-muted); margin: 0 0 7px; font-weight: 650; }
+.sv-audioset .desc { margin: 0 0 9px; }
+.sv-audio-info { margin-top: 10px; font-size: 11.5px; color: var(--text-secondary);
+  font-variant-numeric: tabular-nums; }
+.sv-audio-info table { border-collapse: collapse; }
+.sv-audio-info td { padding: 1px 12px 1px 0; white-space: nowrap; }
+.sv-audio-info td.f { color: var(--text-primary); font-weight: 600; }
+.sv-audio-info .eye { color: #8a5a00; }
+.sv-audio-info .warn { color: #8a5a00; margin-top: 6px; }

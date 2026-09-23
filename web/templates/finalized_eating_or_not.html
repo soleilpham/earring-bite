@@ -1,0 +1,128 @@
+{% extends "_base.html" %}
+{% block title %}Finalized Eating-or-Not — Fusion Model + LOSO{% endblock %}
+{% block head %}
+<script src="/static/frozen_api.js"></script>
+<style>
+  @media (max-width: 900px) { .img-row, .hero-row { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Finalized eating-or-not — fusion model</h1>
+    <p class="cap" style="color:var(--text-muted, #888); font-style:italic">Figure removed: the plot files lived under <code>machine_learning_/</code>, which no longer exists in this repo and cannot be regenerated. The numbers below/above are unaffected.</p>
+    <p class="subtitle">Target: <b>eating_or_not</b> (binary) &middot; model: <b>fusion</b> &middot; combo:
+      <b id="combo-label">raw_acc</b> &middot; window: <b id="window-label">8s</b> &middot; hyperparameters
+      selected by the Optuna finetune search (<code>finetune_fusion.py</code>), then finalized on the
+      leak-free held-out test split. Full write-up of what LOSO means and why it's evaluated separately from
+      the test split: <code>machine_learning_/eating_or_not/loso_evaluation.py</code>.</p>
+
+    <div class="hero-row" id="hero-row"></div>
+
+    <div class="card">
+      <h2>Confusion matrices — same-subject test split vs. unseen-subject (LOSO)</h2>
+      <p class="desc">Left: the model evaluated on held-out <i>time</i> from participants it saw during
+        training. Right: the model re-trained 10 times (once per held-out participant) and evaluated pooled
+        across all 10 folds on people it never saw at all. The gap between these two is the honest
+        generalization number — the same-subject test split alone overstates real-world performance.</p>
+      
+    </div>
+
+    <div class="card">
+      <h2>LOSO — per held-out participant</h2>
+      <p class="desc">Each bar is a separate model, trained from scratch on the other 9 participants, tested
+        only on the one shown. Dashed line + shaded band = mean &plusmn; 1 std of f1_macro across the 10
+        folds.</p>
+      
+      <div id="loso-table" style="margin-top:16px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Tuning gain + generalization gap across window sizes</h2>
+      <p class="desc">Blue line: untuned <code>fusion_default</code> baseline, same-subject test split, all 6
+        window sizes. Green diamond: the finetuned model at its finalized window (8s), same-subject test
+        split — shows what tuning bought. Red X + error bar: that same finetuned model's LOSO mean &plusmn;
+        std — shows the unseen-subject generalization gap tuning doesn't close.</p>
+      
+    </div>
+
+    <div class="card">
+      <h2>fusion_default baseline — all window sizes (same-subject test split)</h2>
+      <p class="desc">Untuned baseline architecture, <code>{{ '' }}</code> <span id="combo-label-2">raw_acc</span>
+        combo, for context on how window size alone affects accuracy before any hyperparameter tuning.</p>
+      <div id="default-by-window-table"></div>
+    </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async function () {
+  const data = await (await fetch("/api/finalized-eating-or-not/summary")).json();
+  document.getElementById("combo-label").textContent = data.combo;
+  document.getElementById("combo-label-2").textContent = data.combo;
+  document.getElementById("window-label").textContent = `${data.final_window_sec}s`;
+
+  const heroRow = document.getElementById("hero-row");
+  if (data.finetune_available) {
+    const t = data.finetune_test_metrics;
+    SR.heroStat(heroRow, {
+      tagText: "Fusion model — held-out test split", dotColor: "var(--good)",
+      label: "F1 macro (same-subject)", value: SR.fmt(t.f1_macro, 4),
+      combo: `accuracy=${SR.fmt(t.accuracy, 4)} · precision=${SR.fmt(t.precision, 4)} · recall=${SR.fmt(t.recall, 4)} · n=${t.n}`,
+    });
+  }
+  if (data.loso_available) {
+    const agg = data.loso_aggregate;
+    SR.heroStat(heroRow, {
+      tagText: "LOSO — per-subject mean", dotColor: "#d62728",
+      label: "F1 macro (unseen-subject)", value: SR.fmt(agg.per_subject_mean.f1_macro, 4),
+      combo: `± ${SR.fmt(agg.per_subject_std.f1_macro, 4)} std across ${data.loso_per_participant.length} folds`,
+    });
+    SR.heroStat(heroRow, {
+      tagText: "LOSO — pooled across all folds", dotColor: "#8a5a00",
+      label: "F1 macro (pooled)", value: SR.fmt(agg.pooled.f1_macro, 4),
+      combo: `accuracy=${SR.fmt(agg.pooled.accuracy, 4)} · n=${agg.pooled.n.toLocaleString()}`,
+    });
+  }
+  if (data.finetune_available && data.loso_available) {
+    const gap = data.finetune_test_metrics.f1_macro - data.loso_aggregate.per_subject_mean.f1_macro;
+    SR.heroStat(heroRow, {
+      tagText: "Generalization gap", dotColor: "var(--series-4)",
+      label: "test f1_macro − LOSO mean f1_macro", value: SR.fmt(gap, 4),
+      combo: "how much the same-subject test split overstates unseen-subject performance",
+    });
+  }
+
+  if (data.loso_available) {
+    SR.dataTable(document.getElementById("loso-table"), {
+      columns: [
+        { key: "participant", label: "held-out participant" },
+        { key: "n_test", label: "n (test)" },
+        { key: "accuracy", label: "accuracy", fmt: (v) => SR.fmt(v, 4) },
+        { key: "precision", label: "precision", fmt: (v) => SR.fmt(v, 4) },
+        { key: "recall", label: "recall", fmt: (v) => SR.fmt(v, 4) },
+        { key: "f1", label: "f1", fmt: (v) => SR.fmt(v, 4) },
+        { key: "f1_macro", label: "f1_macro", fmt: (v) => SR.fmt(v, 4) },
+        { key: "roc_auc", label: "roc_auc", fmt: (v) => (v == null ? "–" : SR.fmt(v, 4)) },
+      ],
+      rows: data.loso_per_participant,
+      isBest: (row) => row.f1_macro === Math.max(...data.loso_per_participant.map((r) => r.f1_macro)),
+    });
+  }
+
+  const availableWindows = data.default_by_window.filter((r) => r.available);
+  SR.dataTable(document.getElementById("default-by-window-table"), {
+    columns: [
+      { key: "window_sec", label: "window", fmt: (v) => `${v}s` },
+      { key: "n", label: "n (test)" },
+      { key: "accuracy", label: "accuracy", fmt: (v) => SR.fmt(v, 4) },
+      { key: "precision", label: "precision", fmt: (v) => SR.fmt(v, 4) },
+      { key: "recall", label: "recall", fmt: (v) => SR.fmt(v, 4) },
+      { key: "f1", label: "f1", fmt: (v) => SR.fmt(v, 4) },
+      { key: "f1_macro", label: "f1_macro", fmt: (v) => SR.fmt(v, 4) },
+      { key: "roc_auc", label: "roc_auc", fmt: (v) => (v == null ? "–" : SR.fmt(v, 4)) },
+    ],
+    rows: availableWindows,
+    isBest: (row) => row.window_sec === data.final_window_sec,
+  });
+})();
+</script>
+{% endblock %}

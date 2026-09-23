@@ -1,0 +1,353 @@
+{% extends "_base.html" %}
+{% block title %}26-07 — Feature Audit + Structure-Aux Eating-or-Not{% endblock %}
+{% block head %}
+<script src="/static/frozen_api.js"></script>
+<style>
+  table.flist { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.flist th { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 650; text-transform: uppercase; letter-spacing: .03em; font-size: 11px; }
+  table.flist td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  table.flist tr.unclean { background: #fff5f0; }
+  table.flist tr.unclean td:first-child { color: #b34700; font-weight: 650; }
+  .tag-clean { color: var(--good); font-weight: 650; }
+  .tag-unclean { color: #d13a3a; font-weight: 650; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>26-07 — feature audit + structure-aux eating-or-not</h1>
+    <p class="subtitle">All 29 structure features (Hjorth/spectral-entropy/HVG/cross-channel + existing baked
+      <code>sp_*</code> columns — see <code>machine_learning_/chew_count_v2/signal_structure_features.py</code>),
+      marked clean/unclean by the confound check re-run independently per window
+      (<code>structure_feature_research.py</code>), plus results for feeding the confound-clean subset into
+      eating_or_not (raw_ppg CNN + aux features, and aux features alone via MLP —
+      <code>machine_learning_/eating_or_not/train_fusion_structure_aux.py</code>), which populates below as
+      each window finishes training.</p>
+
+    <div class="card">
+      <h2>Mega combo search — 1600 combinations, same-subject (done)</h2>
+      <p class="desc">Every combination of: predictor subset (C alone, or C + any of {H, P, Q_ir}) x raw/
+        globally-calibrated x average/stacked L/R fusion x 10 eating_or_not L/R techniques x 5 gate schedules
+        (hard / soft identity / soft^0.5 / soft^2 / val-tuned soft rescale) = 1600 combos, using the existing
+        trained models (no retraining — fast). <b>H</b> = accelerometer peak-count, <b>P</b> = PPG residual2
+        peak-count, <b>Q_ir</b> = peak count on the PPG-IR PCHIP curve itself (not residual2). See
+        <code>machine_learning_/chew_count_v2/mega_combo_search.py</code>.</p>
+      <div id="mega-same-subject-status" style="margin-top:10px"></div>
+      <div id="mega-same-subject-table" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Mega combo search — 1600 combinations, LOSO (live)</h2>
+      <p class="desc">Same 1600-combo grid, but every fold retrains chew_count CNN + eating_or_not CNN from
+        scratch on the other 9 participants first (same discipline as the LOSO cards below) — the true
+        generalization test. The combo grid itself is cheap (milliseconds), so evaluating all 1600 per fold
+        costs almost nothing beyond the CNN retraining already happening. A checkpoint is written after EVERY
+        fold, so this updates live, not just at the end.</p>
+      <div id="mega-loso-status" style="margin-top:10px"></div>
+      <div id="mega-loso-table" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Final ensemble — true generalization (LOSO), live</h2>
+      <p class="desc"><b>Best-generalizing <code>chew_count</code> pipeline this investigation supports.</b>
+        Leave-one-subject-out, retrained from scratch per held-out participant — every number is for a person
+        the models never saw.</p>
+      <ul class="tight">
+        <li><b>H</b> — accelerometer peak-count heuristic</li>
+        <li><b>C</b> — 1D-CNN</li>
+        <li><b>P</b> — PPG residual2 peak-count (corrected PCHIP decomposition)</li>
+        <li>Each <b>globally calibrated</b>: pooled across held-in participants, <i>not</i> per-subject.</li>
+      </ul>
+      <p class="desc" id="loso-status" style="margin-top:10px"></p>
+      <div id="loso-fold-table" style="margin-top:10px"></div>
+      <div id="loso-aggregate" style="margin-top:14px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Final ensemble + Q_ir — true generalization (LOSO), queued</h2>
+      <p class="desc">Same pipeline as above, PLUS a 4th predictor: <b>Q_ir</b> — peak count on the PPG-IR
+        <b>PCHIP curve itself</b> (stage 2's shape-preserving envelope, NOT residual2 — that's P). A same-
+        subject smoke test found Q_ir's raw, uncalibrated correlation with true chew_count (~0.31) is roughly
+        6x stronger than H's own raw correlation (~0.05) — surprising given the accelerometer has won on
+        every other metric all night, and worth testing inside the full LOSO ensemble. Queued to start
+        automatically once the H+C+P run above finishes (they'd otherwise compete for the same CPU/memory).
+        See <code>machine_learning_/chew_count_v2/final_ensemble_loso_qir.py</code>.</p>
+      <p class="desc" id="loso-qir-status" style="margin-top:10px"></p>
+      <div id="loso-qir-fold-table" style="margin-top:10px"></div>
+      <div id="loso-qir-aggregate" style="margin-top:14px"></div>
+    </div>
+
+    <div class="card">
+      <h2>All features — confound audit</h2>
+      <p class="desc">"Unclean" = flagged as confound-suspect (rides on a between-participant-average pattern
+        rather than real per-window signal — see the earlier f0_hz/period_s postmortem) in at least half of
+        the windows checked so far. A feature can be flagged in some windows and not others, since the check
+        re-runs independently per window; <b>n windows flagged</b> shows exactly how many.</p>
+      <div id="feature-audit-summary" style="margin-top:10px"></div>
+      <div id="feature-audit-list" style="margin-top:14px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Eating-or-not — confound-clean features into a CNN / MLP</h2>
+      <p class="desc"><b>cnn_aux</b>: raw <code>ppg_green</code>/<code>ppg_ir</code> through a conv encoder,
+        concatenated with the confound-clean aux features before the classification head (same pattern as
+        chew_count's <code>feature_augmented</code> CNN). <b>mlp_only</b>: the confound-clean features alone,
+        no raw signal, through a small MLP. Compared against the <code>raw_ppg</code>-only and
+        <code>raw_acc</code> baselines already established. Training in the background (12 runs: 2 variants x
+        6 windows); this section auto-refreshes every 10s while incomplete.</p>
+      <p class="desc" id="structure-aux-status" style="margin-top:10px"></p>
+      <div id="structure-aux-legend"></div>
+      <div class="metric-grid" id="structure-aux-results"></div>
+    </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async function () {
+  // ---- Final ensemble LOSO progress (polls until the run's log reports
+  // its summary line) -- parameterized so the same function drives both
+  // the H+C+P card and the queued H+C+P+Q_ir card. ----
+  async function refreshLosoProgress(apiPath, idPrefix) {
+    const p = await (await fetch(apiPath)).json();
+    const statusBox = document.getElementById(`${idPrefix}-status`);
+    const tableBox = document.getElementById(`${idPrefix}-fold-table`);
+    const aggBox = document.getElementById(`${idPrefix}-aggregate`);
+    statusBox.innerHTML = "";
+    tableBox.innerHTML = "";
+    aggBox.innerHTML = "";
+
+    statusBox.appendChild(SR.el("span", {
+      text: `${p.n_folds_done} / ${p.n_expected} folds complete` + (p.complete ? " — run finished." : " — training in the background...")
+    }));
+
+    if (p.folds.length === 0) {
+      tableBox.appendChild(SR.el("p", { class: "desc", text: "no folds finished yet" }));
+      return p.complete;
+    }
+
+    const table = SR.el("table", { class: "flist" });
+    table.appendChild(SR.el("thead", {}, SR.el("tr", {},
+      SR.el("th", { text: "held-out participant" }), SR.el("th", { text: "n test pairs" }),
+      SR.el("th", { text: "chew_val r2" }), SR.el("th", { text: "eat_val f1_macro" }),
+      SR.el("th", { text: "raw mae" }), SR.el("th", { text: "raw r2" }),
+      SR.el("th", { text: "rounded mae" }), SR.el("th", { text: "rounded r2" }))));
+    const tbody = SR.el("tbody");
+    p.folds.forEach((f) => {
+      tbody.appendChild(SR.el("tr", {},
+        SR.el("td", { text: f.participant }), SR.el("td", { text: String(f.n_test_pairs) }),
+        SR.el("td", { text: SR.fmt(f.chew_val_r2, 4) }), SR.el("td", { text: SR.fmt(f.eat_val_f1_macro, 4) }),
+        SR.el("td", { text: SR.fmt(f.raw_mae, 4) }), SR.el("td", { text: SR.fmt(f.raw_r2, 4) }),
+        SR.el("td", { text: SR.fmt(f.rounded_mae, 4) }), SR.el("td", { text: SR.fmt(f.rounded_r2, 4) })));
+    });
+    table.appendChild(tbody);
+    tableBox.appendChild(table);
+
+    if (p.folds.length > 1) {
+      const WINDOW_SEC = 8;
+      const r2s = p.folds.map((f) => f.rounded_r2);
+      const mean = r2s.reduce((a, b) => a + b, 0) / r2s.length;
+      const std = Math.sqrt(r2s.reduce((a, b) => a + (b - mean) ** 2, 0) / r2s.length);
+      aggBox.appendChild(SR.el("p", { class: "desc" },
+        SR.el("b", { text: "So far: " }),
+        SR.el("span", { text: `per-subject mean rounded r2 = ${SR.fmt(mean, 4)} ± ${SR.fmt(std, 4)} (n=${r2s.length} folds so far)` })));
+
+      const maes = p.folds.map((f) => f.rounded_mae).slice().sort((a, b) => a - b);
+      const meanMae = maes.reduce((a, b) => a + b, 0) / maes.length;
+      const mid = Math.floor(maes.length / 2);
+      const medianMae = maes.length % 2 === 0 ? (maes[mid - 1] + maes[mid]) / 2 : maes[mid];
+      aggBox.appendChild(SR.el("p", { class: "desc", style: "margin-top:2px" },
+        SR.el("span", { text: `mean rounded mae / sec = ${SR.fmt(meanMae / WINDOW_SEC, 4)}, ` +
+          `median rounded mae / sec = ${SR.fmt(medianMae / WINDOW_SEC, 4)} (window=${WINDOW_SEC}s)` })));
+    }
+    if (p.complete && p.aggregate) {
+      const rr = p.aggregate.rounded;
+      aggBox.appendChild(SR.el("p", { class: "desc", style: "margin-top:6px" },
+        SR.el("b", { text: "Final (all 10 folds): " }),
+        SR.el("span", { text: `per-subject mean rounded r2 = ${SR.fmt(rr.per_subject_mean.r2, 4)} ± ${SR.fmt(rr.per_subject_std.r2, 4)}, ` +
+          `pooled rounded r2 = ${SR.fmt(rr.pooled.r2, 4)}, pooled mae = ${SR.fmt(rr.pooled.mae, 4)}` })));
+    }
+    return p.complete;
+  }
+
+  async function pollLoso(apiPath, idPrefix) {
+    const done = await refreshLosoProgress(apiPath, idPrefix);
+    if (!done) {
+      const timer = setInterval(async () => {
+        const isDone = await refreshLosoProgress(apiPath, idPrefix);
+        if (isDone) clearInterval(timer);
+      }, 10000);
+    }
+  }
+  pollLoso("/api/final-ensemble-loso/progress", "loso");
+  pollLoso("/api/final-ensemble-loso-qir/progress", "loso-qir");
+
+  // ---- Mega combo search: same_subject (one-time, already done if
+  // present) + LOSO (polls a live checkpoint written after every fold) ----
+  function comboTable(container, rows, { maeKey, r2Key, extra }) {
+    container.innerHTML = "";
+    if (!rows || rows.length === 0) {
+      container.appendChild(SR.el("p", { class: "desc", text: "no results yet" }));
+      return;
+    }
+    const table = SR.el("table", { class: "flist" });
+    const headCells = [SR.el("th", { text: "rank" }), SR.el("th", { text: "combo" }),
+      SR.el("th", { text: "mae" }), SR.el("th", { text: "r2" })];
+    if (extra) headCells.push(SR.el("th", { text: extra.label }));
+    table.appendChild(SR.el("thead", {}, SR.el("tr", {}, ...headCells)));
+    const tbody = SR.el("tbody");
+    rows.forEach((r, i) => {
+      const cells = [SR.el("td", { text: String(i + 1) }),
+        SR.el("td", { text: r.combo_id, style: "font-family:monospace;font-size:11px" }),
+        SR.el("td", { text: SR.fmt(r[maeKey], 4) }), SR.el("td", { text: SR.fmt(r[r2Key], 4) })];
+      if (extra) cells.push(SR.el("td", { text: extra.fmt(r) }));
+      tbody.appendChild(SR.el("tr", {}, ...cells));
+    });
+    table.appendChild(tbody);
+    container.appendChild(table);
+  }
+
+  async function refreshMegaSameSubject() {
+    const d = await (await fetch("/api/mega-combo-search/same-subject")).json();
+    const statusBox = document.getElementById("mega-same-subject-status");
+    statusBox.innerHTML = "";
+    if (!d.available) {
+      statusBox.appendChild(SR.el("p", { class: "desc", text: "not run yet" }));
+      comboTable(document.getElementById("mega-same-subject-table"), [], {});
+      return;
+    }
+    statusBox.appendChild(SR.el("p", { class: "desc", text: `${d.n_combos} combos evaluated, window=${d.window_sec}s -- top 50 by rounded mae shown` }));
+    comboTable(document.getElementById("mega-same-subject-table"), d.top, { maeKey: "mae", r2Key: "r2" });
+  }
+
+  async function refreshMegaLoso() {
+    const d = await (await fetch("/api/mega-combo-search/loso")).json();
+    const statusBox = document.getElementById("mega-loso-status");
+    statusBox.innerHTML = "";
+    if (!d.available) {
+      statusBox.appendChild(SR.el("p", { class: "desc", text: "not started yet (queued)" }));
+      comboTable(document.getElementById("mega-loso-table"), [], {});
+      return false;
+    }
+    statusBox.appendChild(SR.el("p", { class: "desc" },
+      SR.el("span", { text: `${d.n_folds_done} / ${d.n_expected} folds complete (${d.fold_participants.join(", ")})` +
+        (d.complete ? " — run finished." : " — training in the background...") + ` ${d.n_combos} combos tracked, top 50 by mean rounded mae shown.` })));
+    comboTable(document.getElementById("mega-loso-table"), d.top,
+      { maeKey: "mean_rounded_mae", r2Key: "mean_rounded_r2", extra: { label: "n folds", fmt: (r) => String(r.n_folds) } });
+    return d.complete;
+  }
+
+  refreshMegaSameSubject();
+  (async function pollMegaLoso() {
+    const done = await refreshMegaLoso();
+    if (!done) {
+      const timer = setInterval(async () => {
+        const isDone = await refreshMegaLoso();
+        if (isDone) clearInterval(timer);
+      }, 10000);
+    }
+  })();
+
+  // ---- Feature audit list (one-time fetch, static once computed) ----
+  const audit = await (await fetch("/api/feature-audit/summary")).json();
+  {
+    const summaryBox = document.getElementById("feature-audit-summary");
+    const listBox = document.getElementById("feature-audit-list");
+    const nClean = audit.features.filter((f) => !f.mostly_unclean).length;
+    const nUnclean = audit.features.length - nClean;
+    summaryBox.appendChild(SR.el("p", { class: "desc" },
+      SR.el("span", { text: `Checked across ${audit.windows_available.length} window(s) (${audit.windows_available.map((w) => w + "s").join(", ")}). ` }),
+      SR.el("span", { class: "tag-clean", text: `${nClean} clean` }),
+      SR.el("span", { text: " / " }),
+      SR.el("span", { class: "tag-unclean", text: `${nUnclean} unclean` }),
+      SR.el("span", { text: ` of ${audit.features.length} total features.` })));
+
+    const table = SR.el("table", { class: "flist" });
+    const thead = SR.el("thead", {}, SR.el("tr", {},
+      SR.el("th", { text: "feature" }), SR.el("th", { text: "family" }),
+      SR.el("th", { text: "status" }), SR.el("th", { text: "windows flagged" }),
+      SR.el("th", { text: "mean |correlation|" })));
+    table.appendChild(thead);
+    const tbody = SR.el("tbody");
+    audit.features.forEach((f) => {
+      const tr = SR.el("tr", { class: f.mostly_unclean ? "unclean" : "" },
+        SR.el("td", { text: f.feature }),
+        SR.el("td", { text: f.family }),
+        SR.el("td", {}, f.mostly_unclean
+          ? SR.el("span", { class: "tag-unclean", text: "⚠ unclean" })
+          : SR.el("span", { class: "tag-clean", text: "✓ clean" })),
+        SR.el("td", { text: `${f.n_windows_flagged} / ${f.n_windows_available}` }),
+        SR.el("td", { text: f.mean_abs_correlation == null ? "–" : SR.fmt(f.mean_abs_correlation, 4) }));
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    listBox.appendChild(table);
+  }
+
+  // ---- Structure-aux eating_or_not results (polls until all 12 runs done) ----
+  async function refreshStructureAux() {
+    const results = await (await fetch("/api/structure-aux-eating-or-not/results")).json();
+    const statusBox = document.getElementById("structure-aux-status");
+    const legendBox = document.getElementById("structure-aux-legend");
+    const resultsBox = document.getElementById("structure-aux-results");
+    statusBox.innerHTML = "";
+    legendBox.innerHTML = "";
+    resultsBox.innerHTML = "";
+
+    const expected = 12;
+    const trainedCount = results.filter((r) => r.variant === "cnn_aux" || r.variant === "mlp_only").length;
+    statusBox.appendChild(SR.el("span", { text: `${trainedCount} / ${expected} runs complete (baselines shown are pre-existing, already-finalized models).` }));
+
+    if (results.length === 0) {
+      resultsBox.appendChild(SR.el("p", { class: "desc", text: "no results yet" }));
+      return false;
+    }
+
+    // model_name comes straight from the API (includes the exact model/
+    // variant it was trained under) so the legend always names the real
+    // source, not a hand-typed label that could drift out of sync.
+    const VARIANT_META = [
+      { key: "cnn_aux", color: "var(--series-1)" },
+      { key: "mlp_only", color: "var(--series-3)" },
+      { key: "raw_ppg_baseline", color: "var(--series-2)" },
+      { key: "raw_acc_baseline", color: "var(--series-5)" },
+    ].map((v) => ({ ...v, label: (results.find((r) => r.variant === v.key) || {}).model_name || v.key }))
+      .filter((v) => results.some((r) => r.variant === v.key));
+    const legend = SR.el("div", { class: "legend" });
+    VARIANT_META.forEach((v) =>
+      legend.appendChild(SR.el("div", { class: "legend-item" }, SR.el("span", { class: "legend-dot", style: `background:${v.color}` }), SR.el("span", { text: v.label })))
+    );
+    legendBox.appendChild(legend);
+
+    const PANELS = [
+      { title: "Accuracy (higher is better)", key: "accuracy" },
+      { title: "F1 macro (higher is better)", key: "f1_macro" },
+      { title: "ROC AUC (higher is better)", key: "roc_auc" },
+      { title: "Recall (higher is better)", key: "recall" },
+    ];
+    PANELS.forEach((p) => {
+      const wrap = document.createElement("div");
+      wrap.appendChild(SR.el("div", { class: "hero-tag" }, SR.el("span", { text: p.title })));
+      resultsBox.appendChild(wrap);
+      const series = VARIANT_META.map((v) => ({
+        label: v.label, color: v.color,
+        points: results.filter((r) => r.variant === v.key).map((r) => ({ x: r.window_sec, y: r[p.key] })),
+      })).map((s) => ({ ...s, points: s.points.filter((pt) => Number.isFinite(pt.y)) }))
+        .filter((s) => s.points.length > 0);
+      if (series.length === 0) {
+        wrap.appendChild(SR.el("p", { class: "desc", text: "no completed windows yet" }));
+      } else {
+        SR.lineChart(wrap, { series, yFmt: (v) => SR.fmt(v, 3), showLegend: false });
+      }
+    });
+
+    return results.length >= expected;
+  }
+
+  const done = await refreshStructureAux();
+  if (!done) {
+    const timer = setInterval(async () => {
+      const isDone = await refreshStructureAux();
+      if (isDone) clearInterval(timer);
+    }, 10000);
+  }
+})();
+</script>
+{% endblock %}

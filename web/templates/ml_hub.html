@@ -1,0 +1,47 @@
+{% extends "_base.html" %}
+{% block title %}ML Training Sessions{% endblock %}
+{% block body %}
+
+    <h1>ML training sessions</h1>
+    <p class="subtitle">Four training sessions have run against this dataset so far. Each links to a
+      self-contained report: model performance by metric, confusion matrices, parameters/dates trained,
+      and how the data was split across participants and earrings.</p>
+
+    <div class="hub-grid">
+      <a class="hub-card" href="{{ url_for('reports.training_report', slug='eating') }}">
+        <div class="card">
+          <h2>Is Eating</h2>
+          <p class="desc">eating_or_not — classical + deep-learning families, is this window eating / partial-eating / not eating.</p>
+        </div>
+      </a>
+      <a class="hub-card" href="{{ url_for('reports.training_report', slug='chewing') }}">
+        <div class="card">
+          <h2>Chew Detection</h2>
+          <p class="desc">chew_times — per-timestep chew-moment classification (±150ms tolerance).</p>
+        </div>
+      </a>
+      <a class="hub-card" href="{{ url_for('reports.training_report', slug='food-texture') }}">
+        <div class="card">
+          <h2>Food Texture</h2>
+          <p class="desc">food_texture — 7-class classification (idle + 6 foods).</p>
+        </div>
+      </a>
+      <a class="hub-card" href="{{ url_for('reports.chew_window_sweep') }}">
+        <div class="card">
+          <h2>Chew Sweep</h2>
+          <p class="desc">chew_times + chew_count — 1D-CNN/GRU/LSTM/CNN-LSTM across 6 window sizes, with automatic
+            channel and hyperparameter search per combo.</p>
+        </div>
+      </a>
+      <a class="hub-card" href="{{ url_for('reports.combo_model') }}">
+        <div class="card">
+          <h2>Combo Model — Chew Count</h2>
+          <p class="desc">chew_times + chew_count — greedy hyperparameter search across 1D-CNN/GRU, running live on
+            the GCE VM. Manual snapshot, pulled from GCS.</p>
+        </div>
+      </a>
+    </div>
+
+    <p class="footnote">Reports are static pages, regenerated from <code>machine_learning/results/</code> via
+      <code>python3 machine_learning/results/generate_session_reports.py</code> whenever training results change.</p>
+{% endblock %}

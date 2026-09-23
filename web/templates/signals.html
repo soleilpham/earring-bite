@@ -1,0 +1,268 @@
+{% extends "_base.html" %}
+{% block title %}Signal player — chew ticks by food{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/analysis_panel.css">
+<style>
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+  select, button, input[type=range] { font: inherit; font-size: 12px; }
+  select, button { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px;
+                   background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+  button.primary { background: var(--series-1); color: #fff; border-color: transparent; }
+  .chans { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+           gap: 8px 16px; margin-top: 6px; }
+  .chgrp h4 { font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+              color: var(--text-muted); margin: 0 0 4px; }
+  .chgrp label { display: block; font-size: 12px; color: var(--text-secondary);
+                 cursor: pointer; line-height: 1.7; }
+  .traces { margin-top: 12px; }
+  .tr { height: 108px; width: 100%; display: block; border: 1px solid var(--border);
+        border-radius: 8px; margin-bottom: 8px; background: var(--surface-1); }
+  .tr.spec { height: 240px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px;
+            color: var(--text-muted); margin-top: 8px; }
+  .warn { font-size: 11.5px; color: #8a5a00; }
+  .time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-secondary); }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Signal player</h1>
+    <p class="subtitle">Scrub or play any session with <b>chew ticks</b> and <b>food blocks</b> overlaid on
+      every channel. Reads <b>pipeline stage 1</b> (<code>stage_1/*_resampled_with_filter.txt</code>) — one row
+      per 50&nbsp;Hz sample — with chew ticks from the upstream source files, so nothing here is reconstructed
+      from overlapping windows.</p>
+
+    <div class="card">
+      <div class="bar">
+        <label>Session <select id="sess"></select></label>
+        <label>Jump to <select id="jump"><option value="">— food block —</option></select></label>
+        <button id="play" class="primary">▶ Play</button>
+        <label>Speed <select id="speed">
+          <option value="1">1&times;</option><option value="2">2&times;</option>
+          <option value="5" selected>5&times;</option><option value="20">20&times;</option>
+          <option value="60">60&times;</option></select></label>
+        <button id="zin">Zoom in</button><button id="zout">Zoom out</button>
+        <button id="all">Whole session</button>
+        <button id="png">⬇ PNG</button>
+        <label>Export <select id="pngscale">
+          <option value="2">2&times;</option><option value="4" selected>4&times;</option>
+          <option value="6">6&times;</option><option value="8">8&times; (max)</option></select></label>
+        <span class="time" id="clock"></span>
+      </div>
+      <input type="range" id="scrub" min="0" max="1000" value="0" style="width:100%">
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="card">
+      <h2>Channels</h2>
+      <p class="desc">All 20 derived channels. <span class="warn">pos_* are a double integral of noisy
+        accelerometer data — largely drift, not displacement.</span></p>
+      <div class="chans">
+        {% for group, chans in groups %}
+        <div class="chgrp">
+          <h4>{{ group }}</h4>
+          {% for c in chans %}
+          <label><input type="checkbox" class="ch" value="{{ c }}"
+            {% if c in ['acc_mag','jerk_mag','ppg_ir_no_heartbeat_and_wander'] %}checked{% endif %}>
+            {{ c }}{% if c in drift %} <span class="warn">⚠</span>{% endif %}</label>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <h4 style="margin:14px 0 4px;font-size:10px;text-transform:uppercase;
+                 letter-spacing:.05em;color:var(--text-muted)">2-D spectrogram (frequency &times; time)</h4>
+      <p class="desc" style="margin:0 0 6px">Same time axis as the traces, with chew ticks along the
+        bottom and the 1&nbsp;Hz / 2&nbsp;Hz chew band marked. Colour is log magnitude, scaled per panel
+        over a 60&nbsp;dB range.</p>
+      <div class="chans">
+        {% for group, chans in spec_groups %}
+        <div class="chgrp">
+          <h4>{{ group }}</h4>
+          {% for c in chans %}
+          <label><input type="checkbox" class="ch" value="{{ c }}"> {{ c }}</label>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="bar" style="margin-top:10px">
+        <label>STFT window <select id="nperseg">
+          <option value="64">64 (1.3 s, coarse f)</option>
+          <option value="128" selected>128 (2.6 s)</option>
+          <option value="256">256 (5.1 s, fine f)</option>
+          <option value="512">512 (10.2 s)</option></select></label>
+        <label>Max frequency <select id="fmax">
+          <option value="5">5 Hz</option>
+          <option value="10" selected>10 Hz</option>
+          <option value="25">25 Hz</option></select></label>
+        <label>Time detail <select id="hop">
+          <option value="">coarse &middot; window/4</option>
+          <option value="16">hop 16</option>
+          <option value="8" selected>hop 8</option>
+          <option value="4">hop 4</option>
+          <option value="2">hop 2</option></select></label>
+        <label>Freq detail <select id="fzoom">
+          <option value="1">1&times;</option><option value="2">2&times;</option>
+          <option value="4" selected>4&times;</option>
+          <option value="8">8&times;</option></select></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Traces</h2>
+      <div class="traces" id="traces"></div>
+    </div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/analysis.js"></script>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  let SESS = null, VIEW = null, CURSOR = null, TIMER = null, DATA = null;
+
+  const chans = () => Array.from(document.querySelectorAll('.ch:checked')).map(c => c.value);
+
+  async function loadSessions() {
+    const d = await AN.getJSON('/api/analysis/sessions');
+    $('#sess').innerHTML = '';
+    d.sessions.forEach(s => $('#sess').add(new Option(s.participant + ' · ' + s.device, s.id)));
+    SESS = $('#sess').value;
+    await load(true);
+  }
+
+  async function load(reset) {
+    const cs = chans();
+    if (!cs.length) { $('#traces').innerHTML = '<p class="desc">Pick at least one channel.</p>'; return; }
+    let q = `/api/analysis/series?session=${SESS}&channels=${cs.join(',')}`
+          + `&nperseg=${$('#nperseg').value}&fmax=${$('#fmax').value}`
+          + `&freq_zoom=${$('#fzoom').value}&max_cols=6000`
+          + ($('#hop').value ? `&hop=${$('#hop').value}` : '');
+    if (!reset && VIEW) q += `&t0=${VIEW[0]}&t1=${VIEW[1]}`;
+    $('#traces').style.opacity = .55;
+    try {
+      DATA = await AN.getJSON(q);
+    } catch (e) {
+      $('#traces').innerHTML = '<p class="desc">' + e.message + '</p>'; return;
+    } finally { $('#traces').style.opacity = 1; }
+    if (reset) { VIEW = [DATA.t_start, DATA.t_end]; CURSOR = DATA.t_start; fillJump(); }
+    render();
+  }
+
+  function fillJump() {
+    const j = $('#jump'); j.length = 1;
+    (DATA.spans || []).filter(s => s.food !== 'idle').forEach(s => {
+      j.add(new Option(s.food + ' (' + Math.round((s.t1 - s.t0) / 60000) + ' min)', s.t0 + ':' + s.t1));
+    });
+    $('#legend').innerHTML = Object.entries(AN.FOOD_COLORS)
+      .map(([f, c]) => `<span><i class="sw" style="background:${c}"></i>${f}</span>`).join('')
+      + '<span>│ chew tick</span>';
+  }
+
+  function render() {
+    if (!DATA) return;
+    const box = $('#traces');
+    box.innerHTML = '';
+    DATA.series.forEach(s => {
+      const cv = document.createElement('canvas');
+      cv.className = 'tr' + (s.kind === 'spec' ? ' spec' : ''); box.appendChild(cv);
+      if (s.kind === 'spec') {
+        AN.drawSpecTrace(cv, s, {
+          t0: VIEW[0], t1: VIEW[1], chews: DATA.chews, spans: DATA.spans,
+          cursor: CURSOR,
+          label: s.channel + '  ·  STFT ' + s.nperseg + ' @ 50 Hz  ·  0-' + s.fmax + ' Hz'
+        });
+        return;
+      }
+      AN.drawTrace(cv, {
+        t: s.t, y: s.y, t0: VIEW[0], t1: VIEW[1], chews: DATA.chews,
+        spans: DATA.spans, cursor: CURSOR,
+        label: s.channel + (s.drift_suspect ? '  ⚠ drift-prone' : ''),
+        color: s.drift_suspect ? '#a08a3a' : '#2a78d6'
+      });
+    });
+    const pct = (CURSOR - DATA.t_start) / Math.max(1, DATA.t_end - DATA.t_start);
+    $('#scrub').value = Math.round(pct * 1000);
+    const food = (DATA.spans.find(s => CURSOR >= s.t0 && CURSOR <= s.t1) || {}).food || '—';
+    $('#clock').textContent = AN.fmtClock(CURSOR) + '  ·  ' + food;
+  }
+
+  function setView(t0, t1) {
+    const lo = DATA.t_start, hi = DATA.t_end;
+    const span = Math.max(2000, Math.min(hi - lo, t1 - t0));
+    let a = Math.max(lo, Math.min(hi - span, t0));
+    VIEW = [a, a + span];
+    load(false);
+  }
+
+  $('#sess').addEventListener('change', () => { SESS = $('#sess').value; load(true); });
+  document.querySelectorAll('.ch').forEach(c => c.addEventListener('change', () => load(false)));
+  ['#nperseg', '#fmax', '#hop', '#fzoom'].forEach(id =>
+    $(id).addEventListener('change', () => load(false)));
+  $('#jump').addEventListener('change', e => {
+    if (!e.target.value) return;
+    const [a, b] = e.target.value.split(':').map(Number);
+    CURSOR = a; setView(a, b);
+  });
+  $('#zin').addEventListener('click', () => {
+    const mid = CURSOR, s = (VIEW[1] - VIEW[0]) / 4; setView(mid - s, mid + s);
+  });
+  $('#zout').addEventListener('click', () => {
+    const mid = CURSOR, s = (VIEW[1] - VIEW[0]); setView(mid - s, mid + s);
+  });
+  $('#all').addEventListener('click', () => setView(DATA.t_start, DATA.t_end));
+  $('#scrub').addEventListener('input', e => {
+    if (!DATA) return;
+    CURSOR = DATA.t_start + (e.target.value / 1000) * (DATA.t_end - DATA.t_start);
+    // keep the cursor inside the visible window while scrubbing
+    if (CURSOR < VIEW[0] || CURSOR > VIEW[1]) {
+      const s = VIEW[1] - VIEW[0]; setView(CURSOR - s / 2, CURSOR + s / 2);
+    } else render();
+  });
+  $('#play').addEventListener('click', () => {
+    if (TIMER) { clearInterval(TIMER); TIMER = null; $('#play').textContent = '▶ Play'; return; }
+    $('#play').textContent = '⏸ Pause';
+    TIMER = setInterval(() => {
+      const step = 100 * Number($('#speed').value);
+      CURSOR += step;
+      if (CURSOR > VIEW[1]) {
+        if (VIEW[1] >= DATA.t_end) { CURSOR = DATA.t_end; clearInterval(TIMER); TIMER = null; $('#play').textContent = '▶ Play'; }
+        else { const s = VIEW[1] - VIEW[0]; setView(VIEW[1], VIEW[1] + s); return; }
+      }
+      render();
+    }, 100);
+  });
+  // Export re-fetches at MAXIMUM data detail (hop 1, 8x zero-pad) and redraws
+  // offscreen at 2-8 device pixels per logical pixel. Both halves matter: more
+  // pixels over a coarse STFT is just a bigger blurry image.
+  $('#png').addEventListener('click', async () => {
+    if (!DATA) return;
+    const btn = $('#png'); btn.disabled = true; btn.textContent = '…rendering';
+    try {
+      const cs = chans();
+      const q = `/api/analysis/series?session=${SESS}&channels=${cs.join(',')}`
+              + `&t0=${VIEW[0]}&t1=${VIEW[1]}`
+              + `&nperseg=${$('#nperseg').value}&fmax=${$('#fmax').value}`
+              + `&freq_zoom=8&hop=1&max_cols=6000`;
+      const hi = await AN.getJSON(q);
+      const panels = hi.series.map(s => ({
+        height: s.kind === 'spec' ? 300 : 150,
+        draw: (cv, render) => s.kind === 'spec'
+          ? AN.drawSpecTrace(cv, s, { t0: hi.t0, t1: hi.t1, chews: hi.chews,
+              spans: hi.spans, cursor: CURSOR, render,
+              label: `${s.channel} · STFT ${s.nperseg} · hop ${s.hop} · `
+                   + `${s.f.length} bins to ${s.fmax} Hz · ${s.t.length} cols` })
+          : AN.drawTrace(cv, { t: s.t, y: s.y, t0: hi.t0, t1: hi.t1, chews: hi.chews,
+              spans: hi.spans, cursor: CURSOR, label: s.channel, render,
+              color: s.drift_suspect ? '#a08a3a' : '#2a78d6' })
+      }));
+      AN.exportPNG(panels, {
+        scale: Number($('#pngscale').value), width: 1600,
+        title: `${SESS}  ${AN.fmtClock(hi.t0)}–${AN.fmtClock(hi.t1)}`,
+        filename: `${SESS}_${hi.t0}_${hi.t1}.png` });
+    } catch (e) { alert('export failed: ' + e.message); }
+    btn.disabled = false; btn.textContent = '⬇ PNG';
+  });
+  window.addEventListener('resize', render);
+  loadSessions();
+})();
+</script>
+{% endblock %}

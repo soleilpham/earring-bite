@@ -1,0 +1,146 @@
+{% extends "_base.html" %}
+{% block title %}Outside dataset — post-session tail{% endblock %}
+{% block head %}
+<style>
+  .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+         gap: 10px; margin: 14px 0 6px; }
+  .sum div { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .sum .k { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase;
+            color: var(--text-muted); }
+  .sum .v { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums;
+            margin-top: 3px; }
+  table.od { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+  table.od th { text-align: right; font-weight: 650; color: var(--text-muted);
+                font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase;
+                padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  table.od th:first-child, table.od td:first-child { text-align: left; }
+  table.od td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--border);
+                font-variant-numeric: tabular-nums; }
+  table.od tr:last-child td { border-bottom: none; }
+  .pid { font-weight: 650; }
+  .muted { color: var(--text-muted); }
+  .tl { margin-top: 4px; }
+  .tlrow { display: grid; grid-template-columns: 46px 1fr; gap: 10px; align-items: center;
+           padding: 7px 0; }
+  .track { position: relative; height: 26px; border: 1px solid var(--border);
+           border-radius: 5px; overflow: hidden; background: var(--bg-subtle, #fafafa); }
+  .cov { position: absolute; inset: 0; display: flex; }
+  .cov i { flex: 1 1 0; align-self: stretch; }
+  .band { position: absolute; top: 0; bottom: 0; background: #0a7a1055;
+          border-left: 1px solid #0a7a10; border-right: 1px solid #0a7a10; }
+  .band.open { background: #b8860b44; border-color: #b8860b; }
+  .legend { font-size: 11.5px; color: var(--text-muted); margin-top: 10px; line-height: 1.7; }
+  .sw { display: inline-block; width: 11px; height: 11px; border-radius: 2px;
+        vertical-align: -1px; margin-right: 4px; }
+</style>
+{% endblock %}
+{% block body %}
+
+<h1>Outside dataset — the hours after the study</h1>
+<p class="subtitle">
+  The six-food study is a controlled protocol. This is everything after it: the hours each
+  participant kept the earrings on and went about their day, which is where an eating
+  detector actually has to work. One continuous 50&nbsp;Hz record per participant, both
+  earrings on one time axis, with a per-sample binary label.
+</p>
+
+{% if not rows %}
+  <div class="card">
+    <h2>Not built yet</h2>
+    <p class="muted">Nothing at <code>{{ dataset_dir }}</code>. Build it with:</p>
+    <pre><code>python -m pipeline.01_clean_align.main
+python -m pipeline.add_filter
+python -m pipeline.02_label_projection.create_outside_data.main</code></pre>
+  </div>
+{% else %}
+
+<div class="sum">
+  <div><div class="k">Participants</div><div class="v">{{ totals.participants }}</div></div>
+  <div><div class="k">Wall clock</div><div class="v">{{ totals.hours }} h</div></div>
+  <div><div class="k">Samples</div><div class="v">{{ "{:,}".format(totals.samples) }}</div></div>
+  <div><div class="k">Labelled 1</div><div class="v">{{ "%.1f"|format(totals.frac_eating * 100) }}%</div></div>
+  <div><div class="k">Bouts</div><div class="v">{{ totals.bouts }}<span class="muted" style="font-size:12px"> / {{ totals.unclosed }} unclosed</span></div></div>
+</div>
+
+<div class="card">
+  <h2>Per participant</h2>
+  <table class="od">
+    <thead><tr>
+      <th>Participant</th><th>Duration</th><th>Samples</th><th>Coverage</th>
+      <th>Labelled 1</th><th>Bouts</th><th>L/R lag</th><th>Window</th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="pid">{{ r.participant }}</td>
+        <td>{{ "%.1f"|format(r.duration_h) }} h</td>
+        <td>{{ "{:,}".format(r.n_samples) }}</td>
+        <td>{{ "%.0f"|format(r.coverage_grid * 100) }}%</td>
+        <td>{{ "%.1f"|format(r.frac_eating * 100) }}%</td>
+        <td>{{ r.n_bouts }}{% if r.n_bouts_unclosed %}<span class="muted"> ({{ r.n_bouts_unclosed }} open)</span>{% endif %}</td>
+        <td>{% if r.lr_lag_source.startswith('none') %}<span class="muted">n/a</span>
+            {% else %}{{ "%+.0f"|format(r.lr_lag_applied_ms) }} ms{% endif %}</td>
+        <td>{% if r.outside_closed %}closed{% else %}<span class="muted">to EOF</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Timeline</h2>
+  <p class="muted" style="font-size:12.5px">
+    Each bar is one participant's whole window, left to right. Shading is data coverage —
+    white is a stretch where neither earring recorded anything. Green blocks are labelled 1.
+  </p>
+  <div class="tl">
+    {% for r in rows %}
+      <div class="tlrow">
+        <div class="pid">{{ r.participant }}</div>
+        <div class="track" title="{{ r.participant }} — {{ '%.1f'|format(r.duration_h) }} h">
+          <div class="cov">
+            {%- for c in r.coverage -%}
+              <i style="background: rgba(70,110,180,{{ '%.3f'|format(0.10 + 0.62 * c) if c > 0 else 0 }})"></i>
+            {%- endfor -%}
+          </div>
+          {% for b in r.bands %}
+            <div class="band{% if not b.closed %} open{% endif %}"
+                 style="left: {{ b.left }}%; width: {{ '%.4f'|format([b.width, 0.35]|max) }}%"
+                 title="{{ b.name }} — {{ b.minutes }} min{% if not b.closed %} (unclosed: 1 h stand-in){% endif %}"></div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="legend">
+    <span class="sw" style="background:#0a7a1055; border:1px solid #0a7a10"></span>
+    labelled 1 — a bout the participant logged with both a start and an end.<br>
+    <span class="sw" style="background:#b8860b44; border:1px solid #b8860b"></span>
+    labelled 1 from an <b>unclosed</b> <code>start</code> — the next hour is the stand-in,
+    not a measured duration.<br>
+    <span class="sw" style="background:rgba(70,110,180,0.55)"></span>
+    data coverage; white is no data from either earring.
+  </div>
+</div>
+
+<div class="card">
+  <h2>Reading it</h2>
+  <ul class="muted" style="font-size:12.5px; line-height:1.75">
+    <li><b>Coverage is low by design, not by fault.</b> The earrings spend much of the tail
+      off-body with intermittent BLE, so the effective rate falls to 4–20 Hz. Grid points
+      where neither earring has a sample within 200 ms are dropped, so
+      <code>time_ms</code> is monotonic but <b>not uniformly spaced</b> — read the time
+      axis, never <code>i / FS</code>.</li>
+    <li><b>"Labelled 1" means <i>potentially</i> eating.</b> Participants logged the start of
+      a meal far more reliably than the end, so an unclosed <code>start</code> covers the
+      next hour — a bounded stand-in, not a measurement.</li>
+    <li><b>An n/a L/R lag is honest.</b> The left↔right offset is measured from the PPG
+      heartbeat over the labelled stretches; where no stretch gives a usable cardiac
+      correlation the offset is left at zero and flagged rather than guessed.</li>
+    <li>P9 and P11 have no <code>outside</code> interval in their logs, and P1/P6 have no
+      activity log at all, so none of the four appear here.</li>
+  </ul>
+</div>
+
+{% endif %}
+{% endblock %}

@@ -1,0 +1,320 @@
+{% extends "_base.html" %}
+{% block title %}04-08 — L/R Ensembling, Eating-Gated Chew Count, food_prediction{% endblock %}
+{% block head %}
+<style>
+  .plots { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 12px; }
+  .plots img { width: 100%; border: 1px solid var(--border); border-radius: 8px; }
+  .plots figcaption { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }</style>
+{% endblock %}
+{% block body %}
+
+    <h1>04-08 — L/R ensembling, eating-gated chew count, and a new food_prediction search</h1>
+    <p class="subtitle">Everything measured in the 2026-08-03/04 session. Three headline results, two of them
+      negative and both worth keeping: a 95.8%-accurate eating gate makes chew count <b>worse</b>, and
+      self-supervised pretraining loses to plain supervised training on this task for the second independent
+      time. All numbers are leave-one-subject-out at an 8&nbsp;s window over 10 participants
+      (P2–P12, minus P1/P6), 70,079 windows.</p>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">chew count, best</div><div class="v">0.1216</div><div class="s">MAE/sec — ungated CNN+attention</div></div>
+      <div class="kpi"><div class="k">oracle-gate ceiling</div><div class="v">0.0938</div><div class="s">MAE/sec — perfect eating gate</div></div>
+      <div class="kpi"><div class="k">target</div><div class="v">0.0770</div><div class="s">MAE/sec — not reached</div></div>
+      <div class="kpi"><div class="k">eating detection, best</div><div class="v">0.9580</div><div class="s">accuracy — Or_gate_calibrated</div></div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>1. Left/right earring ensembling for eating-or-not</h2>
+      <p class="desc">Ten ways of combining the two earrings' predictions from one fusion model
+        (<code>machine_learning_/eating_or_not/lr_ensemble_loso.py</code>, combo <code>raw_acc</code>).
+        Per fold the model is retrained with the held-out participant absent, then each left window is paired
+        with its simultaneous right window (matched to within 68&nbsp;ms; 33,741 pairs). All thresholds,
+        weights and the stacking regression are fit on <b>validation</b> folds only, never on the test rows.
+        Run twice, 845&nbsp;min each; the second run reproduced the first exactly — a clean determinism check.</p>
+
+      <table class="dt">
+        <thead><tr><th>Technique</th><th class="num">Accuracy</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th></tr></thead>
+        <tbody>
+          <tr><td>Temporal_smoothed</td><td class="num">0.9584</td><td class="num">0.9416</td><td class="num">0.9651</td><td class="num">0.9532</td></tr>
+          <tr class="best"><td>Or_gate_calibrated</td><td class="num">0.9580</td><td class="num">0.9447</td><td class="num">0.9604</td><td class="num">0.9525</td></tr>
+          <tr><td>Or_gate_raw</td><td class="num">0.9579</td><td class="num">0.9433</td><td class="num">0.9619</td><td class="num">0.9525</td></tr>
+          <tr><td>Accuracy_weighted_avg</td><td class="num">0.9406</td><td class="num">0.9563</td><td class="num">0.9060</td><td class="num">0.9305</td></tr>
+          <tr><td>Stacking</td><td class="num">0.9360</td><td class="num">0.9603</td><td class="num">0.8910</td><td class="num">0.9243</td></tr>
+          <tr><td>Calibrated_avg</td><td class="num">0.9354</td><td class="num">0.9581</td><td class="num">0.8916</td><td class="num">0.9237</td></tr>
+          <tr class="ref"><td>Single_right (baseline)</td><td class="num">0.9352</td><td class="num">0.9470</td><td class="num">0.9028</td><td class="num">0.9244</td></tr>
+          <tr class="ref"><td>Single_left (baseline)</td><td class="num">0.9345</td><td class="num">0.9579</td><td class="num">0.8897</td><td class="num">0.9225</td></tr>
+          <tr><td>And_gate_calibrated</td><td class="num">0.9158</td><td class="num">0.9667</td><td class="num">0.8368</td><td class="num">0.8970</td></tr>
+          <tr class="worst"><td>And_gate_raw</td><td class="num">0.9118</td><td class="num">0.9632</td><td class="num">0.8305</td><td class="num">0.8919</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout">
+        <b>Highest precision is the wrong thing to optimise here.</b> <code>And_gate_calibrated</code> wins on
+        raw precision (0.9667) but is the <i>second-worst</i> technique on accuracy (0.9158) and gives up 13
+        points of recall — a trade you could get from any single model by raising its threshold. The three
+        OR-family techniques are the only ones that beat both single-earring baselines by a real margin
+        (+2.3 points accuracy, +2.8 F1).
+      </div>
+
+      <p class="desc" style="margin-top:14px"><b>The case for the OR gates is robustness, visible only per participant.</b></p>
+      <ul class="tight">
+        <li>Never the best on any single fold — but never collapse either: <b>minimum 0.889 across all ten</b>.</li>
+        <li>Every other technique has at least one catastrophic fold: <code>Single_left</code> 0.744 (P7),
+          <code>Single_right</code> 0.713 (P9), <code>And_gate_raw</code> 0.706 (P9).</li>
+        <li>On P7 the left earring effectively stopped firing; an OR gate lets the other earring carry the window.</li>
+      </ul>
+
+      <div class="plots">
+        <figure>
+          <img src="/static/04_08_plots/technique_by_participant_accuracy_8s.png"
+               alt="Heatmap of accuracy for each of 10 techniques across 10 held-out participants">
+          <figcaption>Per-participant accuracy, technique × participant, best-first. A heatmap rather than ten
+            overlaid lines on purpose — ten categorical series needs ten distinguishable hues, past what any
+            palette (or a colour-blind reader) can separate; a sequential ramp encodes magnitude, and every
+            cell carries its value so nothing is colour-alone. The three OR-family rows at the top are the
+            only ones with no dark cell.</figcaption>
+        </figure>
+        <figure>
+          <img src="/static/04_08_plots/confusion_matrices_8s.png"
+               alt="Pooled confusion matrices for all ten L/R combination techniques">
+          <figcaption>Pooled confusion matrices, all 10 folds combined, row-normalised on a shared scale. The
+            mechanism behind the ranking: OR-gates recover 96%+ of eating windows, AND-gates only 83–84%,
+            missing roughly 900 more eating windows.</figcaption>
+        </figure>
+        <figure>
+          <img src="/static/04_08_plots/pooled_summary_8s.png"
+               alt="Pooled accuracy and precision per technique, two panels">
+          <figcaption>Accuracy and precision as two panels rather than one dual-scale chart — a shared axis
+            would imply the two measures are comparable when they are not. Dashed line is the better single
+            earring.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>2. The headline negative: a 95.8%-accurate gate makes chew count worse</h2>
+      <p class="desc">Composing the LOSO eating ensemble with the LOSO chew-count CNN — if the gate says
+        "not eating", the count is 0, otherwise the model's prediction stands
+        (<code>machine_learning_/chew_count/gated_chew_count.py</code>). Both components are fold-matched:
+        for a held-out participant, neither the gate nor the counter ever saw them. The finalized
+        all-participant fusion checkpoint was deliberately <i>not</i> reused, since gating with it would leak
+        the held-out subject into their own evaluation.</p>
+
+      <table class="dt">
+        <thead><tr><th>Gate</th><th class="num">MAE</th><th class="num">MAE/sec</th><th class="num">RMSE</th><th class="num">R²</th><th class="num">vs ungated</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>oracle (perfect, unattainable)</td><td class="num">0.7505</td><td class="num">0.0938</td><td class="num">1.7515</td><td class="num">0.9066</td><td class="num win">−22.8%</td></tr>
+          <tr class="ref"><td>none — ungated model</td><td class="num">0.9728</td><td class="num">0.1216</td><td class="num">2.2603</td><td class="num">0.8445</td><td class="num">—</td></tr>
+          <tr><td>Temporal_smoothed</td><td class="num">0.9802</td><td class="num">0.1225</td><td class="num">2.3433</td><td class="num">0.8329</td><td class="num loss">+0.8%</td></tr>
+          <tr><td>Or_gate_calibrated</td><td class="num">0.9824</td><td class="num">0.1228</td><td class="num">2.3502</td><td class="num">0.8319</td><td class="num loss">+1.0%</td></tr>
+          <tr><td>Or_gate_raw</td><td class="num">0.9863</td><td class="num">0.1233</td><td class="num">2.3575</td><td class="num">0.8309</td><td class="num loss">+1.4%</td></tr>
+          <tr><td>Single_right</td><td class="num">1.1264</td><td class="num">0.1408</td><td class="num">2.6602</td><td class="num">0.7846</td><td class="num loss">+15.8%</td></tr>
+          <tr><td>Single_left</td><td class="num">1.2193</td><td class="num">0.1524</td><td class="num">3.0286</td><td class="num">0.7209</td><td class="num loss">+25.3%</td></tr>
+          <tr class="worst"><td>And_gate_raw</td><td class="num">1.3595</td><td class="num">0.1699</td><td class="num">3.2697</td><td class="num">0.6746</td><td class="num loss">+39.7%</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout bad">
+        <b>Every real gate lands on the wrong side of doing nothing.</b> The best of them captures
+        <b>−3.3%</b> of the gain a perfect gate would deliver. It is not that the gate underperforms the
+        oracle — it is that hard-gating a count regressor with anything short of near-perfect recall is
+        actively harmful.
+      </div>
+
+      <p class="desc" style="margin-top:14px"><b>Why, in exact numbers.</b> The error arithmetic is
+        asymmetric, and the asymmetry is large:</p>
+      <ul class="tight">
+        <li>On truly-not-eating windows the counter <i>already</i> predicts near zero — its MAE there is only
+          <b>0.386</b>. Correctly zeroing such a window saves just <b>0.092</b> of error. Across 36,225
+          correct rejections that is <b>3,334</b> total error saved.</li>
+        <li>On truly-eating windows the mean count is <b>11.25 chews</b>. Wrongly zeroing one costs
+          <b>+3.80</b>. <code>Or_gate_raw</code> wrongly zeroes <b>1,126</b> of them — <b>+4,277</b> total
+          error added.</li>
+        <li>Net: <b>+943</b> absolute error over 70,079 rows = <b>+0.0135 MAE</b>. The gate loses more on its
+          3.8% false negatives than it wins on its 92% correct rejections.</li>
+      </ul>
+      <p class="desc" style="margin-top:12px">This also explains the ordering exactly: the gates rank by
+        <b>recall</b>, not accuracy. Temporal_smoothed (recall 0.9651) is least harmful; And_gate_raw
+        (0.8305) is catastrophic. <b>For gating a count regressor, recall is the only metric that matters, and
+        96% is not enough.</b> The obvious next move is a soft gate — multiply by P(eating) rather than
+        thresholding — so a false negative costs a fraction of the count instead of all of it.</p>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>3. Chew-count model: plain supervised beats self-supervised pretraining</h2>
+      <p class="desc">A 1D-CNN encoder with single-query multi-head attention pooling on jerk x/y/z
+        (<code>machine_learning_/chew_count/cnn_attn_jerk_loso.py</code>), trained from random init per fold,
+        against the same architecture given masked-reconstruction pretraining first
+        (<code>pretrain_finetune_loso.py</code>, fold-matched — the held-out participant is absent from the
+        unsupervised phase too, not merely unlabelled).</p>
+
+      <table class="dt">
+        <thead><tr><th>Model</th><th class="num">MAE</th><th class="num">MAE/sec</th><th class="num">R² (per-subject)</th><th class="num">worst fold R²</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>plain supervised (from random init)</td><td class="num">0.9728</td><td class="num">0.1216</td><td class="num">0.805 ± 0.099</td><td class="num">0.587</td></tr>
+          <tr class="worst"><td>masked-reconstruction pretrain → finetune</td><td class="num">1.7613</td><td class="num">0.2202</td><td class="num">0.473 ± 0.684</td><td class="num">−1.015</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout bad">
+        <b>The pretrained model's average hides a bimodal failure.</b> Eight of ten participants score R²
+        0.70–0.91, but P9 lands at <b>−1.02</b> and P11 at <b>−0.76</b> — worse than predicting that person's
+        own mean. Its ±0.684 standard deviation is larger than its mean. The plain model has no fold below
+        0.587. Reporting only the per-subject mean would have hidden this entirely, which is why every
+        experiment in this session reports per-fold numbers.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>4. Four parallel experiment tracks — one apparent winner that did not survive</h2>
+      <p class="desc">Four agents were dispatched over a shared leak-free harness
+        (<code>machine_learning_/chew_count/experiments/common.py</code>), each screening on three
+        participants (P2 easy, P3 medium, P9 hardest) and each running its <b>own</b> baseline so comparisons
+        are screen-vs-screen. 18 result files landed. Target for reference: MAE/sec ≤ 0.077.</p>
+
+      <table class="dt">
+        <thead><tr><th>Track</th><th>Best variant</th><th class="num">Screen MAE/sec</th><th class="num">vs own baseline</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr><td>representation</td><td>jerk_participant_norm</td><td class="num">0.1015</td><td class="num win">−28.4%</td><td><b>did not replicate</b> — see below</td></tr>
+          <tr><td>representation</td><td>jerk_ppg</td><td class="num">0.1199</td><td class="num win">−15.4%</td><td>not promoted</td></tr>
+          <tr><td>losses</td><td>l1 (train on the metric)</td><td class="num">0.1261</td><td class="num loss">+15.1%</td><td>hurts</td></tr>
+          <tr><td>pretraining</td><td>multitask_eating (w=0.2)</td><td class="num">0.1511</td><td class="num loss">+6.6%</td><td>hurts</td></tr>
+          <tr><td>pretraining</td><td>augmentation_only</td><td class="num">0.1850</td><td class="num loss">+30.5%</td><td>hurts</td></tr>
+          <tr class="ref"><td>dual_branch</td><td>channel_stack_diff</td><td class="num">0.0896</td><td class="num">n/a</td><td><b>confounded</b> — see below</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout bad">
+        <b>The 3-fold screen was misleading.</b> Per-participant normalization looked like the clear winner at
+        <b>−28.4%</b> on the screen. Promoted to the full 10-fold LOSO it came back at MAE <b>1.0188</b>
+        (0.1274/sec) — <b>4.7% worse</b> than the plain baseline's 0.9728. A three-participant screen at 15
+        epochs simply does not predict a ten-fold run at 40 epochs. Nothing may be believed until it is
+        promoted. Its implementation was checked for leakage and is clean (each participant z-scored by their
+        own <i>input</i> statistics, no labels, no cross-participant mixing) — it is transductive, so it would
+        need a per-user calibration period in deployment, but it is not a leak. It simply does not help.
+      </div>
+
+      <div class="callout">
+        <b>The dual-branch L/R result is not interpretable yet, and is the one idea still open.</b> Every
+        dual-branch variant is scored on <b>8,448</b> rows against a baseline scored on <b>17,133</b>, because
+        such a model can only predict where a left window pairs with a right one — about half the data. The
+        dropped rows sit at dropout boundaries and are plausibly the harder ones, which is exactly the pattern
+        seen on P3 (0.5498 dual-branch vs 1.0459 single-branch). The corrected
+        <code>single_branch_paired</code> baseline over identical rows had not run when the session limit
+        terminated the agents. <b>Not refuted — unmeasured.</b> Supporting evidence that the premise is sound:
+        paired L/R windows agree on chew count <b>94.9%</b> of the time, aligned to within 68&nbsp;ms.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>5. New: food_prediction — a staged search for food / group / texture</h2>
+      <p class="desc">A resumable four-stage search at the repo root
+        (<code>food_prediction/</code>, 16 modules + 4 SLURM array scripts): model × window, then greedy
+        feature selection, then pretraining method, then a deployable gate → classifier cascade
+        (not-eating → <code>idle</code>, eating → classify). All leave-one-participant-out, partial-eating
+        windows dropped throughout.</p>
+
+      <div class="callout bad">
+        <b>Read this before trusting any food number.</b> Prior work on this same dataset
+        (<code>experiment/food_classification/results/REPORT.md</code>) showed a classifier using
+        <b>two features with zero physiological content</b> — seconds elapsed and eating-block index — beats a
+        242-feature physiological model on both targets: macro-F1 <b>0.306 vs 0.184</b> on 6-way food, and
+        <b>0.398 vs 0.355</b> on 3-way group. The cause is that food order was not randomised (broccoli went
+        first for 7 of 10 participants). Every score this package reports is therefore printed next to a
+        timing-only control on the identical split, and leaderboards rank by <b>margin over that control</b>,
+        not raw score. The control here is stricter than the report's: its two features come from timestamps
+        and eating state only, never the food label.
+      </div>
+
+      <ul class="tight">
+        <li><b>19 of 47 requested models</b> implemented (3 tree + 16 deep). Excluded with reasons recorded
+          in-code: missing libraries (Rocket family, HIVE-COTE 2.0), CUDA-only kernels (Mamba, S4/S5),
+          forecasting foundation models that are not classifiers (Chronos, MOIRAI, TimeGPT — the last a paid
+          API that would ship data off-machine), and graph networks needing a sensor adjacency graph.</li>
+        <li><b>16 of 32 pretraining methods</b> implemented. MLM/MIM/NSP are text- and image-specific names
+          for what masked-signal modelling already does on a 1D signal; the five reinforcement-learning
+          entries need an environment, action space and reward, none of which exist for offline classification
+          of fixed windows.</li>
+        <li><b>3-way texture collapses onto food group.</b> Mapping the six foods to chewy / crunchy / soft
+          gives exactly protein / vegetable / carbohydrate under different names, so it would report identical
+          numbers twice. <code>texture</code> is therefore the binary crunchy-vs-soft contrast — the one
+          target that passed its own timing control previously.</li>
+        <li><b>Verification:</b> the window files carry no <code>eating_label</code>, so the pipeline's rule is
+          reimplemented; it matches the pipeline's own output on <b>12,000/12,000</b> shared timestamps and
+          independently reproduces the prior report's count of 29,746 eating windows at 8&nbsp;s. All 19
+          models train and return well-formed predictions; splits are verified leak-free by a check that does
+          not use the split code itself.</li>
+      </ul>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>6. Bugs and gotchas found by running things</h2>
+      <ul class="tight">
+        <li><b>OpenMP runtime conflict.</b> XGBoost/LightGBM/CatBoost and PyTorch each ship their own OpenMP.
+          With more than one loaded and any running multi-threaded, the process died three different ways
+          depending on timing — segfault (exit 139, no traceback), silent deadlock at 0% CPU, and plain
+          exit 1. None catchable from Python. Fixed by pinning every numeric runtime to one thread and taking
+          parallelism from process-level sharding instead.</li>
+        <li><b>Ledger keys omitted <code>--max-rows</code> and <code>--patience</code>.</b> A cheap smoke run
+          would have been mistaken for a completed real unit and skipped it permanently. All
+          result-affecting arguments are now in the key.</li>
+        <li><b><code>--report</code> crashed</b> computing pooled metrics from ledger records, which do not
+          store per-row predictions. Now skipped when re-aggregating from disk.</li>
+        <li><b>The sliding-step assertion rejected valid data.</b> Near a dropout a window's first <i>real</i>
+          sample lands late, so consecutive window timestamps legitimately sit closer than 1&nbsp;s — about
+          10% of rows in the worst file. Now judged on the median gap. Leak-freedom never depended on it; the
+          purge works off actual timestamps.</li>
+        <li><b>A single-fold smoke run overwrote a completed 10-fold results file.</b> Both wrote to the same
+          path. A <code>--participants</code> subset now writes to its own suffixed file and can never clobber
+          a full sweep.</li>
+        <li><b>Load hit 130 on a 10-core machine</b> with four agents plus a long training job, which nearly
+          stalled everything. Resolved by renicing the experiment processes so the long job kept priority —
+          nothing killed, no work lost.</li>
+      </ul>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>7. Where this leaves the 0.077 MAE/sec target</h2>
+      <p class="desc">The metric is MAE per second of window, so 0.077 means <b>MAE ≤ 0.616 chews at
+        8&nbsp;s</b> — 36.7% below the current model, and <b>17.9% below what a perfect eating gate
+        achieves</b>. Gating alone was never able to reach it, and on measured evidence hard gating moves in
+        the wrong direction entirely.</p>
+      <table class="dt">
+        <thead><tr><th>State</th><th class="num">MAE</th><th class="num">MAE/sec</th></tr></thead>
+        <tbody>
+          <tr><td>current best (ungated CNN + attention)</td><td class="num">0.9728</td><td class="num">0.1216</td></tr>
+          <tr><td>best real gate applied</td><td class="num">0.9802</td><td class="num">0.1225</td></tr>
+          <tr><td>oracle-gate ceiling</td><td class="num">0.7505</td><td class="num">0.0938</td></tr>
+          <tr class="best"><td>target</td><td class="num">0.6160</td><td class="num">0.0770</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:14px"><b>Next, in order of promise:</b></p>
+      <ul class="tight">
+        <li><b>Soft gate</b> — multiply the count by P(eating) rather than thresholding, so a false negative
+          costs a fraction of the count instead of all of it. This attacks the measured failure directly and
+          is cheap: the per-fold gate weights are saved, only probabilities need re-exporting.</li>
+        <li><b>Gate signal as an input feature</b> to the counter rather than a post-hoc multiplier, letting
+          the model learn when to trust it.</li>
+        <li><b>Finish the dual-branch comparison</b> with a paired-subset baseline, and report pairing
+          coverage — if only ~50% of windows are pairable, that coverage cost has to be weighed against any
+          accuracy gain.</li>
+      </ul>
+    </div>
+
+    <p class="subtitle" style="margin-top:20px; font-size:12px; color:var(--text-muted)">
+      Artefacts: <code>machine_learning_/eating_or_not/results/fusion_finetune/raw_acc/</code>
+      (lr_ensemble_8s.json, _preds.npz with 33,741 paired windows, plots/) ·
+      <code>machine_learning_/eating_or_not/models/fusion_lr_ensemble/raw_acc/</code> (10 fold-matched
+      checkpoints) · <code>machine_learning_/chew_count/results/</code>
+      (jerk_cnn_attn_loso, jerk_pretrain_loso, gated_chew_count, experiments/) ·
+      <code>food_prediction/</code> · plotting via
+      <code>machine_learning_/eating_or_not/plot_lr_ensemble.py</code> and
+      <code>machine_learning_/chew_count/plot_loso_results.py</code>.
+    </p>
+{% endblock %}

@@ -1,0 +1,154 @@
+{
+  "target": "chew_count",
+  "window_sec": 8,
+  "model_source": "default (finetune not finalized yet for window=8s): /Users/sashimidabest/Eating_Detection/machine_learning_/chew_count/models/acc_only_default/model_8s.pt",
+  "channels": [
+    "acc_x",
+    "acc_y",
+    "acc_z"
+  ],
+  "tolerance_ms": 1000,
+  "smooth_window": 3,
+  "n_pairs_val": 3113,
+  "n_pairs_test": 2951,
+  "n_unmatched_val": {
+    "left": 64,
+    "right": 81
+  },
+  "n_unmatched_test": {
+    "left": 155,
+    "right": 153
+  },
+  "label_diff_val": 0.043366529047489166,
+  "label_diff_test": 0.07658420503139496,
+  "per_earring_val_mae": {
+    "left": 1.3350012302398682,
+    "right": 1.1458988189697266
+  },
+  "weighted_average_weights": {
+    "left": 0.46188834545543483,
+    "right": 0.5381116545445652
+  },
+  "per_earring_val_variance": {
+    "left": 4.595480918884277,
+    "right": 3.6399788856506348
+  },
+  "inverse_variance_weighted_weights": {
+    "left": 0.44198854369324414,
+    "right": 0.5580114563067559
+  },
+  "cascade_threshold": 0.2978249192237854,
+  "stacking_coef": [
+    0.2145005613565445,
+    0.7802501916885376
+  ],
+  "stacking_intercept": 0.22417831420898438,
+  "results": [
+    {
+      "technique": "Single_left (baseline)",
+      "metrics": {
+        "mae": 1.2721377611160278,
+        "rmse": 1.9365837574005127,
+        "r2": 0.890199994217849,
+        "mape": 16.256824493408203,
+        "smape": 109.15218353271484,
+        "wape": 22.400371551513672,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    },
+    {
+      "technique": "Single_right (baseline)",
+      "metrics": {
+        "mae": 1.103794813156128,
+        "rmse": 1.6912916898727417,
+        "r2": 0.9162534676435556,
+        "mape": 13.698996543884277,
+        "smape": 107.123291015625,
+        "wape": 19.436113357543945,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    },
+    {
+      "technique": "Simple_average",
+      "metrics": {
+        "mae": 1.0765413045883179,
+        "rmse": 1.6892093420028687,
+        "r2": 0.9164595633483863,
+        "mape": 13.70968246459961,
+        "smape": 107.39885711669922,
+        "wape": 18.956222534179688,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    },
+    {
+      "technique": "Weighted_average",
+      "metrics": {
+        "mae": 1.070871353149414,
+        "rmse": 1.6799224615097046,
+        "r2": 0.9173756099258605,
+        "mape": 13.614879608154297,
+        "smape": 107.326171875,
+        "wape": 18.85638427734375,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    },
+    {
+      "technique": "Inverse_variance_weighted",
+      "metrics": {
+        "mae": 1.0683600902557373,
+        "rmse": 1.675675630569458,
+        "r2": 0.9177928297141796,
+        "mape": 13.571004867553711,
+        "smape": 107.2914810180664,
+        "wape": 18.812164306640625,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    },
+    {
+      "technique": "Stacking_meta_regression",
+      "metrics": {
+        "mae": 1.0274195671081543,
+        "rmse": 1.6386845111846924,
+        "r2": 0.9213822782341621,
+        "mape": 13.065610885620117,
+        "smape": 106.78262329101562,
+        "wape": 18.091266632080078,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    },
+    {
+      "technique": "Cascade_ensemble",
+      "metrics": {
+        "mae": 1.0788196325302124,
+        "rmse": 1.6891953945159912,
+        "r2": 0.9164609488168797,
+        "mape": 13.702986717224121,
+        "smape": 107.39501953125,
+        "wape": 18.996339797973633,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    },
+    {
+      "technique": "Temporal_smoothed_median",
+      "metrics": {
+        "mae": 1.0692986614550222,
+        "rmse": 1.6930622609022288,
+        "r2": 0.9160780355830714,
+        "mape": 13.554773758046654,
+        "smape": 107.30878004516538,
+        "wape": 18.828691150747485,
+        "n": 2951,
+        "n_nonzero": 1479
+      }
+    }
+  ],
+  "duration_seconds": 114.7,
+  "updated_at": "2026-07-25T20:28:39Z"
+}

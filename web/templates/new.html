@@ -1,0 +1,1023 @@
+{% extends "_base.html" %}
+{% block title %}Chew Count — CNN1D Window Trend{% endblock %}
+{% block head %}
+<script src="/static/frozen_api.js"></script>
+<style>
+
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 28px; padding: 14px 18px;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; }
+  .toc-label { font-weight: 650; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em;
+    font-size: 11px; width: 100%; margin-bottom: 2px; }
+  .toc a { color: var(--series-1); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+
+  .section-header { margin: 44px 0 14px; padding-top: 18px; border-top: 3px solid var(--series-1); scroll-margin-top: 12px; }
+  .section-header:first-of-type { margin-top: 8px; }
+  .section-header h2 { font-size: 20px; font-weight: 700; margin: 0 0 4px; color: var(--text-primary); }
+  .section-header p { font-size: 12.5px; color: var(--text-muted); margin: 0; max-width: 900px; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Model Dashboard — chew count, eating-or-not, L/R ensembling</h1>
+    <p class="cap" style="color:var(--text-muted,#888); font-style:italic">Figures removed: the plot files lived under <code>machine_learning_/</code>, which no longer exists in this repo and cannot be regenerated. The numbers are unaffected.</p>
+    <p class="subtitle">Target: <b>chew_count</b> (regression, cnn1d, variant <b>acc_only_default</b> unless
+      noted) and <b>eating_or_not</b> (binary classification). All numbers are from held-out test splits
+      unless a card says otherwise.</p>
+    <p class="subtitle">chew_count is ~60% zero windows (no chewing), so the percentage-error metrics handle
+      zero-actual rows differently: <b>MAPE</b> is computed over actual&gt;0 windows only (plain MAPE divides
+      by zero otherwise); <b>SMAPE</b> is symmetric and defined at zero (epsilon-smoothed); <b>WAPE</b> is a
+      single dataset-wide ratio (sum of errors over sum of actuals), so it stays well-defined across all
+      windows including the zeros.</p>
+
+    <nav class="toc">
+      <div class="toc-label">Jump to</div>
+      <a href="#sec-live-search">Live Optuna searches</a>
+      <a href="#sec-chew-count">Chew count</a>
+      <a href="#sec-eating-or-not">Eating or not</a>
+      <a href="#sec-lr-ensembling">L/R-earring ensembling</a>
+      <a href="#sec-combined-pipeline">Combined pipeline (chew_count × eating_or_not)</a>
+    </nav>
+
+    <!-- ================================================================
+         SECTION 1 — Live Optuna searches (Anvil)
+         ================================================================ -->
+    <div class="section-header" id="sec-live-search">
+      <h2>1. Live Optuna searches (Anvil)</h2>
+      <p>Bayesian architecture + hyperparameter search still running on Anvil for one window size (8s) per
+        target. Val-split scores until a window is finalized.</p>
+    </div>
+
+    <div class="card">
+      <h2>Current best models — live Anvil Optuna search</h2>
+      <p class="desc">Best validation-split trial found so far by each Optuna finetune search still running on
+        Anvil (<code>chew_count/finetune_cnn1d.py 8</code> and <code>eating_or_not/finetune_fusion.py raw_acc 8</code>).
+        These are <b>val</b> scores from the search itself, not the held-out test split — until
+        <code>--finalize</code> is run for a window, the comparison to the *_default baseline (test-split) below
+        is directional only, not apples-to-apples.</p>
+      <div class="hero-row" id="finetune-hero-row"></div>
+      <div id="finetune-why"></div>
+    </div>
+
+    <div class="card">
+      <h2>Search leaderboard — past trials</h2>
+      <p class="desc">Every completed trial in each search so far, ranked by validation score, so you can see how
+        the search progressed and which configurations under- or over-performed.</p>
+      <div id="finetune-leaderboards"></div>
+    </div>
+
+    <!-- ================================================================
+         SECTION 2 — Chew count (regression)
+         ================================================================ -->
+    <div class="section-header" id="sec-chew-count">
+      <h2>2. Chew count (regression)</h2>
+      <p>CNN baselines, the non-ML peak-count heuristic, the PPG two-stage decomposition investigation, the
+        H/C/P/E ensemble sweep, and the scalar-heuristic research pass — roughly in the order a reader would
+        want to build up context.</p>
+    </div>
+
+    <div class="card">
+      <h2>Regression Metric vs. Window Size</h2>
+      <p class="desc">CNN channel-config comparison (<code>acc_only_default</code> baseline vs. PPG-fitted
+        variants) plus the peak-count heuristic, across all 6 window sizes.</p>
+      <div class="metric-grid" id="metric-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2>Peak-Count Heuristic (no ML) — participant mode</h2>
+      <p class="desc" id="peak-count-heuristic-note">Simplest possible chew_count baseline: within any window the
+        dataset marks as eating, count accelerometer-magnitude peaks and use that as the predicted chew count;
+        predict 0 otherwise. No training. Scored per participant (own windows only, pooled across all
+        participants below) — see <code>eating_or_not/peak_count_heuristic.py</code> for why this gates on the
+        ground-truth <code>eating_label</code> column rather than a trained eating-or-not model.</p>
+      <div id="peak-count-heuristic-table"></div>
+    </div>
+
+    <div class="card">
+      <h2>PPG Residual Decomposition — "Genuine Noise" Investigation</h2>
+      <p class="desc">Full writeup: <code>food_classification/results/REPORT.md</code> Q3h/Q3i, or the
+        <a href="{{ url_for('reports.food_classification') }}">Food Classification results page</a>. Short version: fitting and
+        removing a dominant cosine from raw PPG (stage 1) leaves a residual with a still-visible regular
+        ripple. A first attempt at a 2nd stage (fitting <i>another</i> rigid cosine) mostly just removed
+        stage 1's own harmonic distortion and left behind a clean, regular oscillation — not noise. The
+        corrected stage 2 (below) uses a local, shape-preserving smooth curve instead (narrow enough to
+        track every individual peak/trough) so what's left really is fine noise, not a leftover rhythm.</p>
+      <h3 style="font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 10px">Before — cubic spline (overshoots), fit independently per 8s window (discontinuous at boundaries)</h3>
+      
+      <h3 style="font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:24px 0 10px">After — PCHIP (no overshoot, by construction), fit ONCE over the whole segment (continuous)</h3>
+      <p class="desc"><b>Two fixes to the PPG decomposition.</b></p>
+      <ul class="tight">
+        <li><b>Stage 1</b> (slow-wave cosine) is now one continuous fit over the whole segment rather than an
+          independent fit per 8 s window — boundary jumps are impossible by construction, since a single
+          cos+sin+offset cannot change abruptly.</li>
+        <li><b>Stage 2</b> switched <code>CubicSpline</code> → <code>PchipInterpolator</code>: still hits every
+          detected peak/trough exactly, but without CubicSpline's continuous-2nd-derivative overshoot between them.</li>
+      </ul>
+      
+      <p class="desc" style="margin-top:12px">Predictor <b>P</b>/<b>E</b> below and the eating_or_not
+        <code>residual2</code>/<code>fit2_only</code>/<code>fit_both</code> combos were all computed with the
+        <i>per-window, CubicSpline</i> (before) version of <code>smooth_residual_envelope</code> — the PCHIP
+        fix is applied at the source (<code>texture_features.py</code>), so it changes the real feature
+        values too, not just this plot. Those results have not been re-run against the corrected version yet.</p>
+    </div>
+
+    <div class="card">
+      <h2>Accelerometer — velocity / acceleration / jerk</h2>
+      <p class="desc">Same real continuous ~32s segment / chew-tick-overlay convention as the PPG plots above,
+        but for <code>acc_x</code>/<code>acc_y</code>/<code>acc_z</code>/magnitude, across all 3 motion
+        derivatives: <b>velocity</b> (cumulative-trapezoid integral of acceleration — a relative within-window
+        motion trace, not a calibrated speed, since short-window accelerometer integration always drifts),
+        <b>acceleration</b> (the raw signal, mean-centered), and <b>jerk</b> (acceleration's own time-derivative
+        — the sharp, high-frequency component chewing's rapid jaw-motion transients should show up in most).
+        See <code>food_classification/experiments/plot_acc_vaj_example.py</code>.</p>
+      
+    </div>
+
+    <div class="card">
+      <h2>Chew Count Technique Sweep — Live Progress</h2>
+      <p class="desc" id="live-refresh-note">Every technique currently being tried for chew_count (window sizes:
+        3, 4, 5, 8, 12, 16s). File-existence based — this section and the ensemble results below auto-refresh
+        every 10s while any technique is still incomplete, so results appear as they land.</p>
+      <div id="chew-count-progress-table"></div>
+    </div>
+
+    <div class="card">
+      <h2>H / C / P / E Ensemble Results — best technique per window (auto-updating)</h2>
+      <p class="desc">H = accelerometer peak-count heuristic (calibrated), C = CNN, P = peak count on the PPG
+        residual2 (spline decomposition), E = residual2's own noise energy (std) per window — a different
+        hypothesis from P: not "does residual2 have chew-shaped peaks" but "is residual2 simply more energetic
+        while chewing." Full technique-by-technique breakdown in the second table below.</p>
+      <div id="peak-count-ensemble-best"></div>
+      <h3 style="font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 10px">All techniques, all windows</h3>
+      <div id="peak-count-ensemble-all"></div>
+    </div>
+
+    <div class="card">
+      <h2>Chew-count heuristic research — scalar PPG-decomposition features</h2>
+      <p class="desc">Does the two-stage decomposition carry chew_count signal through <i>scalar</i> engineered
+        features (not the residual2 peak-count/noise-energy already tested as predictors P/E)? 12 features
+        (6 per channel x ppg_ir/ppg_green): f0/period of the stage-1 cosine, anchor-count/arc-length ("length")
+        of the stage-2 curve, residual2 std/peak-count. See
+        <code>machine_learning_/chew_count_v2/heuristic_feature_research.py</code>.</p>
+      <div class="callout" id="heuristic-confound-callout" style="margin-top:12px"></div>
+      <div id="heuristic-feature-tables"></div>
+    </div>
+
+    <div class="card">
+      <h2>Structure-feature research — Hjorth / spectral entropy / visibility-graph / cross-channel</h2>
+      <p class="desc"><b>29 new structure features</b> — signal processing, information theory and graph theory,
+        independent of the two-stage decomposition above:</p>
+      <ul class="tight">
+        <li><b>Hjorth parameters</b> per channel (activity / mobility / complexity) — a 3-number time-domain
+          shape fingerprint.</li>
+        <li><b>Spectral entropy</b> — how tonal vs noisy the channel is.</li>
+        <li><b>Horizontal-visibility-graph degree stats</b> (mean/std), via an O(n) monotonic-stack algorithm.</li>
+        <li><b>Cross-channel</b> structure terms.</li>
+      </ul>
+      <div id="structure-feature-summary" style="margin-top:14px"></div>
+      <h3 style="font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 10px">Per-window detail (top features by |correlation|, confound-flagged marked)</h3>
+      <div id="structure-feature-tables"></div>
+    </div>
+
+    <!-- ================================================================
+         SECTION 3 — Eating or not (classification)
+         ================================================================ -->
+    <div class="section-header" id="sec-eating-or-not">
+      <h2>3. Eating or not (classification)</h2>
+      <p>Chew-or-not GRU, eating-or-not Fusion (6 sensor combos), and the 2-stage-PPG-decomposition combos.</p>
+    </div>
+
+    <div class="card">
+      <h2>Chew or not — GRU (acc_ppg_default)</h2>
+      <div id="chew-or-not-progress"></div>
+      <div id="chew-or-not-metric-grid"></div>
+      <h3 style="font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 10px">Confusion matrices (test split, per window)</h3>
+      <div id="chew-or-not-confusion"></div>
+    </div>
+
+    <div class="card">
+      <h2>Eating or not — Fusion (fusion_default)</h2>
+      <div id="eating-or-not-progress"></div>
+      <div id="eating-or-not-metric-grid"></div>
+      <h3 style="font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 10px">Confusion matrices (test split, per combo x window)</h3>
+      <div id="eating-or-not-confusion"></div>
+    </div>
+
+    <div class="card">
+      <h2>Eating or not — 2-stage PPG decomposition combos (live, auto-updating)</h2>
+      <p class="desc">3 new combos built from food_classification's two-stage PPG decomposition instead of raw
+        PPG (see <code>machine_learning_/eating_or_not/fitted_ppg_2stage.py</code>): <b>fit_both</b> (stage-1
+        cosine fit + stage-2 shape-preserving curve, 4ch), <b>fit2_only</b> (just the stage-2 curve, 2ch),
+        <b>residual2</b> (just the "genuine noise" left after both stages, 2ch — tests whether the
+        fluctuation itself carries eating signal). <code>raw_acc</code>/<code>raw_ppg</code> baselines shown
+        for comparison. Training in the background (18 runs); this auto-refreshes every 10s while incomplete.</p>
+      <div id="fitted-ppg-eon-progress" style="margin-top:14px"></div>
+      <h3 style="font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 10px">Results so far — accuracy / f1_macro / roc_auc / recall vs. window size</h3>
+      <div id="fitted-ppg-eon-legend"></div>
+      <div class="metric-grid" id="fitted-ppg-eon-results"></div>
+    </div>
+
+    <!-- ================================================================
+         SECTION 4 — Left/right-earring-informed ensembling
+         ================================================================ -->
+    <div class="section-header" id="sec-lr-ensembling">
+      <h2>4. Left/right-earring-informed ensembling</h2>
+      <p>Both earrings record the same participant over the same real-world moment, but every model above was
+        trained on pooled left+right rows with no idea which ear a window came from. These ask a
+        prediction-time question instead: given <b>both</b> earrings' predictions for the same moment, does
+        combining them beat either earring alone?</p>
+    </div>
+
+    <div class="card">
+      <h2>Left/right-earring-informed ensembling — eating_or_not</h2>
+      <p class="desc">10 techniques, fit on the val split's left/right pairs and reported on the test split —
+        see <code>machine_learning_/chew_count_v2/eating_or_not_lr_ensemble.py</code>.</p>
+      <div id="lr-eating-runs"></div>
+    </div>
+
+    <div class="card">
+      <h2>Left/right-earring-informed ensembling — chew_count</h2>
+      <p class="desc">4 requested ensembling techniques (plus each single earring shown as a reference
+        baseline), fit on val pairs and reported on test pairs — see
+        <code>machine_learning_/chew_count_v2/chew_count_lr_ensemble.py</code>.</p>
+      <div id="lr-chew-runs"></div>
+    </div>
+
+    <!-- ================================================================
+         SECTION 5 — Combined pipeline (chew_count x eating_or_not gating)
+         ================================================================ -->
+    <div class="section-header" id="sec-combined-pipeline">
+      <h2>5. Combined pipeline — chew_count × eating_or_not gating</h2>
+      <p>Using eating_or_not's prediction to gate (zero out) chew_count's prediction on windows it thinks
+        aren't eating — the full combo grid, the round/smooth/gate-schedule waterfall, and the same grid
+        repeated per chew_count loss (mse/poisson/negbinom).</p>
+    </div>
+
+    <div class="card">
+      <h2>Combo pipeline — chew_count (L/R-informed) x eating_or_not gating</h2>
+      <p class="desc">Every combo of: chew_count with no earring fusion vs. each of its 4 L/R-informed techniques,
+        gated by nothing, by eating_or_not's single-earring prediction, or by each of eating_or_not's 10
+        L/R-informed techniques (a hard 0/1 gate -- see
+        <code>machine_learning_/chew_count_v2/combo_pipeline_eval.py</code> for <code>--soft-gate</code>). 49 rows,
+        all on the same left/right-paired test set so every row is apples-to-apples. Best row by test MAE is
+        starred.</p>
+      <div id="lr-combo-runs"></div>
+    </div>
+
+    <div class="card">
+      <h2>MAE-improvements waterfall — round-to-int, count losses, gate schedule, temporal smoothing</h2>
+      <p class="desc"><b>Starting from the winning L/R-fused technique</b> (<code>Stacking_meta_regression</code>,
+        ungated), five ideas stacked one at a time so each contribution is visible:</p>
+      <ul class="tight">
+        <li>Hard <code>eating_or_not</code> gate (existing).</li>
+        <li>Best soft-gate weight schedule — hard / raw probability / p<sup>0.5</sup> / p<sup>2</sup> /
+          val-tuned linear rescale — chosen by validation MAE.</li>
+        <li>Temporal smoothing (centered rolling mean over adjacent windows).</li>
+        <li>Count-appropriate losses (Poisson, negative binomial) in place of MSE.</li>
+        <li>Round-to-integer on the final prediction.</li>
+      </ul>
+      <div id="mae-improvements-runs"></div>
+    </div>
+
+    <div class="card">
+      <h2>Combo pipeline x chew_count loss — full technique x gate sweep, mse vs. poisson vs. negbinom</h2>
+      <p class="desc">mae_improvements_eval.py only ever paired poisson/negbinom with one chew_count fusion
+        technique (<code>Stacking_meta_regression</code>) and found both count-aware losses underperformed mse --
+        but Stacking is a linear regression fit in raw-count space, which may just not suit poisson/negbinom's
+        exp(log-rate) error structure. This sweeps the FULL combo_pipeline_eval.py grid (6 chew fusion techniques
+        x 10 eating_or_not gate techniques x hard/soft gate hardness = 139 combos) separately per chew_count
+        loss, top 15 by rounded MAE shown per loss -- see
+        <code>machine_learning_/chew_count_v2/combo_pipeline_eval_by_loss.py</code>.</p>
+      <div id="combo-by-loss-runs"></div>
+    </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(async function () {
+  const CLASSIFICATION_METRIC_PANELS = [
+    { title: "Accuracy (higher is better)", key: "accuracy" },
+    { title: "Precision (higher is better)", key: "precision" },
+    { title: "Recall (higher is better)", key: "recall" },
+    { title: "F1 (higher is better)", key: "f1" },
+    { title: "F1 macro (higher is better)", key: "f1_macro" },
+  ];
+
+  function renderProgress(container, progress) {
+    const pct = progress.total ? (100 * progress.done / progress.total) : 0;
+    container.appendChild(SR.el("div", { class: "progress-bar-outer" }, SR.el("div", { class: "progress-bar-inner", style: `width:${pct}%` })));
+    container.appendChild(SR.el("p", { class: "progress-label", text: `${progress.done} / ${progress.total} runs complete (${pct.toFixed(1)}%)` }));
+  }
+
+  function renderLegend(container, series) {
+    const legend = SR.el("div", { class: "legend" });
+    series.forEach((s) =>
+      legend.appendChild(SR.el("div", { class: "legend-item" }, SR.el("span", { class: "legend-dot", style: `background:${s.color}` }), SR.el("span", { text: s.label })))
+    );
+    container.appendChild(legend);
+  }
+
+  // showLegend is always false on the individual charts here -- for a
+  // multi-series section (eating-or-not) the caller renders ONE shared
+  // legend above the whole grid instead (via renderLegend), so every
+  // chart's own height matches the single-series chew-count/chew-or-not
+  // charts exactly (no repeated per-chart legend row eating into it).
+  function renderMetricGrid(container, seriesBuilder, { dotColor } = {}) {
+    const grid = SR.el("div", { class: "metric-grid" });
+    container.appendChild(grid);
+    CLASSIFICATION_METRIC_PANELS.forEach((p) => {
+      const wrap = document.createElement("div");
+      const titleChildren = dotColor
+        ? [SR.el("span", { class: "hero-dot", style: `background:${dotColor}` }), SR.el("span", { text: p.title })]
+        : [SR.el("span", { text: p.title })];
+      wrap.appendChild(SR.el("div", { class: "hero-tag" }, ...titleChildren));
+      grid.appendChild(wrap);
+      const series = seriesBuilder(p.key)
+        .map((s) => ({ ...s, points: s.points.filter((pt) => Number.isFinite(pt.y)) }))
+        .filter((s) => s.points.length > 0);
+      if (series.length === 0) {
+        wrap.appendChild(SR.el("p", { class: "desc", text: "no completed windows yet" }));
+      } else {
+        SR.lineChart(wrap, { series, yFmt: (v) => SR.fmt(v, 3), showLegend: false });
+      }
+    });
+  }
+
+  function renderConfusionGrid(container, items, fullLabels) {
+    if (items.length === 0) {
+      container.appendChild(SR.el("p", { class: "desc", text: "no completed windows yet" }));
+      return;
+    }
+    const grid = SR.el("div", { class: "confusion-grid" });
+    container.appendChild(grid);
+    items.forEach((it) => {
+      const wrap = document.createElement("div");
+      grid.appendChild(wrap);
+      SR.confusionMatrix(wrap, { title: it.title, matrix: it.matrix, labels: ["0", "1"], fullLabels });
+    });
+  }
+
+  // ---- Current best models + leaderboard (live Anvil Optuna finetune searches) ----
+  const FINETUNE_SEARCHES = [
+    {
+      apiPath: "/api/finetune/chew-count-cnn/status",
+      title: "Chew count · CNN1D (raw acc, 8s window)",
+      dotColor: "var(--series-1)",
+      objectiveLabel: "val R²",
+      baselineLabel: "acc_only_default test R²",
+      baselineKey: "r2",
+      finalizedTestKey: "r2",
+    },
+    {
+      apiPath: "/api/finetune/eating-or-not-fusion/status",
+      title: "Eating or not · Fusion (raw_acc, 8s window)",
+      dotColor: "var(--series-2)",
+      objectiveLabel: "val F1 macro",
+      baselineLabel: "fusion_default raw_acc test F1 macro",
+      baselineKey: "f1_macro",
+      finalizedTestKey: "f1_macro",
+    },
+  ];
+
+  const heroRow = document.getElementById("finetune-hero-row");
+  const whyBox = document.getElementById("finetune-why");
+  const leaderboardsBox = document.getElementById("finetune-leaderboards");
+
+  const finetuneStatuses = await Promise.all(
+    FINETUNE_SEARCHES.map((s) => fetch(s.apiPath).then((r) => r.json()))
+  );
+
+  FINETUNE_SEARCHES.forEach((search, i) => {
+    const status = finetuneStatuses[i];
+
+    if (!status.available) {
+      SR.heroStat(heroRow, {
+        tagText: search.title, dotColor: search.dotColor,
+        label: "no local study found", value: "—",
+        combo: "download the study's optuna_8s.db from Anvil onto this machine to see live status here",
+      });
+      return;
+    }
+
+    const c = status.counts;
+    const best = status.best;
+    SR.heroStat(heroRow, {
+      tagText: search.title,
+      dotColor: search.dotColor,
+      label: `best ${search.objectiveLabel} so far (trial #${best ? best.trial_number : "–"})`,
+      value: best ? SR.fmt(best.value, 4) : "no completed trials yet",
+      stats: [
+        ["complete", c.complete],
+        ["pruned", c.pruned],
+        ["failed", c.failed],
+        ["total trials", c.total],
+      ],
+    });
+
+    // ---- "why" narrative: baseline delta + what's actually driving it ----
+    const box = SR.el("div", { style: "margin-top:4px" });
+    whyBox.appendChild(box);
+    box.appendChild(SR.el("h3", {
+      style: "font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 10px",
+      text: search.title,
+    }));
+
+    const notes = [];
+    if (best) {
+      if (status.finalized) {
+        const testVal = status.finalized.metrics.test[search.finalizedTestKey];
+        const baseVal = status.baseline ? status.baseline[search.baselineKey] : null;
+        notes.push(
+          baseVal != null
+            ? `Finalized (held-out test) ${search.finalizedTestKey} = ${SR.fmt(testVal, 4)}, vs. ${search.baselineLabel} = ${SR.fmt(baseVal, 4)} ` +
+              `(${testVal >= baseVal ? "+" : ""}${SR.fmt(testVal - baseVal, 4)}). This is a real test-vs-test comparison.`
+            : `Finalized (held-out test) ${search.finalizedTestKey} = ${SR.fmt(testVal, 4)}. No baseline result at this window size to compare against.`
+        );
+      } else if (status.baseline) {
+        const baseVal = status.baseline[search.baselineKey];
+        const delta = best.value - baseVal;
+        notes.push(
+          `Best trial's ${search.objectiveLabel} (${SR.fmt(best.value, 4)}) is ${delta >= 0 ? "above" : "below"} ` +
+          `${search.baselineLabel} (${SR.fmt(baseVal, 4)}) by ${SR.fmt(Math.abs(delta), 4)} — but that's val vs. test on ` +
+          `(likely) different data, so treat it as a rough signal, not a confirmed win, until --finalize runs for this window.`
+        );
+      } else {
+        notes.push(`No *_default baseline result exists at this window size to compare against.`);
+      }
+    } else {
+      notes.push(`No trial has completed yet (${c.pruned} pruned, ${c.failed} failed) — nothing to compare.`);
+    }
+    if (c.total > 0 && c.pruned / c.total > 0.6) {
+      notes.push(`${SR.pct(c.pruned / c.total)} of trials so far have been pruned early by Hyperband — expected ` +
+        `behavior for this search (it's *why* the search can try this many configs), not a sign of a broken setup.`);
+    }
+    notes.forEach((text) => box.appendChild(SR.el("p", { class: "desc", text })));
+
+    if (status.param_importance) {
+      box.appendChild(SR.el("p", { class: "desc", text: "What's actually driving val score so far (fANOVA parameter importance, higher = explains more of the variance):" }));
+      SR.barChart(box, {
+        items: status.param_importance.map((p) => ({ label: p.param, value: p.importance })),
+        yFmt: (v) => SR.pct(v),
+        dotColor: search.dotColor,
+      });
+    } else {
+      box.appendChild(SR.el("p", { class: "desc", text: "Parameter importance needs at least 5 completed trials — not enough yet." }));
+    }
+
+    // ---- leaderboard table of past trials ----
+    const lbWrap = SR.el("div", { style: "margin-bottom:18px" });
+    leaderboardsBox.appendChild(lbWrap);
+    lbWrap.appendChild(SR.el("h3", {
+      style: "font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:0 0 10px",
+      text: `${search.title} — top ${status.leaderboard.length} of ${c.complete} completed trials`,
+    }));
+    if (status.leaderboard.length === 0) {
+      lbWrap.appendChild(SR.el("p", { class: "desc", text: "no completed trials yet" }));
+    } else {
+      const headlineKeys = Object.keys(status.leaderboard[0].headline_params);
+      SR.dataTable(lbWrap, {
+        columns: [
+          { key: "rank", label: "#" },
+          { key: "trial_number", label: "trial" },
+          { key: "value", label: search.objectiveLabel, fmt: (v) => SR.fmt(v, 4) },
+          { key: "duration_seconds", label: "duration", fmt: (v) => (v == null ? "–" : `${Math.round(v)}s`) },
+          ...headlineKeys.map((k) => ({ key: k, label: k, fmt: (_v, row) => `${row.headline_params[k]}` })),
+        ],
+        rows: status.leaderboard,
+        isBest: (row) => row.rank === 1,
+      });
+    }
+  });
+
+  // ---- Chew count technique sweep: live progress + H/C/P/E ensemble
+  // results, both re-fetched on a timer so results show up as background
+  // jobs finish writing windows (see refreshLiveSections below). ----
+  async function refreshLiveSections() {
+    const WINDOWS = [3, 4, 5, 8, 12, 16];
+
+    const progress = await (await fetch("/api/chew-count-experiments/progress")).json();
+    const progressBox = document.getElementById("chew-count-progress-table");
+    progressBox.innerHTML = "";
+    SR.dataTable(progressBox, {
+      columns: [
+        { key: "label", label: "technique" },
+        { key: "n_done", label: "done", fmt: (v, row) => `${v} / ${row.n_total}` },
+        ...WINDOWS.map((w, i) => ({
+          key: `w${w}`, label: `${w}s`,
+          fmt: (_v, row) => (row.windows_done[i] ? "✓" : "·"),
+        })),
+      ],
+      rows: progress,
+      isBest: (row) => row.complete,
+    });
+
+    const ensemble = await (await fetch("/api/peak-count-ensemble/results")).json();
+    const bestBox = document.getElementById("peak-count-ensemble-best");
+    bestBox.innerHTML = "";
+    const available = ensemble.per_window.filter((r) => r.available);
+    if (available.length === 0) {
+      bestBox.appendChild(SR.el("p", { class: "desc", text: "no windows finished yet" }));
+    } else {
+      SR.dataTable(bestBox, {
+        columns: [
+          { key: "window_sec", label: "window", fmt: (v) => `${v}s` },
+          { key: "n_techniques", label: "techniques scored" },
+          { key: "has_ppg", label: "P/E included", fmt: (v) => (v ? "✓" : "not yet") },
+          { key: "best_technique", label: "best technique" },
+          { key: "best_mae", label: "mae (rounded)", fmt: (v) => SR.fmt(v, 4) },
+          { key: "mae_per_sec", label: "mae / sec", fmt: (_v, row) => SR.fmt(row.best_mae / row.window_sec, 4) },
+          { key: "best_r2", label: "r2 (rounded)", fmt: (v) => SR.fmt(v, 4) },
+        ],
+        rows: available,
+        isBest: (row) => row.best_r2 === Math.max(...available.map((r) => r.best_r2)),
+      });
+    }
+    const allBox = document.getElementById("peak-count-ensemble-all");
+    allBox.innerHTML = "";
+    if (ensemble.all_rows.length === 0) {
+      allBox.appendChild(SR.el("p", { class: "desc", text: "no results yet" }));
+    } else {
+      const rowsSorted = [...ensemble.all_rows].sort((a, b) => a.window_sec - b.window_sec || b.r2_round - a.r2_round);
+      SR.dataTable(allBox, {
+        columns: [
+          { key: "window_sec", label: "window", fmt: (v) => `${v}s` },
+          { key: "family", label: "predictors" },
+          { key: "technique", label: "technique" },
+          { key: "mae_round", label: "mae (rounded)", fmt: (v) => SR.fmt(v, 4) },
+          { key: "mae_per_sec", label: "mae / sec", fmt: (_v, row) => SR.fmt(row.mae_round / row.window_sec, 4) },
+          { key: "r2_round", label: "r2 (rounded)", fmt: (v) => SR.fmt(v, 4) },
+        ],
+        rows: rowsSorted,
+      });
+    }
+
+    const fpProgress = await (await fetch("/api/fitted-ppg-eating-or-not/progress")).json();
+    const fpProgressBox = document.getElementById("fitted-ppg-eon-progress");
+    fpProgressBox.innerHTML = "";
+    SR.dataTable(fpProgressBox, {
+      columns: [
+        { key: "combo", label: "combo" },
+        { key: "n_done", label: "done", fmt: (v, row) => `${v} / ${row.n_total}` },
+        ...WINDOWS.map((w, i) => ({
+          key: `w${w}`, label: `${w}s`, fmt: (_v, row) => (row.windows_done[i] ? "✓" : "·"),
+        })),
+      ],
+      rows: fpProgress, isBest: (row) => row.complete,
+    });
+
+    const fpResults = await (await fetch("/api/fitted-ppg-eating-or-not/results")).json();
+    const fpResultsBox = document.getElementById("fitted-ppg-eon-results");
+    const fpLegendBox = document.getElementById("fitted-ppg-eon-legend");
+    fpResultsBox.innerHTML = "";
+    fpLegendBox.innerHTML = "";
+    const FP_COMBO_META = [
+      { key: "fit_both", label: "fit_both (fit1+fit2, 4ch)", color: "var(--series-1)" },
+      { key: "fit2_only", label: "fit2_only (stage-2 curve, 2ch)", color: "var(--series-3)" },
+      { key: "residual2", label: "residual2 (genuine noise, 2ch)", color: "var(--series-4)" },
+      { key: "raw_acc", label: "raw_acc (baseline)", color: "var(--series-5)" },
+      { key: "raw_ppg", label: "raw_ppg (undecomposed PPG baseline)", color: "var(--series-2)" },
+    ];
+    if (fpResults.length === 0) {
+      fpResultsBox.appendChild(SR.el("p", { class: "desc", text: "no results yet" }));
+    } else {
+      const legend = SR.el("div", { class: "legend" });
+      FP_COMBO_META.forEach((v) =>
+        legend.appendChild(SR.el("div", { class: "legend-item" }, SR.el("span", { class: "legend-dot", style: `background:${v.color}` }), SR.el("span", { text: v.label })))
+      );
+      fpLegendBox.appendChild(legend);
+
+      const FP_PANELS = [
+        { title: "Accuracy (higher is better)", key: "accuracy" },
+        { title: "F1 macro (higher is better)", key: "f1_macro" },
+        { title: "ROC AUC (higher is better)", key: "roc_auc" },
+        { title: "Recall (higher is better)", key: "recall" },
+      ];
+      FP_PANELS.forEach((p) => {
+        const wrap = document.createElement("div");
+        wrap.appendChild(SR.el("div", { class: "hero-tag" }, SR.el("span", { text: p.title })));
+        fpResultsBox.appendChild(wrap);
+        const series = FP_COMBO_META.map((v) => ({
+          label: v.label, color: v.color,
+          points: fpResults.filter((r) => r.combo === v.key).map((r) => ({ x: r.window_sec, y: r[p.key] })),
+        })).map((s) => ({ ...s, points: s.points.filter((pt) => Number.isFinite(pt.y)) }))
+          .filter((s) => s.points.length > 0);
+        if (series.length === 0) {
+          wrap.appendChild(SR.el("p", { class: "desc", text: "no completed windows yet" }));
+        } else {
+          SR.lineChart(wrap, { series, yFmt: (v) => SR.fmt(v, 3), showLegend: false });
+        }
+      });
+    }
+
+    const hf = await (await fetch("/api/heuristic-feature-research/summary")).json();
+    const confoutBox = document.getElementById("heuristic-confound-callout");
+    if (hf.baseline_8s) {
+      const diag = hf.baseline_8s.diagnostic;
+      const base = hf.baseline_8s.pure_participant_mean_baseline;
+      confoutBox.innerHTML = "";
+      confoutBox.appendChild(SR.el("p", {}, SR.el("b", { text: "Confound found: " }),
+        SR.el("span", { text: `f0_hz/period_s (the stage-1 "slow wave" frequency) turned out to be a window-length artifact, not physiology -- ${diag.feature_checked} averages ~${Object.values(diag.per_participant_means_seconds)[0]}s for every participant (across-participant std of the means is only ${SR.fmt(diag.std_of_per_participant_means, 3)}), because for an 8s window the FFT's lowest resolvable frequency above DC is 1/8=0.125Hz -- right at the search band's floor -- and raw PPG's spectral energy is dominated by low frequencies, so the fit almost always locks onto the window's own fundamental frequency.` })));
+      confoutBox.appendChild(SR.el("p", { style: "margin-top:8px" },
+        SR.el("b", { text: "Reference: " }),
+        SR.el("span", { text: `a pure zero-PPG-signal baseline (predict each test row with that participant's own train-split mean chew_count) already gets mae=${SR.fmt(base.mae,4)}, r2=${SR.fmt(base.r2,4)} at 8s. Any feature/model below marked "confounded" whose r2 doesn't clearly exceed this isn't demonstrated to use real per-window PPG information.` })));
+    }
+    const hfBox = document.getElementById("heuristic-feature-tables");
+    hfBox.innerHTML = "";
+    const hfAvailable = hf.by_window.filter((w) => w.available);
+    if (hfAvailable.length === 0) {
+      hfBox.appendChild(SR.el("p", { class: "desc", text: "no results yet" }));
+    } else {
+      hfAvailable.forEach((w) => {
+        const cleanStr = w.rf_clean_r2 != null
+          ? ` -- RF clean (f0/period excluded): mae=${SR.fmt(w.rf_clean_mae,4)} r2=${SR.fmt(w.rf_clean_r2,4)}` : "";
+        const baselineStr = w.participant_mean_baseline_r2 != null
+          ? ` -- participant-mean baseline (zero PPG): mae=${SR.fmt(w.participant_mean_baseline_mae,4)} r2=${SR.fmt(w.participant_mean_baseline_r2,4)}` : "";
+        hfBox.appendChild(SR.el("h3", {
+          style: "font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 8px",
+          text: `${w.window_sec}s -- single features (calibrated) -- RF all-12: mae=${SR.fmt(w.rf_combined_mae,4)} r2=${SR.fmt(w.rf_combined_r2,4)}${cleanStr}${baselineStr}`,
+        }));
+        const box = SR.el("div");
+        hfBox.appendChild(box);
+        SR.dataTable(box, {
+          columns: [
+            { key: "feature", label: "feature" },
+            { key: "confounded", label: "confounded?", fmt: (v) => (v ? "⚠ yes" : "") },
+            { key: "correlation", label: "raw correlation", fmt: (v) => (v == null ? "–" : SR.fmt(v, 3)) },
+            { key: "mae", label: "mae (calibrated)", fmt: (v) => SR.fmt(v, 4) },
+            { key: "r2", label: "r2 (calibrated)", fmt: (v) => SR.fmt(v, 4) },
+          ],
+          rows: w.single_feature_results,
+          isBest: (row) => row.r2 === Math.max(...w.single_feature_results.map((r) => r.r2)),
+        });
+      });
+    }
+
+    return progress.every((r) => r.complete) && fpProgress.every((r) => r.complete);
+  }
+
+  const allDone = await refreshLiveSections();
+  if (!allDone) {
+    const noteEl = document.getElementById("live-refresh-note");
+    const timer = setInterval(async () => {
+      const done = await refreshLiveSections();
+      if (done) {
+        clearInterval(timer);
+        noteEl.textContent = "All techniques complete — auto-refresh stopped.";
+      }
+    }, 10000);
+  }
+
+  // ---- Chew count (acc_only_default baseline + the raw_acc/fitted_ppg/
+  // raw_acc_fitted_ppg channel-config comparison from
+  // chew_count/train_cnn1d_ppg_compare.py) ----
+  const chewCountVariants = await (await fetch("/api/chew-count-cnn/metrics-compare")).json();
+  {
+    const VARIANT_META = [
+      { key: "acc_only_default", label: "cnn1d (acc_only_default, acc_x/y/z baseline)", color: "var(--series-1)" },
+      { key: "fitted_ppg", label: "fitted_ppg (ppg_ir/green, dominant-cosine fit)", color: "var(--series-3)" },
+      { key: "raw_acc_fitted_ppg", label: "raw_acc + fitted_ppg (5ch)", color: "var(--series-4)" },
+      { key: "peak_count_heuristic", label: "peak-count heuristic (no ML, ground-truth eating gate)", color: "var(--series-5)" },
+    ];
+    function series(p) {
+      return VARIANT_META.map((v) => ({
+        label: v.label,
+        color: v.color,
+        points: (chewCountVariants[v.key] || []).map((r) => ({
+          x: r.window_sec, y: p.valueFn ? p.valueFn(r) : r.metrics.test[p.key],
+        })),
+      }));
+    }
+    const grid = document.getElementById("metric-grid");
+    const legend = SR.el("div", { class: "legend" });
+    VARIANT_META.forEach((v) =>
+      legend.appendChild(SR.el("div", { class: "legend-item" }, SR.el("span", { class: "legend-dot", style: `background:${v.color}` }), SR.el("span", { text: v.label })))
+    );
+    grid.parentElement.insertBefore(legend, grid);
+    const panels = [
+      // MAE per second FIRST: raw MAE isn't directly comparable across
+      // window sizes (a MAE of 2 chews is worse in a 3s window than the
+      // same MAE in a 16s window) -- dividing by window_sec puts every
+      // window size on the same chews/sec-error footing, so this is the
+      // fairest single panel for comparing variants across window sizes.
+      { title: "MAE per second (lower is better) — fairest cross-window comparison", key: "mae_per_sec", d: 3,
+        valueFn: (r) => r.metrics.test.mae / r.window_sec },
+      { title: "MAE (lower is better)", key: "mae", d: 3 },
+      { title: "RMSE (lower is better)", key: "rmse", d: 3 },
+      { title: "R² (higher is better)", key: "r2", d: 3 },
+      { title: "MAPE % , nonzero windows (lower is better)", key: "mape", d: 1 },
+      { title: "SMAPE % (lower is better)", key: "smape", d: 1 },
+      { title: "WAPE % (lower is better)", key: "wape", d: 1 },
+    ];
+    panels.forEach((p) => {
+      const wrap = document.createElement("div");
+      wrap.appendChild(SR.el("div", { class: "hero-tag" }, SR.el("span", { text: p.title })));
+      grid.appendChild(wrap);
+      const s = series(p)
+        .map((ser) => ({ ...ser, points: ser.points.filter((pt) => Number.isFinite(pt.y)) }))
+        .filter((ser) => ser.points.length > 0);
+      if (s.length === 0) {
+        wrap.appendChild(SR.el("p", { class: "desc", text: "no completed windows yet" }));
+      } else {
+        SR.lineChart(wrap, { series: s, yFmt: (v) => SR.fmt(v, p.d), showLegend: false });
+      }
+    });
+  }
+
+  // ---- Structure-feature research (Hjorth/entropy/HVG/cross-channel) ----
+  const structureFeatures = await (await fetch("/api/structure-feature-research/summary")).json();
+  {
+    const summaryBox = document.getElementById("structure-feature-summary");
+    const tablesBox = document.getElementById("structure-feature-tables");
+    const sfAvailable = structureFeatures.by_window.filter((w) => w.available);
+    if (sfAvailable.length === 0) {
+      summaryBox.appendChild(SR.el("p", { class: "desc", text: "no results yet" }));
+    } else {
+      SR.dataTable(summaryBox, {
+        columns: [
+          { key: "window_sec", label: "window", fmt: (v) => `${v}s` },
+          { key: "rf_all_r2", label: "RF all-29 r2", fmt: (v) => SR.fmt(v, 4) },
+          { key: "n_clean_features", label: "clean features" },
+          { key: "rf_clean_r2", label: "RF clean r2", fmt: (v) => (v == null ? "–" : SR.fmt(v, 4)) },
+          { key: "participant_mean_baseline_r2", label: "baseline r2", fmt: (v) => SR.fmt(v, 4) },
+          { key: "clean_beats_baseline", label: "clean beats baseline?", fmt: (v) => (v ? "✓ yes" : "no") },
+        ],
+        rows: sfAvailable,
+        isBest: (row) => row.clean_beats_baseline,
+      });
+
+      sfAvailable.forEach((w) => {
+        tablesBox.appendChild(SR.el("h4", {
+          style: "font-size:12px;font-weight:650;margin:16px 0 4px",
+          text: `${w.window_sec}s -- confound-flagged (${w.confound_flagged.length}): ${w.confound_flagged.join(", ") || "none"}`,
+        }));
+        const box = SR.el("div");
+        tablesBox.appendChild(box);
+        SR.dataTable(box, {
+          columns: [
+            { key: "feature", label: "feature" },
+            { key: "confound_suspect", label: "confound?", fmt: (v) => (v ? "⚠ yes" : "") },
+            { key: "correlation", label: "raw correlation", fmt: (v) => (v == null ? "–" : SR.fmt(v, 3)) },
+            { key: "within_across_ratio", label: "within/across ratio", fmt: (v) => SR.fmt(v, 3) },
+            { key: "r2", label: "r2 (calibrated)", fmt: (v) => SR.fmt(v, 4) },
+          ],
+          rows: w.single_feature_results.slice(0, 12),
+        });
+      });
+    }
+  }
+
+  // ---- Peak-count heuristic (participant mode) ----
+  const peakCountSummary = await (await fetch("/api/peak-count-heuristic/summary")).json();
+  {
+    const tableContainer = document.getElementById("peak-count-heuristic-table");
+    if (!peakCountSummary || !peakCountSummary.windows || peakCountSummary.windows.length === 0) {
+      tableContainer.appendChild(SR.el("p", { class: "desc", text: "no results yet" }));
+    } else {
+      SR.dataTable(tableContainer, {
+        columns: [
+          { key: "window_sec", label: "window", fmt: (v) => `${v}s` },
+          { key: "n_participants", label: "participants" },
+          { key: "n", label: "windows scored" },
+          { key: "mae", label: "MAE (pooled)", fmt: (v) => SR.fmt(v, 3) },
+          { key: "rmse", label: "RMSE (pooled)", fmt: (v) => SR.fmt(v, 3) },
+          { key: "r2", label: "R² (pooled)", fmt: (v) => SR.fmt(v, 3) },
+          { key: "wape", label: "WAPE % (pooled)", fmt: (v) => SR.fmt(v, 1) },
+        ],
+        rows: peakCountSummary.windows,
+        isBest: (row) => row.r2 === Math.max(...peakCountSummary.windows.map((r) => r.r2)),
+      });
+    }
+  }
+
+  // ---- Chew or not (gru, single variant) ----
+  const chewOrNot = await (await fetch("/api/chew-or-not-gru/metrics")).json();
+  renderProgress(document.getElementById("chew-or-not-progress"), chewOrNot.progress);
+  renderMetricGrid(document.getElementById("chew-or-not-metric-grid"), (metricKey) => [{
+    label: "gru (acc_ppg_default)",
+    color: "var(--series-1)",
+    points: chewOrNot.windows.map((r) => ({ x: r.window_sec, y: r.metrics.test[metricKey] })),
+  }], { dotColor: "var(--series-1)" });
+  renderConfusionGrid(
+    document.getElementById("chew-or-not-confusion"),
+    chewOrNot.windows.map((r) => ({ title: `${r.window_sec}s`, matrix: r.metrics.test.confusion_matrix })),
+    ["not chewing", "chewing"]
+  );
+
+  // ---- Eating or not (fusion, 6 combos) ----
+  const eatingOrNot = await (await fetch("/api/eating-or-not-fusion/metrics")).json();
+  const COMBOS = ["raw_ppg", "raw_acc", "temperature", "ppg_acc", "ppg_temp", "acc_temp"];
+  const comboSeriesMeta = COMBOS.map((combo, i) => ({ label: combo, color: SR.colorForIndex(i) }));
+  // finetuneStatuses[1] is the eating-or-not-fusion entry in FINETUNE_SEARCHES
+  // above (raw_acc, window=8s) -- .finalized is the full results_8s.json
+  // payload once --finalize has been run, null/absent otherwise.
+  const eatingFinalized = finetuneStatuses[1] && finetuneStatuses[1].finalized;
+  if (eatingFinalized) {
+    comboSeriesMeta.push({ label: "raw_acc (finalized ★)", color: SR.colorForIndex(COMBOS.indexOf("raw_acc")) });
+  }
+  renderProgress(document.getElementById("eating-or-not-progress"), eatingOrNot.progress);
+  renderLegend(document.getElementById("eating-or-not-metric-grid"), comboSeriesMeta);
+  renderMetricGrid(document.getElementById("eating-or-not-metric-grid"), (metricKey) => {
+    const series = COMBOS.map((combo, i) => ({
+      label: combo,
+      color: SR.colorForIndex(i),
+      points: (eatingOrNot.combos[combo] || []).map((r) => ({ x: r.window_sec, y: r.metrics.test[metricKey] })),
+    }));
+    if (eatingFinalized) {
+      series.push({
+        label: "raw_acc (finalized)",
+        color: SR.colorForIndex(COMBOS.indexOf("raw_acc")),
+        marker: "star",
+        points: [{ x: eatingFinalized.window_sec, y: eatingFinalized.metrics.test[metricKey] }],
+      });
+    }
+    return series;
+  });
+  const eatingConfusionItems = [];
+  COMBOS.forEach((combo) => {
+    (eatingOrNot.combos[combo] || []).forEach((r) => {
+      eatingConfusionItems.push({ title: `${combo} @ ${r.window_sec}s`, matrix: r.metrics.test.confusion_matrix });
+    });
+  });
+  if (eatingFinalized) {
+    eatingConfusionItems.push({
+      title: `raw_acc @ ${eatingFinalized.window_sec}s (finalized ★)`,
+      matrix: eatingFinalized.metrics.test.confusion_matrix,
+    });
+  }
+  renderConfusionGrid(document.getElementById("eating-or-not-confusion"), eatingConfusionItems, ["not eating", "eating"]);
+
+  // ---- Left/right-earring-informed ensembling (chew_count_v2/*.py) ----
+  function runHeading(container, text) {
+    container.appendChild(SR.el("h3", {
+      style: "font-size:12.5px;font-weight:650;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;margin:18px 0 8px",
+      text,
+    }));
+  }
+
+  const fmtOrNa = (v, d = 4) => (v == null ? "n/a" : SR.fmt(v, d));
+
+  const lrEatingRuns = await (await fetch("/api/lr-ensemble/eating-or-not")).json();
+  {
+    const box = document.getElementById("lr-eating-runs");
+    if (lrEatingRuns.length === 0) {
+      box.appendChild(SR.el("p", { class: "desc", text: "no runs yet -- run machine_learning_/chew_count_v2/eating_or_not_lr_ensemble.py" }));
+    }
+    lrEatingRuns.forEach((run) => {
+      runHeading(box, `combo=${run.combo} window=${run.window_sec}s`);
+      box.appendChild(SR.el("p", { class: "desc", text:
+        `model: ${run.model_source} · ${run.n_pairs_test} test pairs (${run.n_pairs_val} val pairs used to fit calibration/weights/stacking) · ` +
+        `left/right label disagreement on test: ${run.n_label_disagree_test}/${run.n_pairs_test}` }));
+      const best = run.results.reduce((a, b) => (b.metrics.f1_macro > a.metrics.f1_macro ? b : a), run.results[0]);
+      SR.dataTable(box, {
+        columns: [
+          { key: "technique", label: "technique" },
+          { key: "accuracy", label: "accuracy", fmt: (_v, row) => fmtOrNa(row.metrics.accuracy) },
+          { key: "precision", label: "precision", fmt: (_v, row) => fmtOrNa(row.metrics.precision) },
+          { key: "recall", label: "recall", fmt: (_v, row) => fmtOrNa(row.metrics.recall) },
+          { key: "f1", label: "f1", fmt: (_v, row) => fmtOrNa(row.metrics.f1) },
+          { key: "f1_macro", label: "f1 macro", fmt: (_v, row) => fmtOrNa(row.metrics.f1_macro) },
+          { key: "roc_auc", label: "roc auc", fmt: (_v, row) => fmtOrNa(row.metrics.roc_auc) },
+        ],
+        rows: run.results,
+        isBest: (row) => row === best,
+      });
+    });
+  }
+
+  const lrChewRuns = await (await fetch("/api/lr-ensemble/chew-count")).json();
+  {
+    const box = document.getElementById("lr-chew-runs");
+    if (lrChewRuns.length === 0) {
+      box.appendChild(SR.el("p", { class: "desc", text: "no runs yet -- run machine_learning_/chew_count_v2/chew_count_lr_ensemble.py" }));
+    }
+    lrChewRuns.forEach((run) => {
+      runHeading(box, `window=${run.window_sec}s`);
+      box.appendChild(SR.el("p", { class: "desc", text:
+        `model: ${run.model_source} · ${run.n_pairs_test} test pairs (${run.n_pairs_val} val pairs used to fit weights/stacking/cascade threshold) · ` +
+        `mean |left count − right count| for the same real moment: ${SR.fmt(run.label_diff_test, 3)}` }));
+      const best = run.results.reduce((a, b) => (b.metrics.mae < a.metrics.mae ? b : a), run.results[0]);
+      SR.dataTable(box, {
+        columns: [
+          { key: "technique", label: "technique" },
+          { key: "mae", label: "mae", fmt: (_v, row) => fmtOrNa(row.metrics.mae) },
+          { key: "rmse", label: "rmse", fmt: (_v, row) => fmtOrNa(row.metrics.rmse) },
+          { key: "r2", label: "r2", fmt: (_v, row) => fmtOrNa(row.metrics.r2) },
+          { key: "mape", label: "mape %", fmt: (_v, row) => fmtOrNa(row.metrics.mape, 2) },
+          { key: "smape", label: "smape %", fmt: (_v, row) => fmtOrNa(row.metrics.smape, 2) },
+          { key: "wape", label: "wape %", fmt: (_v, row) => fmtOrNa(row.metrics.wape, 2) },
+        ],
+        rows: run.results,
+        isBest: (row) => row === best,
+      });
+    });
+  }
+
+  const lrComboRuns = await (await fetch("/api/lr-ensemble/combo-pipeline")).json();
+  {
+    const box = document.getElementById("lr-combo-runs");
+    if (lrComboRuns.length === 0) {
+      box.appendChild(SR.el("p", { class: "desc", text: "no runs yet -- run machine_learning_/chew_count_v2/combo_pipeline_eval.py" }));
+    }
+    lrComboRuns.forEach((run) => {
+      runHeading(box, `chew_count window=${run.window_sec}s x eating_or_not combo=${run.eating_combo} (gate side: ${run.gate_side}${run.soft_gate ? ", soft" : ", hard"})`);
+      box.appendChild(SR.el("p", { class: "desc", text:
+        `chew_count model: ${run.chew_count_model_source} · eating_or_not model: ${run.eating_or_not_model_source} · ` +
+        `${run.n_pairs_test} test pairs · best by MAE: ${run.best_by_mae.combo_id} (mae=${SR.fmt(run.best_by_mae.metrics.mae, 4)})` }));
+      SR.dataTable(box, {
+        columns: [
+          { key: "mode", label: "mode" },
+          { key: "combo_id", label: "combo" },
+          { key: "mae", label: "mae", fmt: (_v, row) => fmtOrNa(row.metrics.mae) },
+          { key: "rmse", label: "rmse", fmt: (_v, row) => fmtOrNa(row.metrics.rmse) },
+          { key: "r2", label: "r2", fmt: (_v, row) => fmtOrNa(row.metrics.r2) },
+          { key: "mape", label: "mape %", fmt: (_v, row) => fmtOrNa(row.metrics.mape, 2) },
+          { key: "smape", label: "smape %", fmt: (_v, row) => fmtOrNa(row.metrics.smape, 2) },
+          { key: "wape", label: "wape %", fmt: (_v, row) => fmtOrNa(row.metrics.wape, 2) },
+        ],
+        rows: run.results,
+        isBest: (row) => row.combo_id === run.best_by_mae.combo_id,
+      });
+    });
+  }
+
+  const maeImprovementRuns = await (await fetch("/api/lr-ensemble/mae-improvements")).json();
+  {
+    const box = document.getElementById("mae-improvements-runs");
+    if (maeImprovementRuns.length === 0) {
+      box.appendChild(SR.el("p", { class: "desc", text: "no runs yet -- run machine_learning_/chew_count_v2/mae_improvements_eval.py" }));
+    }
+    maeImprovementRuns.forEach((run) => {
+      runHeading(box, `window=${run.window_sec}s x eating_or_not combo=${run.eating_combo}`);
+      box.appendChild(SR.el("p", { class: "desc", text:
+        `eating_or_not model: ${run.eating_or_not_model_source} · ${run.n_pairs_test} test pairs ` +
+        `(${run.n_pairs_val} val pairs used to fit stacking/calibration/gate-schedule)` }));
+
+      run.variants.forEach((v) => {
+        if (!v.trained) {
+          box.appendChild(SR.el("p", { class: "desc", text: `loss=${v.loss}: ${v.note}` }));
+          return;
+        }
+        const best = v.stages.reduce((a, b) => (b.metrics.mae < a.metrics.mae ? b : a), v.stages[0]);
+        box.appendChild(SR.el("h4", {
+          style: "font-size:12px;font-weight:650;margin:14px 0 4px",
+          text: `chew_count loss=${v.loss} — gate schedule chosen: ${v.gate_schedule_chosen} (best stage: ${best.stage}, mae=${SR.fmt(best.metrics.mae, 4)})`,
+        }));
+        box.appendChild(SR.el("p", { class: "desc", text: v.model_source }));
+        SR.dataTable(box, {
+          columns: [
+            { key: "stage", label: "stage" },
+            { key: "mae", label: "mae", fmt: (_v, row) => fmtOrNa(row.metrics.mae) },
+            { key: "rmse", label: "rmse", fmt: (_v, row) => fmtOrNa(row.metrics.rmse) },
+            { key: "r2", label: "r2", fmt: (_v, row) => fmtOrNa(row.metrics.r2) },
+            { key: "smape", label: "smape %", fmt: (_v, row) => fmtOrNa(row.metrics.smape, 2) },
+            { key: "smape_zero_true", label: "smape0 %", fmt: (_v, row) => fmtOrNa(row.metrics.smape_zero_true, 2) },
+            { key: "smape_nonzero_true", label: "smape+ %", fmt: (_v, row) => fmtOrNa(row.metrics.smape_nonzero_true, 2) },
+          ],
+          rows: v.stages,
+          isBest: (row) => row === best,
+        });
+      });
+    });
+  }
+
+  const comboByLossRuns = await (await fetch("/api/lr-ensemble/combo-pipeline-by-loss")).json();
+  {
+    const box = document.getElementById("combo-by-loss-runs");
+    if (comboByLossRuns.length === 0) {
+      box.appendChild(SR.el("p", { class: "desc", text: "no runs yet -- run machine_learning_/chew_count_v2/combo_pipeline_eval_by_loss.py" }));
+    }
+    comboByLossRuns.forEach((run) => {
+      runHeading(box, `window=${run.window_sec}s x eating_or_not combo=${run.eating_combo} (gate side: ${run.gate_side})`);
+      if (run.overall_best) {
+        box.appendChild(SR.el("p", { class: "desc", text:
+          `overall best across all chew_count losses (by rounded MAE): loss=${run.overall_best.loss} · ` +
+          `${run.overall_best.combo_id} · mae=${SR.fmt(run.overall_best.mae_rounded, 4)}` }));
+      }
+      run.variants.forEach((v) => {
+        if (!v.trained) {
+          box.appendChild(SR.el("p", { class: "desc", text: `loss=${v.loss}: ${v.note}` }));
+          return;
+        }
+        box.appendChild(SR.el("h4", {
+          style: "font-size:12px;font-weight:650;margin:14px 0 4px",
+          text: `chew_count loss=${v.loss} (${v.n_combos} combos evaluated, top 15 by rounded MAE shown) — best: ${v.best_by_mae_rounded.combo_id} (mae=${SR.fmt(v.best_by_mae_rounded.metrics.mae, 4)})`,
+        }));
+        box.appendChild(SR.el("p", { class: "desc", text: v.model_source }));
+        const best = v.results[0];
+        SR.dataTable(box, {
+          columns: [
+            { key: "combo_id", label: "combo" },
+            { key: "mae", label: "mae (rounded)", fmt: (_v, row) => fmtOrNa(row.metrics_rounded.mae) },
+            { key: "mae_raw", label: "mae (raw)", fmt: (_v, row) => fmtOrNa(row.metrics.mae) },
+            { key: "rmse", label: "rmse", fmt: (_v, row) => fmtOrNa(row.metrics_rounded.rmse) },
+            { key: "r2", label: "r2", fmt: (_v, row) => fmtOrNa(row.metrics_rounded.r2) },
+            { key: "smape", label: "smape %", fmt: (_v, row) => fmtOrNa(row.metrics_rounded.smape, 2) },
+          ],
+          rows: v.results,
+          isBest: (row) => row === best,
+        });
+      });
+    });
+  }
+})();
+</script>
+{% endblock %}

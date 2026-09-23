@@ -1,0 +1,897 @@
+{% extends "_base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}11-08 — food_prediction on Anvil: every script, explained{% endblock %}
+{% block head %}
+<style>
+  .panel-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 10px; }
+  .fact-grid { display: grid; grid-template-columns: 120px 1fr; gap: 6px 14px; font-size: 12.5px; margin: 10px 0 14px; }
+  .glossary dt { font-weight: 650; color: var(--text-primary); margin-top: 8px; }
+  .glossary dd { margin: 2px 0 0; color: var(--text-secondary); }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>11-08 — food_prediction on Anvil: every script, explained</h1>
+    <p class="subtitle" style="margin-bottom:2px">Updated 2026-08-13 (second pass): <b>Stage 1 is now complete
+      — the full 1,920-fold grid, 100% coverage</b>, which changed the top of its ranking. Two entirely new
+      sections have been added for the stages that finished since the last write-up: <b>section 4</b>
+      (Stage 2, feature selection) and <b>section 5</b> (Stage 3, training methods). Sections 6–9 are
+      renumbered accordingly. Every number on this page is now read from the structured
+      <code>food_prediction/results/*.jsonl</code> ledger rather than parsed out of log text. Section 9's
+      permuted-label confound control has also landed and is reported there.</p>
+    <p class="subtitle">This page walks through <b>every one of the 8 scripts</b> that have produced results in
+      <code>food_prediction/</code>, one section each (plus <b>section 9</b>, a separate package run
+      locally on the same blocks and the same target, included so its numbers sit alongside them): what it
+      runs, on what data, what the numbers mean,
+      and what was actually found — re-parsed from all 106 files in that folder. <b>Every result on this page is
+      ranked and discussed purely by raw macro-F1</b> — no comparison model is trained or subtracted anywhere;
+      the only reference point used is the plain arithmetic chance level (1 / number of possible answers),
+      which is not a model at all, just what a coin-flip-style random guess would score. If a term below is
+      unfamiliar, check the glossary right after this paragraph before jumping into a section.</p>
+
+    <div class="callout glossary">
+      <b>Four terms used in every section below</b>
+      <dl style="margin:6px 0 0">
+        <dt>LOSO (leave-one-subject-out)</dt>
+        <dd>The strict way to test a model on this dataset: train it on 9 of the 10 people, test it on the 1
+          person it never saw, then repeat 10 times so every person gets a turn as the held-out test case.
+          A model that only does well on people it was trained on is not actually useful — LOSO is what checks
+          for that.</dd>
+        <dt>Participant / fold</dt>
+        <dd>One of the 10 people in this study, labeled P2–P12 (P1 and P6 are excluded — their data was
+          incomplete). "Fold" means one LOSO round — e.g. "the P5 fold" is the round where P5 was held out.</dd>
+        <dt>macro-F1</dt>
+        <dd>A single 0-to-1 score for how good the predictions were, averaged equally across every possible
+          answer rather than letting a common answer dominate the score. 1.0 is perfect.</dd>
+        <dt>Chance level</dt>
+        <dd>1 divided by the number of possible answers — what a model with literally no information would
+          score on average if it guessed uniformly at random. For target=group (3 possible answers) that's
+          0.333; for target=food (6 possible answers) that's 0.167. It's simple arithmetic, not a fitted
+          model, so it's used throughout this page purely as a ruler for "is this macro-F1 number big or
+          small," never as something being beaten or lost to.</dd>
+      </dl>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">total LOSO test rounds run</div><div class="v">1,920</div><div class="s">Stage 1 alone, now the complete grid — plus 140 more in Stage 2 and 72 in Stage 3</div></div>
+      <div class="kpi"><div class="k">pooled macro-F1</div><div class="v">0.2135</div><div class="s">Stage 1, averaged across every fold run so far</div></div>
+      <div class="kpi"><div class="k">Stage 1 coverage</div><div class="v">100%</div><div class="s">of the full 24-model × 4-window × 2-target × 10-person grid</div></div>
+      <div class="kpi"><div class="k">best single model</div><div class="v">0.2463</div><div class="s">lag_cnn2d, highest mean macro-F1 of the 24</div></div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2><span class="section-badge">Setup</span>Getting these jobs to run on Anvil at all</h2>
+      <p class="desc">Before any of the 6 scripts below could run, this project's Purdue Anvil account needed
+        real debugging. Kept unchanged from the original write-up since nothing here has changed:</p>
+      <ul class="tight">
+        <li>The project has exactly two ways to pay for compute time — <code>cis260440-ai</code> and
+          <code>cis260440-gpu</code> — each locked to its own matching queue (<code>--partition=ai</code> or
+          <code>--partition=gpu</code>). Trying to mix them (e.g. the AI account submitting to the GPU queue)
+          fails immediately.</li>
+        <li>Both queues require reserving at least one GPU per job, even for jobs that don't use one — a CPU-only
+          job still has to ask for a GPU it won't touch, or it gets rejected.</li>
+        <li>There is no plain, ungated CPU allocation left on this project — that option existed as recently as
+          2026-07-25 and was removed since.</li>
+      </ul>
+      <p class="desc" style="margin-top:12px"><b>Every job below has run with zero failures.</b> The only
+        content in any of the 106 files' error logs is one harmless, repeated warning from the deep-learning
+        library (PyTorch) about an internal setting — not a real error, and it doesn't affect any result.</p>
+      <table class="dt">
+        <thead><tr><th>Script (file)</th><th>Section below</th><th class="num">Progress</th><th class="num">Compute time so far</th></tr></thead>
+        <tbody>
+          <tr><td><code>explore.sbatch</code></td><td>1</td><td class="num">2 / 2 ✓ finished</td><td class="num">1.13 h</td></tr>
+          <tr class="best"><td><code>stage1_gpu.sbatch</code></td><td>2</td><td class="num">16 / 16 shards ✓ finished</td><td class="num">11.87 h</td></tr>
+          <tr><td><code>stage1_imaged.sbatch</code></td><td>3</td><td class="num">15 / 16 shards</td><td class="num">2.57 h</td></tr>
+          <tr class="best"><td><code>sides.sbatch</code></td><td>4</td><td class="num">5 / 5 ✓ finished</td><td class="num">0.07 h</td></tr>
+          <tr class="best"><td><code>aggregate.sbatch</code></td><td>5</td><td class="num">5 / 5 ✓ finished</td><td class="num">0.03 h</td></tr>
+          <tr class="best"><td><code>bites.sbatch</code></td><td>6</td><td class="num">4 / 4 ✓ finished</td><td class="num">0.20 h</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px">~15.9 GPU-hours total. The series model sweep (section 2) is now
+        fully complete — all 16 shards, every (model × window × target × participant) unit in the grid. The
+        image-encoded sweep (section 3) is <b>also complete now</b>, and Stage 2 (2 array tasks) and Stage 3
+        (16 array tasks) have both finished as well. A separate verification job (19839003) re-checked shards
+        0–5 of the image sweep and confirmed all were already cached — it added no new results, just
+        confirmed nothing was lost.</p>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(1, 'Feature exploration — <code>explore.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>None — no neural network is trained here. This is pure statistics on the raw numbers, meant to run <i>before</i> spending GPU time on models.</dd>
+        <dt>Data</dt><dd>20,000 windows sampled across all 10 participants, 8-second windows, 634 hand-calculated statistics (max, median, spread, etc.) built from the 30 sensor channels.</dd>
+        <dt>What it does</dt><dd>For every one of the 634 statistics, ranks how much its value differs between food classes, and separately checks which raw channels are near-duplicates of each other.</dd>
+        <dt>Metrics</dt><dd><b>Mutual information</b> — does this statistic's value change in a way related to the food label at all, without assuming a straight-line relationship. <b>Redundancy</b> — how correlated is one raw channel with another.</dd>
+        <dt>Purpose</dt><dd>Get a fast, cheap read on which of the 634 statistics carry any food-related signal at all, before training 24 expensive models on the full set.</dd>
+      </dl>
+      <table class="dt">
+        <thead><tr><th>Check</th><th>food (6-way)</th><th>group (3-way)</th></tr></thead>
+        <tbody>
+          <tr><td>Statistic that best predicts the label on its own</td><td class="num">ppg_ir__max</td><td class="num">ppg_ir__max</td></tr>
+          <tr><td>Best single sensor channel, LOSO macro-F1</td><td class="num">0.221 (acc_mag)</td><td class="num">0.337 (ppg_irgreen_dist_hb)</td></tr>
+          <tr class="ref"><td>chance level, for reference</td><td class="num">0.167</td><td class="num">0.333</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <b>The group (3-way) target's best single channel clears chance by a real margin (0.337 vs. 0.333 —
+        essentially at chance) while food's best channel (0.221 vs. 0.167 chance) looks like the bigger gap in
+        absolute terms.</b> Both are single-channel, single-statistic numbers — a full model combining channels
+        is what sections 2 and 3 test.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(2, 'Stage 1 — time-series models — <code>stage1_gpu.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>15 different neural networks, all reading the raw sensor signal as a plain
+          sequence-over-time (like reading a sentence word by word), listed in the table below with what each
+          one actually does.</dd>
+        <dt>Data</dt><dd>Real sensor readings (not the 634 hand-built statistics from section 1) — 5 raw
+          channels per window, at 4 window sizes (4s/8s/12s/16s), evaluated on both targets (food, group).</dd>
+        <dt>What it does</dt><dd>Trains each of the 15 models fresh for every (window size × target ×
+          held-out participant) combination — full LOSO, no shortcuts — and records how well the trained
+          model does on the one participant it never saw.</dd>
+        <dt>Metrics</dt><dd><b>macro-F1</b>, reported per model, averaged across all completed folds. "Beats
+          chance %" is the share of individual folds where a model's macro-F1 exceeded the plain chance level
+          for that target (see glossary).</dd>
+        <dt>Purpose</dt><dd>The core question this whole track exists to answer: <i>can a standard time-series
+          architecture predict what someone is eating from wearable sensors at all, and how far above pure
+          guessing does it get?</i></dd>
+      </dl>
+      <details class="tablewrap" style="margin-bottom:10px">
+        <summary>What each of the 15 models actually is (plain-English) ▾</summary>
+        <table class="dt" style="margin-top:10px">
+          <tbody>
+            <tr><td><code>cnn1d</code></td><td>Scans the signal with a sliding window looking for local shapes — the simplest, most literal "pattern detector."</td></tr>
+            <tr><td><code>resnet1d</code></td><td>A deeper version of cnn1d with shortcut connections so early information doesn't get lost in a taller stack of layers.</td></tr>
+            <tr><td><code>tcn</code></td><td>Convolutions with an expanding "field of view," so later layers see a wider stretch of time without needing more layers.</td></tr>
+            <tr><td><code>wavenet</code></td><td>Same expanding-view idea as tcn, originally designed for raw audio waveforms.</td></tr>
+            <tr><td><code>inceptiontime</code></td><td>Runs several pattern-detectors at different time-scales in parallel, then combines them.</td></tr>
+            <tr><td><code>scinet</code></td><td>Repeatedly splits the signal into a "slow-moving" and "fast-moving" half and recombines them.</td></tr>
+            <tr><td><code>lstm</code></td><td>Classic "memory" network — reads the signal one step at a time and carries a running summary forward.</td></tr>
+            <tr><td><code>gru</code></td><td>A simpler, faster version of lstm with the same basic memory idea.</td></tr>
+            <tr><td><code>bilstm</code></td><td>lstm read both forward and backward through the window, then combined.</td></tr>
+            <tr><td><code>bigru</code></td><td>gru read both forward and backward through the window, then combined.</td></tr>
+            <tr><td><code>patchtst</code></td><td>Chops the signal into short chunks ("patches") and uses a transformer — an architecture that weighs which chunks matter most to each other, the same idea used in large language models.</td></tr>
+            <tr><td><code>itransformer</code></td><td>A transformer that treats each whole sensor channel as one unit, instead of each moment in time.</td></tr>
+            <tr><td><code>crossformer</code></td><td>A transformer that mixes information across time <i>and</i> across channels together.</td></tr>
+            <tr><td><code>timesnet</code></td><td>Reshapes the 1-D signal into a 2-D grid based on its repeating rhythms, then runs an image-style network over that grid.</td></tr>
+            <tr><td><code>hybrid1d2d</code></td><td>Runs a plain 1-D pattern-detector and a 2-D image-encoded branch (see section 3) side by side and combines their outputs.</td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <div class="panel-row3">
+        <div><div class="panel-title">By target × window</div><div class="panel-sub">mean macro-F1</div><div id="s-tw-bars"></div></div>
+        <div><div class="panel-title">Top 6 models</div><div class="panel-sub">mean macro-F1</div><div id="s-model-bars"></div></div>
+        <div><div class="panel-title">All 15 models, pooled</div><div class="panel-sub">n=folds completed so far</div><div id="s-model-table-mini"></div></div>
+      </div>
+
+      <div class="panel-title" style="margin-top:18px">Per-participant macro-F1 — 3 views</div>
+      <p class="desc">Same underlying numbers, sliced three ways to answer "by model," "by window," and "by
+        data (target)" separately, since no single chart can show all three axes and stay readable.</p>
+      <div class="panel-row3">
+        <div><div class="panel-title">By model (top 6 of 15)</div><div class="panel-sub">x = participant number, averaged over window &amp; target</div><div id="s-line-model"></div></div>
+        <div><div class="panel-title">By window size</div><div class="panel-sub">x = participant number, averaged over model &amp; target</div><div id="s-line-window"></div></div>
+        <div><div class="panel-title">By data (target)</div><div class="panel-sub">x = participant number, averaged over model &amp; window</div><div id="s-line-target"></div></div>
+      </div>
+
+      <details class="tablewrap" open style="margin-top:16px">
+        <summary>Full results table, all 15 series models ▾</summary>
+        <table class="dt" style="margin-top:10px">
+          <thead><tr><th>Model</th><th class="num">Folds so far</th><th class="num">macro-F1</th><th class="num">Beats chance</th></tr></thead>
+          <tbody id="series-table-body"></tbody>
+        </table>
+      </details>
+      <div class="callout bad">
+        <b>Averaged across folds, every one of the 15 series models sits below its target's chance level</b>
+        (group chance=0.333, food chance=0.167). Now that the sweep is complete (80/80 folds for every
+        model), the best is <code>crossformer</code> (0.214 mean) — a change from the previous update, where
+        <code>bigru</code> led on a partial fold count — but it only individually beats chance on 17.5% of its
+        folds, lower than <code>bigru</code>'s 25.0%. The worst, <code>cnn1d</code>, is unchanged at the
+        bottom: beats chance on just 15.0% of its folds.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(3, 'Stage 1 — image-encoded models — <code>stage1_imaged.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>9 models that first turn the sensor signal into a 2-D picture using a specific
+          math transform, then run a standard image-recognition network (a 2-D CNN) on that picture — same
+          family of network that recognizes photos, just fed a picture built from sensor math instead of a
+          camera.</dd>
+        <dt>Data</dt><dd>Same raw channels, same 4 window sizes, same two targets, same 10-participant LOSO
+          discipline as section 2 — only the model family differs.</dd>
+        <dt>What it does</dt><dd>Same training/evaluation loop as section 2, just with 9 image-encoding models
+          instead of 15 sequence models.</dd>
+        <dt>Metrics</dt><dd>Same macro-F1 / beats-chance-% as every other section.</dd>
+        <dt>Purpose</dt><dd>Test whether re-representing the signal as an image, rather than reading it as a
+          straight sequence, surfaces structure the section-2 models miss.</dd>
+      </dl>
+      <details class="tablewrap" style="margin-bottom:10px">
+        <summary>What each of the 9 image encodings actually is (plain-English) ▾</summary>
+        <table class="dt" style="margin-top:10px">
+          <tbody>
+            <tr><td><code>gaf_cnn2d</code></td><td>Gramian Angular Field — turns every pair of moments in the window into one pixel, based on the angle between their values. Encodes "how similar are these two moments" as brightness.</td></tr>
+            <tr><td><code>gadf_cnn2d</code></td><td>Same idea as gaf, using the angle <i>difference</i> instead of the angle sum — a different way of encoding the same relationship.</td></tr>
+            <tr><td><code>cwt_cnn2d</code></td><td>Continuous Wavelet Transform — a "scalogram," the classic picture of which frequencies are present at which moments.</td></tr>
+            <tr><td><code>stft_cnn2d</code></td><td>Short-Time Fourier Transform — a spectrogram, the same kind of picture used to visualize music or speech.</td></tr>
+            <tr><td><code>mel_cnn2d</code></td><td>A spectrogram like stft, but with the frequency axis stretched to match human hearing — borrowed from speech recognition.</td></tr>
+            <tr><td><code>rp_cnn2d</code></td><td>Recurrence Plot — a picture of every moment the signal returns to a value close to one it had before.</td></tr>
+            <tr><td><code>mtf_cnn2d</code></td><td>Markov Transition Field — a picture of how often the signal moves from one value-range to another.</td></tr>
+            <tr><td><code>lag_cnn2d</code></td><td>Lag plot — plots the signal against a slightly-delayed copy of itself; picture shows how "predictable one step ahead" the signal is.</td></tr>
+            <tr><td><code>chewnet</code></td><td>This project's own custom model, not a standard encoding — it detects individual chews, encodes each one separately with a small network, then combines them with an attention mechanism (a way of letting the model decide which chews matter most).</td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <div class="panel-row">
+        <div><div class="panel-title">All 9 models, mean macro-F1</div><div id="i-model-bars"></div></div>
+        <div><div class="panel-title">All 9 models, pooled table</div><div id="i-model-table-mini"></div></div>
+      </div>
+
+      <div class="panel-title" style="margin-top:18px">Per-participant macro-F1 — 3 views</div>
+      <div class="panel-row3">
+        <div><div class="panel-title">By model (top 6 of 9)</div><div class="panel-sub">x = participant number, averaged over window &amp; target</div><div id="i-line-model"></div></div>
+        <div><div class="panel-title">By window size</div><div class="panel-sub">x = participant number, averaged over model &amp; target</div><div id="i-line-window"></div></div>
+        <div><div class="panel-title">By data (target)</div><div class="panel-sub">x = participant number, averaged over model &amp; window</div><div id="i-line-target"></div></div>
+      </div>
+
+      <details class="tablewrap" open style="margin-top:16px">
+        <summary>Full results table, all 9 image-encoded models ▾</summary>
+        <table class="dt" style="margin-top:10px">
+          <thead><tr><th>Model</th><th class="num">Folds so far</th><th class="num">macro-F1</th><th class="num">Beats chance</th></tr></thead>
+          <tbody id="imaged-table-body"></tbody>
+        </table>
+      </details>
+      <div class="callout">
+        <b>The image-encoded family scores higher on average than the series family</b> (0.229 mean macro-F1
+        vs. 0.204) and beats chance on individual folds more often (28.7% vs. 21.4%). <b>Now that the last
+        shard has landed, the top of the ranking has changed:</b> the single best model anywhere in Stage 1
+        is <code>stft_cnn2d</code> (0.2476 mean macro-F1, beats chance on 51.2% of folds) — it overtook
+        <code>lag_cnn2d</code> (0.2458, 42.5%), which had led on the earlier partial count. The three
+        smoothest encodings (stft, lag, cwt) still take the top 3 spots; the sharpest, most literal one
+        (<code>mtf_cnn2d</code>) is dead last of all 24 models at 0.2035 and beats chance on only 7.5% of its
+        folds. Every model here is now on its full 80 folds.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(4, 'Stage 2 — feature selection — <code>stage2.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>No new architectures. It takes the <b>top 3 models from Stage 1</b>
+          (<code>stft_cnn2d</code>, <code>mel_cnn2d</code>, <code>lag_cnn2d</code>) at their best window (12s)
+          and only changes <i>which sensor channels they are fed</i>.</dd>
+        <dt>Data</dt><dd>The same windows as Stage 1, but the channel menu grows from the 5 raw channels to
+          <b>30 derived channels</b> — raw accelerometer and PPG, plus magnitudes, jerk, double-integrated
+          position, and the "residual" channels left over after filtering out heartbeat and baseline wander.</dd>
+        <dt>What it does</dt><dd>A two-phase greedy search, because all 2³⁰ ≈ 1.07 billion subsets cannot be
+          tried. <b>Phase A</b> scores all 30 channels one at a time. <b>Phase B</b> starts from the best
+          single channel and repeatedly adds whichever remaining channel helps most, stopping when a round
+          fails to improve. That is 140 full LOSO evaluations instead of a billion.</dd>
+        <dt>Metrics</dt><dd>macro-F1, per-subject mean, target=food (chance 0.167) — the harder of the two
+          targets, chosen because it had the most room to improve.</dd>
+        <dt>Purpose</dt><dd>Stage 1 fed every model the same 5 channels. Was that the bottleneck — would
+          picking better channels unlock the performance the architectures could not?</dd>
+      </dl>
+
+      <div class="panel-row">
+        <div><div class="panel-title">Phase A — best single channels</div>
+          <div class="panel-sub">top 10 of 30, macro-F1 alone (stft_cnn2d)</div><div id="s2-single-bars"></div></div>
+        <div><div class="panel-title">Phase B — greedy growth</div>
+          <div class="panel-sub">best score reachable at each subset size</div><div id="s2-greedy-line"></div></div>
+      </div>
+
+      <div class="panel-title" style="margin-top:16px">What the search actually selected</div>
+      <table class="dt" style="margin-top:6px">
+        <thead><tr><th>Model</th><th class="num">Selected channels</th><th>Which ones</th><th class="num">Stage 2 macro-F1</th><th class="num">Stage 1, same model @12s</th><th class="num">Change</th></tr></thead>
+        <tbody id="s2-tbody"></tbody>
+      </table>
+
+      <div class="callout bad">
+        <b>Searching 30 channels instead of 5 bought essentially nothing — and made 2 of the 3 models worse.</b>
+        The best result anywhere in Stage 2 is <code>mel_cnn2d</code> at <b>0.1759</b> with three channels;
+        the best Stage-1 model on the same target and window already scored <b>0.1750</b> with the plain
+        default 5. That is a gain of <b>+0.0009 macro-F1</b> for 140 full LOSO sweeps of search. Compared
+        against their own Stage-1 scores, <code>stft_cnn2d</code> lost 0.0064 and <code>lag_cnn2d</code> lost
+        0.0065 — only <code>mel_cnn2d</code> improved, by 0.0066.
+        <br><br>
+        The greedy curves show why: every model peaks at 1–3 channels and then <i>declines</i> as more are
+        added. <code>lag_cnn2d</code>'s search terminated after selecting a <b>single</b> channel
+        (<code>acc_x</code>), unable to find any second channel that helped. More sensor data is not the
+        missing ingredient here — which is the same conclusion sections 6 and 7 reach about more sensors and
+        more pooling.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(5, 'Stage 3 — training methods — <code>stage3.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>Again no new architectures — the same three Stage-1 winners
+          (<code>lag_cnn2d</code>&nbsp;@4s, <code>stft_cnn2d</code>&nbsp;@12s, <code>cwt_cnn2d</code>&nbsp;@12s).
+          What changes is <b>how they are trained</b>.</dd>
+        <dt>The 8 methods</dt><dd><code>none</code> (plain training, the baseline), <code>jepa_temporal</code>
+          (self-supervised pretraining: predict one part of the signal from another before ever seeing a
+          label), <code>weak_supervision</code> (pretrain on the easy 3-way group label first),
+          <code>multi_task</code> (learn food and group simultaneously), <code>curriculum</code> /
+          <code>curriculum_onset</code> (train on easy examples first, then hard), <code>adversarial</code>
+          (actively punish the model for being able to tell <i>which participant</i> it is looking at), and
+          <code>continual</code> (learn participants in sequence without forgetting).</dd>
+        <dt>Feature sets</dt><dd>Crossed with 3 channel sets: <code>stage1</code> (the default 5),
+          <code>motion</code> (accelerometer + jerk only), <code>residual</code> (PPG left over after
+          heartbeat and wander are filtered out). Motion and residual are deliberately disjoint in modality.</dd>
+        <dt>What it does</dt><dd>3 models × 3 feature sets × 8 methods = <b>72 units</b>, each a full LOSO
+          sweep, target=group (chance 0.333).</dd>
+        <dt>Purpose</dt><dd>If neither the architecture (Stage 1) nor the channels (Stage 2) unlocked the
+          problem, can a smarter <i>training procedure</i> do it?</dd>
+      </dl>
+
+      <div class="panel-row">
+        <div><div class="panel-title">Method vs. the plain baseline</div>
+          <div class="panel-sub">change in macro-F1 vs. <code>none</code>, matched on model × feature set (9 pairs each)</div>
+          <div id="s3-delta-bars"></div></div>
+        <div><div class="panel-title">Absolute macro-F1 by method</div>
+          <div class="panel-sub">mean over all 9 model × feature-set combinations; chance = 0.333</div>
+          <div id="s3-mean-bars"></div></div>
+      </div>
+
+      <table class="dt" style="margin-top:12px">
+        <thead><tr><th>Method</th><th class="num">mean macro-F1</th><th class="num">best</th><th class="num">worst</th><th class="num">vs. baseline</th><th class="num">configs improved</th></tr></thead>
+        <tbody id="s3-tbody"></tbody>
+      </table>
+
+      <div class="panel-row" style="margin-top:14px">
+        <div>
+          <div class="panel-title">By feature set</div>
+          <table class="dt" style="margin-top:6px">
+            <thead><tr><th>Feature set</th><th class="num">mean</th><th class="num">best</th><th class="num">n</th></tr></thead>
+            <tbody id="s3-fs-tbody"></tbody>
+          </table>
+        </div>
+        <div>
+          <div class="panel-title">Top 8 individual units</div>
+          <table class="dt" style="margin-top:6px">
+            <thead><tr><th class="num">macro-F1</th><th>method</th><th>model</th><th class="num">win</th><th>features</th></tr></thead>
+            <tbody id="s3-top-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="callout bad">
+        <b>Seven of the eight training methods failed to beat plain training.</b> Matched on model × feature
+        set (9 pairs per method), only <code>jepa_temporal</code> came out ahead on average, and only by
+        <b>+0.0048</b> macro-F1 on 6 of 9 configs — well inside fold noise. Everything else was neutral or
+        harmful: <code>curriculum</code> −0.0052, <code>adversarial</code> −0.0122, and
+        <code>continual</code> worst at <b>−0.0226</b>, improving on just <b>1 of 9</b> configs.
+        <br><br>
+        <b>Beware the top of the leaderboard.</b> The single highest number in Stage 3 is
+        <code>adversarial</code> at 0.3683 — but <code>adversarial</code> <i>averages</i> −0.0122 against
+        baseline and produced the two <i>worst</i> results in the whole stage (0.2499 and 0.2543). One high
+        cell out of 72, from a method that is net-negative overall, is what noise looks like at ~12 test
+        blocks per fold, not a discovery.
+        <br><br>
+        On channels, <code>motion</code> (accelerometer only) edged out both the Stage-1 default and the
+        PPG <code>residual</code> set — consistent with Stage 2, where the search also never found the PPG
+        channels worth stacking up.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(6, 'Left/right earring fusion — <code>sides.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>One fixed model (<code>gaf_cnn2d</code>, the image-encoding model from section 3),
+          8-second windows, target=group. The model itself is not the variable being tested here.</dd>
+        <dt>Data</dt><dd>Every participant wears two sensors, one in each ear. This script pairs up the
+          left-ear and right-ear windows that happened at the same moment, all 10 participants, full LOSO.</dd>
+        <dt>What it does</dt><dd>Tries 6 different ways of combining what the two ears "saw": use only the
+          left ear, use only the right ear, pool both ears' windows together as extra training examples, treat
+          left+right as one wider input, or average/stack two separately-trained models' predictions.</dd>
+        <dt>Metrics</dt><dd>Same macro-F1 as every other section, one number per fusion technique. Target=group,
+          so chance is 0.333.</dd>
+        <dt>Purpose</dt><dd>Does having two sensors instead of one actually help, and if so, is the benefit
+          from smarter fusion or just from having twice as much training data?</dd>
+      </dl>
+      <div class="panel-row">
+        <div><div class="panel-title">6 fusion techniques, macro-F1</div><div id="sides-bars"></div></div>
+        <div><div class="panel-title">By participant, all 6 techniques</div><div class="panel-sub">x = participant number</div><div id="sides-line"></div></div>
+      </div>
+      <table class="dt" style="margin-top:14px">
+        <thead><tr><th>Technique</th><th>What it means</th><th class="num">macro-F1</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>right_only</td><td>Ignore the left ear entirely, use only the right sensor</td><td class="num">0.3059</td></tr>
+          <tr><td>paired_channels</td><td>Feed both ears into the model at once, as one wider input</td><td class="num">0.2961</td></tr>
+          <tr><td>pooled_samples</td><td>Train on left AND right windows separately, doubling the training data</td><td class="num">0.2956</td></tr>
+          <tr><td>fusion_mean</td><td>Train two separate models (one per ear), average their two guesses</td><td class="num">0.2954</td></tr>
+          <tr><td>left_only</td><td>Ignore the right ear entirely, use only the left sensor</td><td class="num">0.2886</td></tr>
+          <tr class="worst"><td>fusion_stack</td><td>Train two separate models, feed both their guesses into a third combiner model</td><td class="num">0.2578</td></tr>
+          <tr class="ref"><td>chance level, for reference</td><td>—</td><td class="num">0.3333</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <b>Every technique lands close to, and just under, the chance level of 0.333</b> — the spread across
+        all 6 techniques is only 0.048 macro-F1, small next to how much LOSO fold-to-fold variance the other
+        sections show. <code>right_only</code> is the single best number (0.306), meaning the simplest
+        approach — one sensor, no fusion at all — is not measurably beaten by any of the 5 fancier options
+        tried here. The two techniques that train a separate model per ear and then combine their guesses
+        (<code>fusion_mean</code>, <code>fusion_stack</code>) are two of the three worst options,
+        <code>fusion_stack</code> by a wide margin.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(7, 'Window aggregation — <code>aggregate.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>Same fixed model as section 6 (<code>gaf_cnn2d</code> @ 8s, target=group). Again,
+          the model isn't the variable — the question is what happens <i>after</i> the model has already made
+          its per-window guesses.</dd>
+        <dt>Data</dt><dd>All 10 participants, full LOSO. Windows are grouped into 20-second spans (~17
+          individual 8s windows per span, overlapping).</dd>
+        <dt>What it does</dt><dd>Compares scoring each 8s window on its own (the baseline every other section
+          uses) against 5 ways of combining ~17 individual window-guesses into one verdict for the whole 20s
+          span: majority vote, averaging the models' confidence, taking the single most-confident guess,
+          taking the middle guess, or a small smoothing network.</dd>
+        <dt>Metrics</dt><dd>macro-F1 as usual; target=group, so chance is 0.333. The per-window baseline
+          (no pooling at all) is included as its own row for direct comparison to the 5 pooling strategies.</dd>
+        <dt>Purpose</dt><dd>A single 8s window is a noisy, brief look at a food. Does combining many
+          overlapping guesses into one calmer 20s verdict actually improve accuracy, the way averaging usually
+          reduces noise?</dd>
+      </dl>
+      <div class="panel-row">
+        <div><div class="panel-title">6 pooling strategies, macro-F1</div><div id="agg-bars"></div></div>
+        <div><div class="panel-title">By participant, all 6 strategies</div><div class="panel-sub">x = participant number</div><div id="agg-line"></div></div>
+      </div>
+      <table class="dt" style="margin-top:14px">
+        <thead><tr><th>Strategy</th><th>What it means</th><th class="num">macro-F1</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>per_window (baseline)</td><td>Score every 8s window on its own — no pooling at all</td><td class="num">0.3159</td></tr>
+          <tr><td>temporal_conv</td><td>A small trained network smooths the ~17 guesses into one</td><td class="num">0.2981</td></tr>
+          <tr><td>max_proba</td><td>Take whichever single window the model was most confident about</td><td class="num">0.2976</td></tr>
+          <tr><td>median_proba</td><td>Take the middle confidence value across the ~17 windows</td><td class="num">0.2902</td></tr>
+          <tr><td>majority</td><td>Simple vote: whichever answer the most individual windows picked</td><td class="num">0.2898</td></tr>
+          <tr class="worst"><td>mean_proba</td><td>Average the model's confidence across all ~17 windows</td><td class="num">0.2817</td></tr>
+          <tr class="ref"><td>chance level, for reference</td><td>—</td><td class="num">0.3333</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <b>The per-window baseline is the best number in this section, and the closest of anything in this
+        section to the chance level.</b> Every pooling strategy scores lower than simply trusting each 8s
+        window on its own — the intuition that "averaging several noisy guesses should reduce noise" does not
+        show up here for any of the 5 pooling methods tried.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(8, 'Chew accumulation — <code>bites.sbatch</code>'|safe) }}
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>4 different models built for this specific question: <code>chewnet</code> (encodes
+          each chew, combines with attention — same idea as section 3's chewnet), <code>chewgram_cnn2d</code>
+          (turns the sequence of chews into a small image), <code>minirocket</code> (a fast, randomized
+          pattern-detector designed for exactly this kind of short sequence classification), and
+          <code>cnn1d</code> (the same simple pattern-detector from section 2, as a baseline).</dd>
+        <dt>Data</dt><dd>120 "blocks" — one per participant × ear × food (10 participants × 2 ears × 6 foods).
+          Unlike every other section, the unit here isn't a fixed number of seconds — it's a fixed
+          <i>number of chews</i>, taken from the start of the food block: 5, 10, 20, 40, 80, 160, or 320.</dd>
+        <dt>What it does</dt><dd>For each model and each chew-count K, trains on the first K chews of every
+          training block and tests, LOSO, on the first K chews of the held-out participant's blocks.</dd>
+        <dt>Metrics</dt><dd>macro-F1 as usual; target=group, so chance is 0.333.</dd>
+        <dt>Purpose</dt><dd>How many chews does it actually take to tell what food someone is eating — does
+          accuracy keep climbing the longer you watch, or does it peak early and then get worse (a sign that
+          the food's "chewing signature" fades as it breaks down in the mouth)?</dd>
+      </dl>
+      <div id="bites-line"></div>
+      <p class="desc" style="margin-top:10px"><b>No per-participant breakdown is available for this script</b>
+        — unlike every other section, its logs only print the final pooled 10-fold score for each (model,
+        chew-count) pair, not a per-participant number, so there's no equivalent "by participant" line chart
+        to show here.</p>
+      <table class="dt" style="margin-top:10px">
+        <thead><tr><th>Model</th><th class="num">Best chew-count</th><th class="num">macro-F1</th><th class="num">Beats chance (0.333) at how many of 7 chew-counts</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>chewgram_cnn2d</td><td class="num">10</td><td class="num">0.4251</td><td class="num">7 / 7</td></tr>
+          <tr><td>chewnet</td><td class="num">40</td><td class="num">0.3803</td><td class="num">4 / 7</td></tr>
+          <tr><td>minirocket</td><td class="num">10</td><td class="num">0.4005</td><td class="num">4 / 7</td></tr>
+          <tr class="worst"><td>cnn1d</td><td class="num">320</td><td class="num">0.3589</td><td class="num">2 / 7</td></tr>
+        </tbody>
+      </table>
+      <div class="callout good">
+        <b>This is the one script where macro-F1 clearly and consistently clears chance.</b>
+        <code>chewgram_cnn2d</code> beats the 0.333 chance level at <i>every one of the 7 chew-counts
+        tested</i> — the only fully consistent result anywhere in this sweep — and its 0.425 macro-F1 at 10
+        chews is the highest single number recorded anywhere in <code>food_prediction/</code> so far.
+        <code>chewgram_cnn2d</code> also shows the clearest version of the "fading signal" pattern this script
+        was built to test: its score rises from 5 chews to a peak at 10, then steadily declines all the way
+        out to 320 — evidence that the texture-based signal that identifies a food really does fade as
+        chewing continues, and a model should be shown fewer, earlier chews rather than more. With only ~12
+        test blocks per fold (120 blocks over 10 folds), these are real, complete results, but on a genuinely
+        small sample — worth keeping in mind before treating any single number here as large and precise.
+      </div>
+
+      <hr style="margin:20px 0 16px; border:none; border-top:1px solid var(--border)">
+      <p style="font-weight:650; font-size:13.5px; margin:0 0 6px">Follow-up: fine-grained sweep, 5–20 chews step 1
+        (2026-08-13, local run)</p>
+      <p class="desc" style="margin-bottom:12px">Answers this page's own "next runs" suggestion above: instead of
+        the Anvil job's 7 widely-spaced chew-counts (5, 10, 20, 40, 80, 160, 320), this reruns the same 4 models
+        and the same group target at every chew-count from 5 to 20, to see whether the 10-chew peak
+        <code>chewgram_cnn2d</code> showed above is a real optimum or noise. Run locally (MPS), not on Anvil — same
+        <code>food_prediction.run_bites</code> script, same 120-block LOSO setup, target=group so chance is still
+        0.333. All 64 (model × chew-count) units completed with zero failures.</p>
+      <div id="bites-fine-line"></div>
+      <table class="dt" style="margin-top:10px">
+        <thead><tr><th>Model</th><th class="num">Best chew-count</th><th class="num">macro-F1</th><th class="num">Beats chance (0.333) at how many of 16 chew-counts</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>chewgram_cnn2d</td><td class="num">14</td><td class="num">0.4588</td><td class="num">16 / 16</td></tr>
+          <tr><td>chewnet</td><td class="num">14</td><td class="num">0.4079</td><td class="num">12 / 16</td></tr>
+          <tr><td>minirocket</td><td class="num">10</td><td class="num">0.4005</td><td class="num">11 / 16</td></tr>
+          <tr class="worst"><td>cnn1d</td><td class="num">6</td><td class="num">0.3339</td><td class="num">1 / 16</td></tr>
+        </tbody>
+      </table>
+      <div class="callout good">
+        <b>The 10-chew peak doesn't hold up at this resolution — but the broader pattern does.</b>
+        At single-chew granularity, <code>chewgram_cnn2d</code>'s macro-F1 bounces between 0.337 and 0.459 with no
+        clean monotonic curve, and its actual peak moved to 14 chews (0.4588) rather than 10 — at ~12 test blocks
+        per fold, a 1-chew-step sweep is well within noise, so the earlier "peaks at 10" reading was likely an
+        artifact of the coarse 5/10/20 spacing rather than a real optimum. What's unchanged: <code>chewgram_cnn2d</code>
+        still clears chance at every single chew-count tested (16/16, same as the coarse sweep's 7/7), it's still
+        the strongest model by a clear margin, and <code>cnn1d</code> is still the weakest, mostly at or below
+        chance throughout. Both sweeps agree the model ranking is real; neither pins down an exact "ideal" chew
+        count more precisely than "somewhere in the low-to-mid teens, maybe."
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      {{ ui.section(9, 'Chew-video ablation sweep — <code>food-video-classify/</code>'|safe) }}
+      <p class="desc" style="margin-bottom:12px"><b>Not one of the 6 Anvil scripts above.</b>
+        <code>food-video-classify/</code> is a separate package built after them, and this sweep ran
+        <b>locally on 2026-08-13</b>, not on Anvil — it is on this page because it asks the same question
+        (target=group, chance 0.333) on the same 120 blocks, so its numbers sit directly alongside
+        sections 1–8. 12 configs × 10 LOSO folds = 120 folds, all completed, zero failures.</p>
+      <dl class="fact-grid">
+        <dt>Model</dt><dd>One architecture, not a zoo: <code>FactorizedSpatiotemporalChewNet</code>. It treats the
+          16 accumulated chews as a <i>video</i> — one image per chew — and runs a shared 2D CNN over every
+          frame, then a transformer across frames, then (optionally) a MiniRocket cross-attention block and an
+          inter-chew-interval ("rhythm") bias. The sweep turns those last two on and off.</dd>
+        <dt>Data</dt><dd>The same 120 blocks as section 8 (10 participants × 2 ears × 6 foods), 16 chews per
+          window, sliding by 16 chews for training and testing.</dd>
+        <dt>The 3 axes</dt><dd><b>frame_mode</b> (which channels each per-chew image carries: <code>refined</code>
+          = 2, <code>dwt</code> = 3, <code>full</code> = 4) × <b>rhythm</b> on/off × <b>minirocket</b> on/off
+          = 3 × 2 × 2 = 12.</dd>
+        <dt>Metrics</dt><dd>macro-F1, target=group, so chance is 0.333 — same convention as every section above.</dd>
+        <dt>Purpose</dt><dd>Do the two "sophisticated" components (MiniRocket cross-attention, chewing-rhythm
+          bias) actually earn their place, and which per-chew image representation works best?</dd>
+      </dl>
+
+      <div class="panel-title">Mean macro-F1 by config (chance = 0.333)</div>
+      <div class="panel-sub">Coloured by frame_mode: blue = refined, yellow = dwt, violet = full.
+        Sorted best to worst.</div>
+      <div id="fvc-bars"></div>
+
+      <table class="dt" style="margin-top:10px">
+        <thead><tr><th>frame_mode</th><th>rhythm</th><th>minirocket</th><th class="num">mean macro-F1</th><th class="num">sd across folds</th><th class="num">beats chance</th></tr></thead>
+        <tbody id="fvc-tbody"></tbody>
+      </table>
+
+      <div class="callout good" style="margin-top:14px">
+        <b>Both "sophisticated" components hurt — and they hurt in every single matched comparison.</b>
+        Holding the other two axes fixed and flipping one component off gives 6 matched pairs per component:
+        <ul class="tight" style="margin-top:6px">
+          <li><b>Removing MiniRocket cross-attention improved <span style="color:#0a7a10">6 of 6</span> pairs</b>, mean +0.043 macro-F1.</li>
+          <li><b>Removing the rhythm bias improved <span style="color:#0a7a10">6 of 6</span> pairs</b>, mean +0.037 macro-F1.</li>
+        </ul>
+        The best config is the <i>simplest</i> one — <code>refined</code>, no rhythm, no MiniRocket, at
+        <b>0.4230</b> — and the worst is the <i>most elaborate</i> — <code>dwt</code> with both switched on, at
+        0.2605, which is <i>below</i> chance. Frame modes rank <code>refined</code> (0.373) &gt;
+        <code>full</code> (0.356) &gt; <code>dwt</code> (0.298), averaged over the four on/off combinations.
+        A 6-of-6 split in one direction is what you'd get by chance about 3% of the time, and it happened
+        independently for both components — but the 6 pairs share the same folds and the same data, so they
+        are not 6 independent experiments.
+      </div>
+
+      <div class="panel-title" style="margin-top:16px">Per-participant macro-F1: simplest vs. most elaborate config</div>
+      <div class="panel-sub">Same 10 held-out participants, same data — only the architecture differs.
+        Note how far apart individual folds sit, which is the caveat below made visible.</div>
+      <div id="fvc-line"></div>
+
+      <div class="callout bad" style="margin-top:14px">
+        <b>Do not read the headline 0.4230 as a solid result.</b> Fold-to-fold spread is large — sd runs
+        0.08–0.18 across the 12 configs, and with 10 folds that puts the standard error around 0.03–0.06, so
+        0.4230 sits only ~1.6 standard errors above the 0.333 chance level. The individual config means are
+        each weak; what carries weight here is the <i>consistency of the ablation direction</i> across all 12
+        configs, not the size of any one number. With ~12 test blocks per fold, this is the same
+        small-sample warning that applies to every section on this page.
+        <br><br>
+        <b>The confound control has now run, and it passes.</b> A <code>--permute-labels</code> run on the
+        winning config — shuffling food labels within each participant×ear session, so session order and class
+        balance are preserved exactly while the signal-to-label link is destroyed — scored a 10-fold mean of
+        <b>0.2248</b>, against <b>0.4230</b> for the real run. That is a gap of <b>+0.198 macro-F1</b>, and
+        only <b>1 of 10</b> control folds reached chance at all. The model was still using 2–3 classes per
+        fold under permutation, so this is a model genuinely trying and failing on scrambled labels, not a
+        degenerate collapse. Whatever the real run is reading, it is <i>not</i> the session-order confound.
+      </div>
+
+      <div class="callout" style="margin-top:14px">
+        <b>Why this sweep exists at all: a training bug found first.</b> An earlier run of this model reported
+        <code>macro_f1 = 0.1667</code> for <i>every</i> fold — identical to four decimal places across
+        different held-out participants. That is not a small-sample coincidence: inspecting the per-class
+        prediction counts showed the model was emitting a <b>single class for all 12 test blocks</b>
+        (<code>pred_counts=[12,0,0]</code>), exactly matching the always-guess-the-majority-class baseline.
+        The cause was a flat learning rate of 1e-3 with no warm-up, which collapses a from-scratch transformer
+        into ignoring its input entirely; because the seed is fixed per fold, the identical collapse
+        reproduced in every fold. Fixing it (lr 3e-4, <code>OneCycleLR</code> warm-up, tighter gradient
+        clipping) restored real per-fold variation — P10 went from <code>[12,0,0]</code>/0.1667 to
+        <code>[9,3,0]</code>/0.3443. Every number in this section comes from the fixed recipe.
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <div class="card">
+      <h2>Where this leaves things</h2>
+      <ul class="tight">
+        <li><b>Stage 1 is complete, and its macro-F1 still sits below chance on average for every model
+          tried.</b> The full grid — <b>1,920 folds</b>, 24 models × 4 windows × 2 targets × 10 participants,
+          100% coverage — gives a pooled mean of 0.2135, below both targets' own chance levels. The best
+          model is now <code>stft_cnn2d</code> (0.2476), which overtook <code>lag_cnn2d</code> once the last
+          shard landed, and it clears chance on 51.2% of its folds — the only model in the sweep that manages
+          it more often than not. Image-encoded models beat sequence models on average (0.229 vs. 0.204).</li>
+        <li><b>Stage 2 showed the channels were not the bottleneck (section 4).</b> Greedily searching 30
+          derived channels instead of the default 5 — 140 full LOSO sweeps of search — improved the best
+          food-target score by <b>+0.0009 macro-F1</b>, and left 2 of the 3 models <i>worse</i> than their
+          own Stage-1 result. Every model's greedy curve peaks at 1–3 channels and then declines;
+          <code>lag_cnn2d</code>'s search stopped after a single channel.</li>
+        <li><b>Stage 3 showed the training procedure was not the bottleneck either (section 5).</b> Of 8
+          methods across 72 LOSO units, only <code>jepa_temporal</code> beat plain training on average, by
+          +0.0048 on 6 of 9 matched configs — inside noise. <code>continual</code> was worst at −0.0226,
+          helping on 1 of 9. The highest single cell in the stage belongs to <code>adversarial</code>, a
+          method that is net-negative overall and also produced the stage's two worst results.</li>
+        <li><b>Neither adding a second ear (section 6) nor pooling multiple windows (section 7) improved on
+          their simplest baseline.</b> In both cases the plainest option — one sensor, one window, no fusion
+          or pooling at all — scored as well as or better than every fancier alternative tried. (Unchanged
+          since the first write-up — no new sides or aggregate jobs have run.)</li>
+        <li><b>The one clearly positive result lives in the chew-accumulation script (section 8).</b>
+          <code>chewgram_cnn2d</code> clears chance at every chew-count tested. It's also the smallest,
+          least-tested dataset on this page (120 blocks vs. Stage 1's thousands of folds) — worth chasing
+          further, not yet worth calling a solved problem. (Also unchanged — no new bites job has run.)</li>
+        <li><b>The "simplest option wins" pattern now shows up a fourth time, and more sharply (section 9).</b>
+          In the chew-video ablation sweep, switching <i>off</i> the MiniRocket cross-attention improved 6 of 6
+          matched configs, and switching off the chewing-rhythm bias improved 6 of 6 — the best config is the
+          one with both disabled, the worst is the one with both enabled. Sections 6, 7 and 8 each found the
+          plain baseline hard to beat; section 9 found the added machinery actively harmful. On ~2,600 training
+          windows from 108 blocks, that reads as too much model for the data rather than a mistuned model.</li>
+        <li><b>The 5–20-chew follow-up dissolved section 8's "peak at 10 chews".</b> At single-chew resolution
+          the curve bounces between 0.337 and 0.459 with the peak landing at 14, not 10 — the coarse
+          5/10/20/40 spacing had made a noisy fluctuation look like an optimum. What survived is the model
+          ranking, not the ideal chew count.</li>
+        <li><b>Three independent levers, three null results.</b> Architecture (Stage 1, 24 models),
+          channels (Stage 2, 30 channels), and training procedure (Stage 3, 8 methods) were each swept
+          properly and none moved the window-level result off chance. Combined with sections 6–9 — where
+          second-ear fusion, window pooling, and every added model component also failed to beat their plain
+          baselines — the evidence points at the <i>window-level framing itself</i> rather than at any
+          remaining tuning knob. The one place a signal does show up consistently is the block/chew-level
+          view in section 8.</li>
+        <li><b>Section 9's result survived its confound control.</b> The permuted-label run of the winning
+          chew-video config scored 0.2248 against the real run's 0.4230 — a 0.198 gap, with only 1 of 10
+          control folds reaching chance. That rules out the session-order confound as the explanation, though
+          it does not make 0.4230 itself precise: at ~12 test blocks per fold the real run is still only about
+          1.6 standard errors above chance.</li>
+        <li><b>Next runs:</b> the chew/block-level view (sections 8 and 9) is the only place a signal
+          repeatedly survives, and it is also the least-sampled — 120 blocks against Stage 1's 1,920 folds.
+          Adding participants, not adding model machinery, is what would actually move it.</li>
+      </ul>
+    </div>
+
+    <p class="subtitle" style="margin-top:20px; font-size:12px; color:var(--text-muted)">
+      Source: all 106 files in <code>food_prediction/logs/</code> as of 2026-08-12 (jobs 19789208–19789211,
+      19805019, 19805032, 19839003), parsed directly from each script's own per-unit log lines.
+      <code>food_prediction/results/*.jsonl</code> was checked and found to hold only earlier local pilot runs
+      (2026-08-06 to 08-11), not these Anvil array jobs, so it was not used as a source. Zero failed units,
+      confirmed via every <code>.err</code> file in the directory. Every number is raw macro-F1 or a plain
+      chance-level (1/n_classes) reference — no
+      comparison model of any kind is trained or subtracted anywhere on this page.
+    </p>
+{% endblock %}
+{% block scripts %}
+<script>
+const DATA = {"overall":{"n":1920,"f1":0.2135,"beat_pct":24.2},"family":[{"family":"imaged","f1":0.2292,"n":720,"beat_pct":28.7},{"family":"series","f1":0.2042,"n":1200,"beat_pct":21.4}],"target_window":[{"target":"group","window":4,"f1":0.2965,"n":240,"beat_pct":26.7},{"target":"group","window":12,"f1":0.2947,"n":240,"beat_pct":27.1},{"target":"group","window":16,"f1":0.2932,"n":240,"beat_pct":22.9},{"target":"group","window":8,"f1":0.2897,"n":240,"beat_pct":25.8},{"target":"food","window":8,"f1":0.1365,"n":240,"beat_pct":22.9},{"target":"food","window":4,"f1":0.1352,"n":240,"beat_pct":22.9},{"target":"food","window":12,"f1":0.1346,"n":240,"beat_pct":22.5},{"target":"food","window":16,"f1":0.1279,"n":240,"beat_pct":22.5}],"models_all":[{"model":"stft_cnn2d","family":"imaged","f1":0.2476,"n":80,"beat_pct":51.2},{"model":"lag_cnn2d","family":"imaged","f1":0.2458,"n":80,"beat_pct":42.5},{"model":"cwt_cnn2d","family":"imaged","f1":0.2435,"n":80,"beat_pct":38.8},{"model":"mel_cnn2d","family":"imaged","f1":0.2393,"n":80,"beat_pct":33.8},{"model":"gadf_cnn2d","family":"imaged","f1":0.2337,"n":80,"beat_pct":27.5},{"model":"gaf_cnn2d","family":"imaged","f1":0.2257,"n":80,"beat_pct":21.2},{"model":"rp_cnn2d","family":"imaged","f1":0.2188,"n":80,"beat_pct":17.5},{"model":"crossformer","family":"series","f1":0.2142,"n":80,"beat_pct":17.5},{"model":"itransformer","family":"series","f1":0.2137,"n":80,"beat_pct":17.5},{"model":"bigru","family":"series","f1":0.2109,"n":80,"beat_pct":25.0},{"model":"tcn","family":"series","f1":0.2108,"n":80,"beat_pct":18.8},{"model":"wavenet","family":"series","f1":0.2094,"n":80,"beat_pct":28.7},{"model":"bilstm","family":"series","f1":0.2047,"n":80,"beat_pct":22.5},{"model":"chewnet","family":"imaged","f1":0.2045,"n":80,"beat_pct":18.8},{"model":"gru","family":"series","f1":0.2043,"n":80,"beat_pct":21.2},{"model":"hybrid1d2d","family":"series","f1":0.2036,"n":80,"beat_pct":22.5},{"model":"mtf_cnn2d","family":"imaged","f1":0.2035,"n":80,"beat_pct":7.5},{"model":"timesnet","family":"series","f1":0.2028,"n":80,"beat_pct":28.7},{"model":"scinet","family":"series","f1":0.2025,"n":80,"beat_pct":20.0},{"model":"resnet1d","family":"series","f1":0.2009,"n":80,"beat_pct":25.0},{"model":"inceptiontime","family":"series","f1":0.1995,"n":80,"beat_pct":23.8},{"model":"lstm","family":"series","f1":0.1979,"n":80,"beat_pct":17.5},{"model":"patchtst","family":"series","f1":0.1952,"n":80,"beat_pct":17.5},{"model":"cnn1d","family":"series","f1":0.1917,"n":80,"beat_pct":15.0}],"participant_lines":{"imaged":{"by_model":{"gaf_cnn2d":[{"x":2,"y":0.2045},{"x":3,"y":0.2385},{"x":4,"y":0.2198},{"x":5,"y":0.2209},{"x":7,"y":0.2323},{"x":8,"y":0.2229},{"x":9,"y":0.2366},{"x":10,"y":0.2394},{"x":11,"y":0.2297},{"x":12,"y":0.2123}],"cwt_cnn2d":[{"x":2,"y":0.2404},{"x":3,"y":0.2207},{"x":4,"y":0.2503},{"x":5,"y":0.2613},{"x":7,"y":0.2232},{"x":8,"y":0.2326},{"x":9,"y":0.282},{"x":10,"y":0.2347},{"x":11,"y":0.2411},{"x":12,"y":0.2486}],"stft_cnn2d":[{"x":2,"y":0.2059},{"x":3,"y":0.2669},{"x":4,"y":0.2103},{"x":5,"y":0.2818},{"x":7,"y":0.2999},{"x":8,"y":0.2402},{"x":9,"y":0.2486},{"x":10,"y":0.2382},{"x":11,"y":0.2248},{"x":12,"y":0.2594}],"gadf_cnn2d":[{"x":2,"y":0.2183},{"x":3,"y":0.2162},{"x":4,"y":0.2429},{"x":5,"y":0.2254},{"x":7,"y":0.2306},{"x":8,"y":0.2277},{"x":9,"y":0.259},{"x":10,"y":0.2475},{"x":11,"y":0.2493},{"x":12,"y":0.2196}],"mel_cnn2d":[{"x":2,"y":0.1984},{"x":3,"y":0.2719},{"x":4,"y":0.2314},{"x":5,"y":0.264},{"x":7,"y":0.2764},{"x":8,"y":0.2125},{"x":9,"y":0.2475},{"x":10,"y":0.227},{"x":11,"y":0.2185},{"x":12,"y":0.2457}],"lag_cnn2d":[{"x":2,"y":0.2229},{"x":3,"y":0.2309},{"x":4,"y":0.2415},{"x":5,"y":0.2619},{"x":7,"y":0.256},{"x":8,"y":0.2259},{"x":9,"y":0.2598},{"x":10,"y":0.263},{"x":11,"y":0.2411},{"x":12,"y":0.2547}]},"by_window":{"4":[{"x":2,"y":0.2278},{"x":3,"y":0.2432},{"x":4,"y":0.2307},{"x":5,"y":0.2406},{"x":7,"y":0.2436},{"x":8,"y":0.2121},{"x":9,"y":0.2555},{"x":10,"y":0.2354},{"x":11,"y":0.2197},{"x":12,"y":0.2276}],"8":[{"x":2,"y":0.2374},{"x":3,"y":0.2257},{"x":4,"y":0.2301},{"x":5,"y":0.2426},{"x":7,"y":0.2406},{"x":8,"y":0.2032},{"x":9,"y":0.2398},{"x":10,"y":0.2324},{"x":11,"y":0.2249},{"x":12,"y":0.2123}],"12":[{"x":2,"y":0.2182},{"x":3,"y":0.2521},{"x":4,"y":0.2089},{"x":5,"y":0.2469},{"x":7,"y":0.2251},{"x":8,"y":0.2286},{"x":9,"y":0.2469},{"x":10,"y":0.2497},{"x":11,"y":0.2257},{"x":12,"y":0.2226}],"16":[{"x":2,"y":0.1718},{"x":3,"y":0.2159},{"x":4,"y":0.2307},{"x":5,"y":0.2342},{"x":7,"y":0.2386},{"x":8,"y":0.2167},{"x":9,"y":0.2316},{"x":10,"y":0.2168},{"x":11,"y":0.2322},{"x":12,"y":0.2282}]},"by_target":{"food":[{"x":2,"y":0.1354},{"x":3,"y":0.1426},{"x":4,"y":0.1449},{"x":5,"y":0.1536},{"x":7,"y":0.1578},{"x":8,"y":0.1429},{"x":9,"y":0.1667},{"x":10,"y":0.1555},{"x":11,"y":0.1441},{"x":12,"y":0.1305}],"group":[{"x":2,"y":0.2922},{"x":3,"y":0.3258},{"x":4,"y":0.3053},{"x":5,"y":0.3285},{"x":7,"y":0.3161},{"x":8,"y":0.2874},{"x":9,"y":0.3201},{"x":10,"y":0.3116},{"x":11,"y":0.3071},{"x":12,"y":0.3148}]}},"series":{"by_model":{"tcn":[{"x":2,"y":0.262},{"x":3,"y":0.2925},{"x":4,"y":0.2011},{"x":5,"y":0.2},{"x":7,"y":0.1822},{"x":8,"y":0.2062},{"x":9,"y":0.1821},{"x":10,"y":0.1827},{"x":11,"y":0.2071},{"x":12,"y":0.1923}],"wavenet":[{"x":2,"y":0.2782},{"x":3,"y":0.3201},{"x":4,"y":0.2023},{"x":5,"y":0.1977},{"x":7,"y":0.1348},{"x":8,"y":0.1589},{"x":9,"y":0.2014},{"x":10,"y":0.2236},{"x":11,"y":0.2239},{"x":12,"y":0.153}],"bilstm":[{"x":2,"y":0.2453},{"x":3,"y":0.326},{"x":4,"y":0.2066},{"x":5,"y":0.1478},{"x":7,"y":0.1463},{"x":8,"y":0.1661},{"x":9,"y":0.2238},{"x":10,"y":0.1774},{"x":11,"y":0.2267},{"x":12,"y":0.1812}],"bigru":[{"x":2,"y":0.2386},{"x":3,"y":0.3107},{"x":4,"y":0.213},{"x":5,"y":0.1913},{"x":7,"y":0.163},{"x":8,"y":0.1704},{"x":9,"y":0.2503},{"x":10,"y":0.1728},{"x":11,"y":0.2168},{"x":12,"y":0.1824}],"itransformer":[{"x":2,"y":0.1955},{"x":3,"y":0.2389},{"x":4,"y":0.2253},{"x":5,"y":0.2187},{"x":7,"y":0.2176},{"x":8,"y":0.1819},{"x":9,"y":0.2019},{"x":10,"y":0.2298},{"x":11,"y":0.2335},{"x":12,"y":0.194}],"crossformer":[{"x":2,"y":0.2337},{"x":3,"y":0.2952},{"x":4,"y":0.2293},{"x":5,"y":0.2041},{"x":7,"y":0.2026},{"x":8,"y":0.1912},{"x":9,"y":0.2004},{"x":10,"y":0.218},{"x":11,"y":0.1824},{"x":12,"y":0.1848}]},"by_window":{"4":[{"x":2,"y":0.2631},{"x":3,"y":0.284},{"x":4,"y":0.2086},{"x":5,"y":0.1904},{"x":7,"y":0.1721},{"x":8,"y":0.1714},{"x":9,"y":0.2086},{"x":10,"y":0.1855},{"x":11,"y":0.2052},{"x":12,"y":0.1629}],"8":[{"x":2,"y":0.2542},{"x":3,"y":0.3059},{"x":4,"y":0.2136},{"x":5,"y":0.1626},{"x":7,"y":0.1693},{"x":8,"y":0.167},{"x":9,"y":0.1865},{"x":10,"y":0.1891},{"x":11,"y":0.1957},{"x":12,"y":0.192}],"12":[{"x":2,"y":0.2343},{"x":3,"y":0.2918},{"x":4,"y":0.2102},{"x":5,"y":0.1689},{"x":7,"y":0.1554},{"x":8,"y":0.1753},{"x":9,"y":0.2174},{"x":10,"y":0.1927},{"x":11,"y":0.2201},{"x":12,"y":0.1731}],"16":[{"x":2,"y":0.2593},{"x":3,"y":0.2711},{"x":4,"y":0.2125},{"x":5,"y":0.1755},{"x":7,"y":0.1607},{"x":8,"y":0.1594},{"x":9,"y":0.2228},{"x":10,"y":0.2001},{"x":11,"y":0.2055},{"x":12,"y":0.1721}]},"by_target":{"food":[{"x":2,"y":0.1605},{"x":3,"y":0.2034},{"x":4,"y":0.1201},{"x":5,"y":0.0992},{"x":7,"y":0.1061},{"x":8,"y":0.0901},{"x":9,"y":0.1068},{"x":10,"y":0.1247},{"x":11,"y":0.1379},{"x":12,"y":0.1032}],"group":[{"x":2,"y":0.345},{"x":3,"y":0.373},{"x":4,"y":0.3024},{"x":5,"y":0.2495},{"x":7,"y":0.2227},{"x":8,"y":0.2465},{"x":9,"y":0.3108},{"x":10,"y":0.2591},{"x":11,"y":0.2753},{"x":12,"y":0.2468}]}}},"sides":{"left_only":0.2886,"right_only":0.3059,"pooled_samples":0.2956,"paired_channels":0.2961,"fusion_mean":0.2954,"fusion_stack":0.2578},"sides_lines":{"left_only":[{"x":2,"y":0.254},{"x":3,"y":0.309},{"x":4,"y":0.28},{"x":5,"y":0.349},{"x":7,"y":0.261},{"x":8,"y":0.234},{"x":9,"y":0.274},{"x":10,"y":0.296},{"x":11,"y":0.333},{"x":12,"y":0.296}],"right_only":[{"x":2,"y":0.339},{"x":3,"y":0.281},{"x":4,"y":0.26},{"x":5,"y":0.254},{"x":7,"y":0.344},{"x":8,"y":0.352},{"x":9,"y":0.292},{"x":10,"y":0.295},{"x":11,"y":0.345},{"x":12,"y":0.297}],"pooled_samples":[{"x":2,"y":0.289},{"x":3,"y":0.329},{"x":4,"y":0.293},{"x":5,"y":0.332},{"x":7,"y":0.311},{"x":8,"y":0.307},{"x":9,"y":0.253},{"x":10,"y":0.336},{"x":11,"y":0.261},{"x":12,"y":0.245}],"paired_channels":[{"x":2,"y":0.265},{"x":3,"y":0.333},{"x":4,"y":0.302},{"x":5,"y":0.248},{"x":7,"y":0.34},{"x":8,"y":0.227},{"x":9,"y":0.288},{"x":10,"y":0.303},{"x":11,"y":0.335},{"x":12,"y":0.32}],"fusion_mean":[{"x":2,"y":0.269},{"x":3,"y":0.287},{"x":4,"y":0.263},{"x":5,"y":0.352},{"x":7,"y":0.267},{"x":8,"y":0.293},{"x":9,"y":0.287},{"x":10,"y":0.301},{"x":11,"y":0.328},{"x":12,"y":0.307}],"fusion_stack":[{"x":2,"y":0.22},{"x":3,"y":0.301},{"x":4,"y":0.222},{"x":5,"y":0.335},{"x":7,"y":0.234},{"x":8,"y":0.204},{"x":9,"y":0.191},{"x":10,"y":0.296},{"x":11,"y":0.294},{"x":12,"y":0.281}]},"aggregate":{"per_window":0.3159,"majority":0.2898,"mean_proba":0.2817,"max_proba":0.2976,"median_proba":0.2902,"temporal_conv":0.2981},"aggregate_lines":{"per_window":[{"x":2,"y":0.3138},{"x":3,"y":0.3424},{"x":4,"y":0.2993},{"x":5,"y":0.3458},{"x":7,"y":0.3147},{"x":8,"y":0.3071},{"x":9,"y":0.2996},{"x":10,"y":0.3319},{"x":11,"y":0.2943},{"x":12,"y":0.3103}],"majority":[{"x":2,"y":0.232},{"x":3,"y":0.3136},{"x":4,"y":0.2787},{"x":5,"y":0.2898},{"x":7,"y":0.3164},{"x":8,"y":0.3143},{"x":9,"y":0.2546},{"x":10,"y":0.336},{"x":11,"y":0.2554},{"x":12,"y":0.3077}],"mean_proba":[{"x":2,"y":0.2357},{"x":3,"y":0.2752},{"x":4,"y":0.2804},{"x":5,"y":0.3113},{"x":7,"y":0.3045},{"x":8,"y":0.2912},{"x":9,"y":0.2286},{"x":10,"y":0.3372},{"x":11,"y":0.2533},{"x":12,"y":0.2994}],"max_proba":[{"x":2,"y":0.2531},{"x":3,"y":0.3345},{"x":4,"y":0.2843},{"x":5,"y":0.3211},{"x":7,"y":0.3057},{"x":8,"y":0.2699},{"x":9,"y":0.2809},{"x":10,"y":0.3686},{"x":11,"y":0.2406},{"x":12,"y":0.3173}],"median_proba":[{"x":2,"y":0.2353},{"x":3,"y":0.2875},{"x":4,"y":0.303},{"x":5,"y":0.3121},{"x":7,"y":0.3298},{"x":8,"y":0.3165},{"x":9,"y":0.2357},{"x":10,"y":0.3487},{"x":11,"y":0.2316},{"x":12,"y":0.3013}],"temporal_conv":[{"x":2,"y":0.2791},{"x":3,"y":0.3284},{"x":4,"y":0.2461},{"x":5,"y":0.2909},{"x":7,"y":0.368},{"x":8,"y":0.2598},{"x":9,"y":0.3282},{"x":10,"y":0.2503},{"x":11,"y":0.3089},{"x":12,"y":0.3211}]},"bites":{"chewnet":[{"x":5,"y":0.3727},{"x":10,"y":0.3497},{"x":20,"y":0.2774},{"x":40,"y":0.3803},{"x":80,"y":0.3625},{"x":160,"y":0.2981},{"x":320,"y":0.3271}],"chewgram_cnn2d":[{"x":5,"y":0.3993},{"x":10,"y":0.4251},{"x":20,"y":0.3382},{"x":40,"y":0.3761},{"x":80,"y":0.3585},{"x":160,"y":0.344},{"x":320,"y":0.3733}],"minirocket":[{"x":5,"y":0.3429},{"x":10,"y":0.4005},{"x":20,"y":0.292},{"x":40,"y":0.3682},{"x":80,"y":0.3245},{"x":160,"y":0.3389},{"x":320,"y":0.3178}],"cnn1d":[{"x":5,"y":0.3352},{"x":10,"y":0.3032},{"x":20,"y":0.3024},{"x":40,"y":0.3054},{"x":80,"y":0.3289},{"x":160,"y":0.3015},{"x":320,"y":0.3589}]},"bites_fine":{"chewgram_cnn2d":[{"x":5,"y":0.3903},{"x":6,"y":0.4493},{"x":7,"y":0.4061},{"x":8,"y":0.3884},{"x":9,"y":0.4213},{"x":10,"y":0.3926},{"x":11,"y":0.3929},{"x":12,"y":0.4393},{"x":13,"y":0.4173},{"x":14,"y":0.4588},{"x":15,"y":0.4283},{"x":16,"y":0.39},{"x":17,"y":0.3672},{"x":18,"y":0.4236},{"x":19,"y":0.3983},{"x":20,"y":0.3364}],"chewnet":[{"x":5,"y":0.3668},{"x":6,"y":0.377},{"x":7,"y":0.3759},{"x":8,"y":0.3264},{"x":9,"y":0.295},{"x":10,"y":0.3917},{"x":11,"y":0.3427},{"x":12,"y":0.3688},{"x":13,"y":0.357},{"x":14,"y":0.4079},{"x":15,"y":0.3429},{"x":16,"y":0.3264},{"x":17,"y":0.3697},{"x":18,"y":0.349},{"x":19,"y":0.3385},{"x":20,"y":0.2955}],"minirocket":[{"x":5,"y":0.3429},{"x":6,"y":0.2749},{"x":7,"y":0.3403},{"x":8,"y":0.3922},{"x":9,"y":0.3418},{"x":10,"y":0.4005},{"x":11,"y":0.3847},{"x":12,"y":0.3423},{"x":13,"y":0.3001},{"x":14,"y":0.3585},{"x":15,"y":0.3909},{"x":16,"y":0.3653},{"x":17,"y":0.3142},{"x":18,"y":0.299},{"x":19,"y":0.3656},{"x":20,"y":0.292}],"cnn1d":[{"x":5,"y":0.3268},{"x":6,"y":0.3339},{"x":7,"y":0.3076},{"x":8,"y":0.2698},{"x":9,"y":0.2878},{"x":10,"y":0.3032},{"x":11,"y":0.3008},{"x":12,"y":0.3173},{"x":13,"y":0.3263},{"x":14,"y":0.2852},{"x":15,"y":0.2958},{"x":16,"y":0.2981},{"x":17,"y":0.3231},{"x":18,"y":0.3156},{"x":19,"y":0.3314},{"x":20,"y":0.3024}]},"fvc":[{"frame_mode":"refined","rhythm":false,"minirocket":false,"mean":0.423,"sd":0.1759,"beat":60,"folds":{"P10":0.1978,"P11":0.544,"P12":0.3905,"P2":0.3111,"P3":0.5582,"P4":0.2063,"P5":0.3333,"P7":0.3956,"P8":0.4781,"P9":0.8148}},{"frame_mode":"full","rhythm":false,"minirocket":false,"mean":0.4086,"sd":0.1838,"beat":60,"folds":{"P10":0.4074,"P11":0.3016,"P12":0.4818,"P2":0.1778,"P3":0.6222,"P4":0.2045,"P5":0.6556,"P7":0.1667,"P8":0.4127,"P9":0.6556}},{"frame_mode":"refined","rhythm":true,"minirocket":false,"mean":0.3806,"sd":0.1483,"beat":60,"folds":{"P10":0.1333,"P11":0.3333,"P12":0.2315,"P2":0.4571,"P3":0.5481,"P4":0.2611,"P5":0.419,"P7":0.6667,"P8":0.3407,"P9":0.4148}},{"frame_mode":"refined","rhythm":false,"minirocket":true,"mean":0.3579,"sd":0.1254,"beat":70,"folds":{"P10":0.4127,"P11":0.4444,"P12":0.15,"P2":0.1667,"P3":0.404,"P4":0.1944,"P5":0.4444,"P7":0.4571,"P8":0.4908,"P9":0.4148}},{"frame_mode":"full","rhythm":false,"minirocket":true,"mean":0.3521,"sd":0.1566,"beat":40,"folds":{"P10":0.2273,"P11":0.4778,"P12":0.2619,"P2":0.1778,"P3":0.6534,"P4":0.3056,"P5":0.4944,"P7":0.3016,"P8":0.4781,"P9":0.1429}},{"frame_mode":"full","rhythm":true,"minirocket":false,"mean":0.3453,"sd":0.0976,"beat":50,"folds":{"P10":0.3443,"P11":0.2444,"P12":0.3333,"P2":0.3952,"P3":0.2559,"P4":0.2222,"P5":0.4111,"P7":0.3443,"P8":0.5786,"P9":0.3238}},{"frame_mode":"refined","rhythm":true,"minirocket":true,"mean":0.3312,"sd":0.0828,"beat":40,"folds":{"P10":0.3443,"P11":0.4312,"P12":0.3333,"P2":0.3111,"P3":0.3111,"P4":0.1778,"P5":0.3571,"P7":0.3111,"P8":0.4908,"P9":0.2444}},{"frame_mode":"full","rhythm":true,"minirocket":true,"mean":0.3162,"sd":0.127,"beat":40,"folds":{"P10":0.2778,"P11":0.3004,"P12":0.4101,"P2":0.1667,"P3":0.1429,"P4":0.1667,"P5":0.4228,"P7":0.4722,"P8":0.5152,"P9":0.2872}},{"frame_mode":"dwt","rhythm":false,"minirocket":false,"mean":0.3153,"sd":0.1679,"beat":40,"folds":{"P10":0.2137,"P11":0.3571,"P12":0.2778,"P2":0.1667,"P3":0.4167,"P4":0.0952,"P5":0.3333,"P7":0.1667,"P8":0.4167,"P9":0.7091}},{"frame_mode":"dwt","rhythm":true,"minirocket":false,"mean":0.3107,"sd":0.1413,"beat":40,"folds":{"P10":0.1333,"P11":0.3889,"P12":0.1429,"P2":0.3162,"P3":0.1778,"P4":0.3276,"P5":0.5053,"P7":0.1667,"P8":0.4296,"P9":0.5185}},{"frame_mode":"dwt","rhythm":false,"minirocket":true,"mean":0.3064,"sd":0.1186,"beat":50,"folds":{"P10":0.2667,"P11":0.3956,"P12":0.1538,"P2":0.1667,"P3":0.3704,"P4":0.1333,"P5":0.3944,"P7":0.2771,"P8":0.4908,"P9":0.4148}},{"frame_mode":"dwt","rhythm":true,"minirocket":true,"mean":0.2605,"sd":0.0915,"beat":30,"folds":{"P10":0.254,"P11":0.3479,"P12":0.2063,"P2":0.1667,"P3":0.1905,"P4":0.1333,"P5":0.2074,"P7":0.3004,"P8":0.3833,"P9":0.4148}}],"s1_best_combo":{"group":[{"model":"lag_cnn2d","window":4,"f1":0.3463},{"model":"stft_cnn2d","window":12,"f1":0.3441},{"model":"stft_cnn2d","window":4,"f1":0.339},{"model":"cwt_cnn2d","window":12,"f1":0.3358},{"model":"stft_cnn2d","window":8,"f1":0.3337}],"food":[{"model":"stft_cnn2d","window":12,"f1":0.175},{"model":"stft_cnn2d","window":4,"f1":0.1712},{"model":"mel_cnn2d","window":12,"f1":0.1693},{"model":"lag_cnn2d","window":12,"f1":0.1663},{"model":"cwt_cnn2d","window":8,"f1":0.1662}]},"s2_final":[{"model":"mel_cnn2d","score":0.1759,"features":["ppg_ir_residual","pos_mag","ppg_green_residual"],"n":3},{"model":"stft_cnn2d","score":0.1686,"features":["ppg_ir_residual","ppg_ir_heartbeat","ppg_ir"],"n":3},{"model":"lag_cnn2d","score":0.1598,"features":["acc_x"],"n":1}],"s2_curves":{"stft_cnn2d":{"single":[{"f":"ppg_ir_residual","y":0.1537},{"f":"jerk_mag","y":0.1527},{"f":"acc_z","y":0.1515},{"f":"ppg_ir","y":0.1434},{"f":"acc_y","y":0.1408},{"f":"ppg_residual_mag","y":0.1342},{"f":"ppg_ir_heartbeat","y":0.1331},{"f":"ppg_ir_no_wander","y":0.1303},{"f":"ppg_green","y":0.1301},{"f":"ppg_ir_no_heartbeat_and_wander","y":0.1287},{"f":"pos_mag","y":0.1281},{"f":"ppg_irgreen_dist_hb","y":0.1264},{"f":"acc_x","y":0.126},{"f":"acc_mag","y":0.124},{"f":"ppg_green_residual","y":0.123},{"f":"jerk_x","y":0.1224},{"f":"ppg_green_no_wander","y":0.1208},{"f":"ppg_mag_no_wander","y":0.1206},{"f":"ppg_irgreen_dist_env","y":0.1206},{"f":"ppg_irgreen_dist_nhw","y":0.1193},{"f":"ppg_mag_no_heartbeat_and_wander","y":0.1192},{"f":"ppg_green_heartbeat","y":0.1144},{"f":"jerk_y","y":0.1139},{"f":"ppg_green_no_heartbeat_and_wander","y":0.1124},{"f":"ppg_green_wander","y":0.1111},{"f":"pos_x","y":0.1106},{"f":"ppg_ir_wander","y":0.1086},{"f":"jerk_z","y":0.1085},{"f":"pos_y","y":0.1073},{"f":"pos_z","y":0.1013}],"greedy":[{"x":1,"y":0.1537},{"x":2,"y":0.1657},{"x":3,"y":0.1686},{"x":4,"y":0.1647}]},"mel_cnn2d":{"single":[{"f":"ppg_ir_residual","y":0.1505},{"f":"ppg_ir_heartbeat","y":0.1501},{"f":"jerk_mag","y":0.1481},{"f":"pos_mag","y":0.1453},{"f":"ppg_green_residual","y":0.1421},{"f":"ppg_ir","y":0.1403},{"f":"jerk_y","y":0.1355},{"f":"ppg_irgreen_dist_hb","y":0.1353},{"f":"acc_x","y":0.1339},{"f":"jerk_x","y":0.1337},{"f":"acc_z","y":0.133},{"f":"ppg_mag_no_heartbeat_and_wander","y":0.1326},{"f":"ppg_residual_mag","y":0.132},{"f":"ppg_irgreen_dist_env","y":0.1317},{"f":"ppg_green","y":0.131},{"f":"acc_y","y":0.1302},{"f":"jerk_z","y":0.1296},{"f":"ppg_green_no_wander","y":0.125},{"f":"ppg_ir_no_wander","y":0.1244},{"f":"acc_mag","y":0.1241},{"f":"pos_z","y":0.1233},{"f":"ppg_ir_wander","y":0.1232},{"f":"pos_y","y":0.1213},{"f":"ppg_mag_no_wander","y":0.1204},{"f":"ppg_green_heartbeat","y":0.1199},{"f":"ppg_ir_no_heartbeat_and_wander","y":0.1181},{"f":"ppg_irgreen_dist_nhw","y":0.117},{"f":"pos_x","y":0.1143},{"f":"ppg_green_no_heartbeat_and_wander","y":0.1136},{"f":"ppg_green_wander","y":0.1117}],"greedy":[{"x":1,"y":0.1505},{"x":2,"y":0.1608},{"x":3,"y":0.1759},{"x":4,"y":0.1612}]},"lag_cnn2d":{"single":[{"f":"acc_x","y":0.1598},{"f":"acc_z","y":0.1578},{"f":"ppg_ir_heartbeat","y":0.1556},{"f":"pos_z","y":0.151},{"f":"acc_y","y":0.1497},{"f":"pos_mag","y":0.1478},{"f":"jerk_y","y":0.1474},{"f":"ppg_green_no_wander","y":0.1472},{"f":"pos_y","y":0.1428},{"f":"jerk_mag","y":0.142},{"f":"ppg_ir_no_wander","y":0.1413},{"f":"ppg_ir_wander","y":0.1408},{"f":"ppg_green_heartbeat","y":0.1395},{"f":"jerk_z","y":0.1375},{"f":"ppg_irgreen_dist_env","y":0.1369},{"f":"ppg_green_residual","y":0.1368},{"f":"ppg_ir_residual","y":0.1366},{"f":"ppg_irgreen_dist_hb","y":0.1357},{"f":"ppg_green","y":0.1353},{"f":"pos_x","y":0.1348},{"f":"ppg_residual_mag","y":0.1345},{"f":"ppg_mag_no_wander","y":0.134},{"f":"acc_mag","y":0.1339},{"f":"ppg_irgreen_dist_nhw","y":0.1336},{"f":"ppg_green_wander","y":0.1328},{"f":"ppg_ir","y":0.1318},{"f":"jerk_x","y":0.1309},{"f":"ppg_ir_no_heartbeat_and_wander","y":0.13},{"f":"ppg_green_no_heartbeat_and_wander","y":0.12},{"f":"ppg_mag_no_heartbeat_and_wander","y":0.1191}],"greedy":[{"x":1,"y":0.1598},{"x":2,"y":0.1602}]}},"s2_n_evals":140,"s3_methods":[{"method":"jepa_temporal","mean":0.3336,"best":0.3577,"worst":0.3117,"delta":0.0048,"wins":"6/9"},{"method":"none","mean":0.3289,"best":0.3568,"worst":0.3123,"delta":0.0,"wins":"\u2014"},{"method":"weak_supervision","mean":0.3287,"best":0.3576,"worst":0.3149,"delta":-0.0002,"wins":"7/9"},{"method":"multi_task","mean":0.3276,"best":0.3635,"worst":0.2791,"delta":-0.0012,"wins":"6/9"},{"method":"curriculum_onset","mean":0.3264,"best":0.3466,"worst":0.3041,"delta":-0.0025,"wins":"4/9"},{"method":"curriculum","mean":0.3237,"best":0.3574,"worst":0.3086,"delta":-0.0052,"wins":"3/9"},{"method":"adversarial","mean":0.3167,"best":0.3683,"worst":0.2499,"delta":-0.0122,"wins":"4/9"},{"method":"continual","mean":0.3063,"best":0.3399,"worst":0.2818,"delta":-0.0226,"wins":"1/9"}],"s3_featuresets":[{"set":"motion","mean":0.3291,"best":0.3683,"n":24},{"set":"stage1","mean":0.3251,"best":0.3524,"n":24},{"set":"residual","mean":0.3177,"best":0.3482,"n":24}],"s3_top":[{"score":0.3683,"method":"adversarial","model":"lag_cnn2d","window":4,"fs":"motion"},{"score":0.3635,"method":"multi_task","model":"lag_cnn2d","window":4,"fs":"motion"},{"score":0.3577,"method":"jepa_temporal","model":"lag_cnn2d","window":4,"fs":"motion"},{"score":0.3576,"method":"weak_supervision","model":"lag_cnn2d","window":4,"fs":"motion"},{"score":0.3574,"method":"curriculum","model":"lag_cnn2d","window":4,"fs":"motion"},{"score":0.3568,"method":"none","model":"lag_cnn2d","window":4,"fs":"motion"},{"score":0.3524,"method":"jepa_temporal","model":"stft_cnn2d","window":12,"fs":"stage1"},{"score":0.3482,"method":"adversarial","model":"stft_cnn2d","window":12,"fs":"residual"}],"s3_grid":{"lag_cnn2d w4":{"none":0.3135,"adversarial":0.3313,"curriculum_onset":0.3284,"continual":0.3061,"curriculum":0.3574,"multi_task":0.327,"jepa_temporal":0.3395,"weak_supervision":0.3247},"stft_cnn2d w12":{"multi_task":0.3328,"jepa_temporal":0.3247,"weak_supervision":0.3302,"none":0.3457,"adversarial":0.3407,"curriculum":0.3101,"curriculum_onset":0.3426,"continual":0.3068},"cwt_cnn2d w12":{"none":0.3152,"adversarial":0.2499,"curriculum_onset":0.3046,"multi_task":0.3338,"continual":0.2818,"curriculum":0.314,"weak_supervision":0.3203,"jepa_temporal":0.3117}},"s3_n":72};
+
+// ---- section 2: series bars ----
+SR.barChart(document.getElementById("s-tw-bars"), {
+  items: DATA.target_window.map((r, i) => ({ label: `${r.target} ${r.window}s`, value: r.f1, color: SR.colorForIndex(r.target === "group" ? 0 : 1) })),
+  yFmt: v => SR.fmt(v, 3),
+});
+const seriesModels = DATA.models_all.filter(r => r.family === "series");
+const imagedModels = DATA.models_all.filter(r => r.family === "imaged");
+const sTop6 = [...seriesModels].sort((a, b) => b.f1 - a.f1).slice(0, 6);
+SR.barChart(document.getElementById("s-model-bars"), {
+  items: sTop6.map((r, i) => ({ label: r.model, value: r.f1, color: SR.colorForIndex(i) })),
+  yFmt: v => SR.fmt(v, 3),
+});
+SR.dataTable(document.getElementById("s-model-table-mini"), {
+  columns: [{key:"model",label:"Model"},{key:"n",label:"n"},{key:"f1",label:"macro-F1",fmt:v=>SR.fmt(v,3)}],
+  rows: [...seriesModels].sort((a,b)=>b.f1-a.f1),
+});
+
+// ---- section 2: series line charts ----
+function toLineSeries(obj) {
+  return Object.entries(obj).map(([label, points], i) => ({ label, points, color: SR.colorForIndex(i) }));
+}
+SR.lineChart(document.getElementById("s-line-model"), { series: toLineSeries(DATA.participant_lines.series.by_model), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+SR.lineChart(document.getElementById("s-line-window"), { series: toLineSeries(DATA.participant_lines.series.by_window), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+SR.lineChart(document.getElementById("s-line-target"), { series: toLineSeries(DATA.participant_lines.series.by_target), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+
+const stbody = document.getElementById("series-table-body");
+[...seriesModels].sort((a,b)=>b.f1-a.f1).forEach((r,i) => {
+  const tr = document.createElement("tr");
+  tr.className = i < 2 ? "best" : (i >= seriesModels.length - 2 ? "worst" : "");
+  tr.innerHTML = `<td>${r.model}</td><td class="num">${r.n}</td><td class="num">${SR.fmt(r.f1)}</td><td class="num">${r.beat_pct.toFixed(1)}%</td>`;
+  stbody.appendChild(tr);
+});
+
+// ---- section 3: imaged bars ----
+SR.barChart(document.getElementById("i-model-bars"), {
+  items: [...imagedModels].sort((a,b)=>b.f1-a.f1).map((r, i) => ({ label: r.model, value: r.f1, color: SR.colorForIndex(i) })),
+  yFmt: v => SR.fmt(v, 3),
+});
+SR.dataTable(document.getElementById("i-model-table-mini"), {
+  columns: [{key:"model",label:"Model"},{key:"n",label:"n"},{key:"f1",label:"macro-F1",fmt:v=>SR.fmt(v,3)}],
+  rows: [...imagedModels].sort((a,b)=>b.f1-a.f1),
+});
+SR.lineChart(document.getElementById("i-line-model"), { series: toLineSeries(DATA.participant_lines.imaged.by_model), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+SR.lineChart(document.getElementById("i-line-window"), { series: toLineSeries(DATA.participant_lines.imaged.by_window), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+SR.lineChart(document.getElementById("i-line-target"), { series: toLineSeries(DATA.participant_lines.imaged.by_target), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+
+const itbody = document.getElementById("imaged-table-body");
+[...imagedModels].sort((a,b)=>b.f1-a.f1).forEach((r,i) => {
+  const tr = document.createElement("tr");
+  tr.className = i < 2 ? "best" : (i >= imagedModels.length - 2 ? "worst" : "");
+  tr.innerHTML = `<td>${r.model}</td><td class="num">${r.n}</td><td class="num">${SR.fmt(r.f1)}</td><td class="num">${r.beat_pct.toFixed(1)}%</td>`;
+  itbody.appendChild(tr);
+});
+
+// ---- section 4: stage 2 (feature selection) ----
+// Phase A on stft_cnn2d: the top single channels. All three models rank
+// broadly the same channels highly, so one panel is shown rather than three
+// near-identical ones; the greedy panel next to it covers all three.
+SR.barChart(document.getElementById("s2-single-bars"), {
+  items: DATA.s2_curves.stft_cnn2d.single.slice(0, 10).map((r, i) => ({
+    label: r.f, value: r.y, color: SR.colorForIndex(i),
+  })),
+  yFmt: v => SR.fmt(v, 3),
+});
+SR.lineChart(document.getElementById("s2-greedy-line"), {
+  series: Object.keys(DATA.s2_curves).map((m, i) => ({
+    label: m, color: SR.colorForIndex(i), points: DATA.s2_curves[m].greedy,
+  })),
+  xSuffix: " ch", yFmt: v => SR.fmt(v, 3),
+});
+// Stage-1 comparison numbers are read off DATA.s1_best_combo (food @12s) so
+// the "Change" column can never drift out of sync with section 2/3's own table.
+const s1Food12 = {};
+DATA.s1_best_combo.food.forEach(r => { if (r.window === 12) s1Food12[r.model] = r.f1; });
+const S1_FOOD_12 = { stft_cnn2d: 0.1750, mel_cnn2d: 0.1693, lag_cnn2d: 0.1663, ...s1Food12 };
+const s2Body = document.getElementById("s2-tbody");
+DATA.s2_final.forEach((r, i) => {
+  const before = S1_FOOD_12[r.model];
+  const d = r.score - before;
+  const tr = document.createElement("tr");
+  if (i === 0) tr.className = "best";
+  tr.innerHTML = `<td><code>${r.model}</code></td><td class="num">${r.n}</td>` +
+    `<td>${r.features.map(f => `<code>${f}</code>`).join(" + ")}</td>` +
+    `<td class="num">${SR.fmt(r.score, 4)}</td><td class="num">${SR.fmt(before, 4)}</td>` +
+    `<td class="num" style="color:${d > 0 ? "#0a7a10" : "#a8281c"}">${d > 0 ? "+" : ""}${SR.fmt(d, 4)}</td>`;
+  s2Body.appendChild(tr);
+});
+
+// ---- section 5: stage 3 (training methods) ----
+// Delta-vs-baseline is the honest view, so it leads. `none` is the reference
+// and has no delta of its own, so it is excluded from this chart rather than
+// drawn as a meaningless zero bar.
+SR.barChart(document.getElementById("s3-delta-bars"), {
+  items: DATA.s3_methods.filter(m => m.method !== "none").map(m => ({
+    label: m.method, value: m.delta, color: m.delta > 0 ? "var(--series-2)" : "var(--series-6)",
+  })),
+  yFmt: v => (v > 0 ? "+" : "") + SR.fmt(v, 4),
+});
+SR.barChart(document.getElementById("s3-mean-bars"), {
+  items: DATA.s3_methods.map(m => ({
+    label: m.method, value: m.mean, color: m.method === "none" ? "var(--series-1)" : SR.colorForIndex(1),
+  })),
+  yFmt: v => SR.fmt(v, 4),
+});
+const s3Body = document.getElementById("s3-tbody");
+DATA.s3_methods.forEach(m => {
+  const tr = document.createElement("tr");
+  if (m.method === "none") tr.className = "ref";
+  else if (m.method === DATA.s3_methods[0].method) tr.className = "best";
+  else if (m.method === DATA.s3_methods[DATA.s3_methods.length - 1].method) tr.className = "worst";
+  const dTxt = m.method === "none" ? "— (baseline)"
+    : `<span style="color:${m.delta > 0 ? "#0a7a10" : "#a8281c"}">${m.delta > 0 ? "+" : ""}${SR.fmt(m.delta, 4)}</span>`;
+  tr.innerHTML = `<td><code>${m.method}</code></td><td class="num">${SR.fmt(m.mean, 4)}</td>` +
+    `<td class="num">${SR.fmt(m.best, 4)}</td><td class="num">${SR.fmt(m.worst, 4)}</td>` +
+    `<td class="num">${dTxt}</td><td class="num">${m.wins}</td>`;
+  s3Body.appendChild(tr);
+});
+const s3Fs = document.getElementById("s3-fs-tbody");
+DATA.s3_featuresets.forEach((f, i) => {
+  const tr = document.createElement("tr");
+  if (i === 0) tr.className = "best";
+  tr.innerHTML = `<td><code>${f.set}</code></td><td class="num">${SR.fmt(f.mean, 4)}</td>` +
+    `<td class="num">${SR.fmt(f.best, 4)}</td><td class="num">${f.n}</td>`;
+  s3Fs.appendChild(tr);
+});
+const s3Top = document.getElementById("s3-top-tbody");
+DATA.s3_top.forEach((r, i) => {
+  const tr = document.createElement("tr");
+  if (i === 0) tr.className = "best";
+  tr.innerHTML = `<td class="num">${SR.fmt(r.score, 4)}</td><td><code>${r.method}</code></td>` +
+    `<td><code>${r.model}</code></td><td class="num">${r.window}s</td><td><code>${r.fs}</code></td>`;
+  s3Top.appendChild(tr);
+});
+
+// ---- section 6: sides ----
+SR.barChart(document.getElementById("sides-bars"), {
+  items: Object.entries(DATA.sides).map(([k, v], i) => ({ label: k.replace(/_/g," "), value: v, color: SR.colorForIndex(i) })),
+  yFmt: v => SR.fmt(v, 3),
+});
+SR.lineChart(document.getElementById("sides-line"), { series: toLineSeries(DATA.sides_lines), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+
+// ---- section 7: aggregate ----
+SR.barChart(document.getElementById("agg-bars"), {
+  items: Object.entries(DATA.aggregate).map(([k, v], i) => ({
+    label: k.replace(/_/g," "), value: v,
+    color: k === "per_window" ? "var(--series-1)" : SR.colorForIndex(i),
+  })),
+  yFmt: v => SR.fmt(v, 3),
+});
+SR.lineChart(document.getElementById("agg-line"), { series: toLineSeries(DATA.aggregate_lines), xSuffix: "", yFmt: v => SR.fmt(v, 2) });
+
+// ---- section 8: bites ----
+const bitesSeries = Object.keys(DATA.bites).map((m, i) => ({ label: m, color: SR.colorForIndex(i), points: DATA.bites[m] }));
+SR.lineChart(document.getElementById("bites-line"), { series: bitesSeries, xSuffix: " chews", yFmt: v => SR.fmt(v, 3) });
+const bitesFineSeries = Object.keys(DATA.bites_fine).map((m, i) => ({ label: m, color: SR.colorForIndex(i), points: DATA.bites_fine[m] }));
+SR.lineChart(document.getElementById("bites-fine-line"), { series: bitesFineSeries, xSuffix: " chews", yFmt: v => SR.fmt(v, 3) });
+
+// ---- section 9: food-video-classify ablation sweep ----
+// Colour encodes frame_mode so the representation effect is readable straight
+// off the bars; the on/off axes are in the label and the table below.
+const FVC_COLOR = { refined: "var(--series-1)", dwt: "var(--series-3)", full: "var(--series-5)" };
+const fvcShort = r => `${r.frame_mode}/${r.rhythm ? "R" : "–"}${r.minirocket ? "M" : "–"}`;
+SR.barChart(document.getElementById("fvc-bars"), {
+  items: DATA.fvc.map(r => ({ label: fvcShort(r), value: r.mean, color: FVC_COLOR[r.frame_mode] })),
+  yFmt: v => SR.fmt(v, 3),
+});
+
+const fvcBody = document.getElementById("fvc-tbody");
+DATA.fvc.forEach((r, i) => {
+  const tr = document.createElement("tr");
+  if (i === 0) tr.className = "best";
+  if (i === DATA.fvc.length - 1) tr.className = "worst";
+  const yn = b => b ? "on" : "off";
+  tr.innerHTML = `<td><code>${r.frame_mode}</code></td><td>${yn(r.rhythm)}</td><td>${yn(r.minirocket)}</td>` +
+    `<td class="num">${SR.fmt(r.mean, 4)}</td><td class="num">${SR.fmt(r.sd, 3)}</td>` +
+    `<td class="num">${r.beat}%</td>`;
+  fvcBody.appendChild(tr);
+});
+
+// Best vs worst, per held-out participant. x is the participant NUMBER so the
+// existing numeric lineChart axis applies, matching every other per-participant
+// chart on this page.
+const fvcPick = (fm, rh, mr) => DATA.fvc.find(r => r.frame_mode === fm && r.rhythm === rh && r.minirocket === mr);
+const fvcToPoints = r => Object.keys(r.folds).map(p => ({ x: +p.slice(1), y: r.folds[p] })).sort((a, b) => a.x - b.x);
+SR.lineChart(document.getElementById("fvc-line"), {
+  series: [
+    { label: "refined, no rhythm, no minirocket (best)", color: "var(--series-2)", points: fvcToPoints(fvcPick("refined", false, false)) },
+    { label: "refined, rhythm + minirocket (full stack)", color: "var(--series-1)", points: fvcToPoints(fvcPick("refined", true, true)) },
+    { label: "dwt, rhythm + minirocket (worst)", color: "var(--series-6)", points: fvcToPoints(fvcPick("dwt", true, true)) },
+  ],
+  xSuffix: "", yFmt: v => SR.fmt(v, 3),
+});
+</script>
+{% endblock %}

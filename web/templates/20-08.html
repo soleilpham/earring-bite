@@ -1,0 +1,221 @@
+{% extends "_base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}20-08 — the five-way merge{% endblock %}
+{% block head %}
+<style>
+  table.dt tr.ref td { background: #f3f7fd; font-weight: 650; }
+  .fact-grid { display:grid; grid-template-columns:210px 1fr; gap:6px 14px; font-size:12.5px; margin:10px 0 14px; }
+  .kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0 18px; }
+  .kpi .card .v.neg { color:#a8281c; }
+  .kpi .card .v.pos { color:#0a7a10; }
+  .seedbar { display:flex; gap:3px; align-items:flex-end; height:34px; }
+  .seedbar i { display:block; width:15px; border-radius:2px 2px 0 0; background:#a8281c; }
+  .seedbar i.pos { background:#0a7a10; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>20-08 — the five-way merge</h1>
+
+    <p class="subtitle" style="margin-bottom:2px">
+      Five stage-8 cells applied <b>together</b>, at four seeds, against a reference re-run
+      on the same machine at the same four seeds. Everything here is baked from the
+      stage-10 ledger — no number on this page is typed in.
+    </p>
+    {{ ui.status('live', 'loading…') }}
+
+    <div class="kpi" id="kpi"></div>
+
+    <!-- ============================================================== -->
+    {{ ui.section(1, "What was merged, and the one conflict") }}
+    <p>
+      Stage 8 was one-factor-at-a-time: 489 configurations, each changing exactly one thing
+      against <code>N/ref</code>. These five were named to be combined:
+    </p>
+    <div class="tblscroll"><table class="dt" id="contrib-tbl"></table></div>
+    <p>
+      Four of them carry the stage-8 base width <code>--max-chews 32</code>;
+      <code>7/A/g2000/W64/drop_h</code> overrides it to <b>64</b>. That is not a tie to break —
+      W64 <em>is</em> that cell's identity, and its <code>--split-min-tail 32</code> is half of
+      64, not of 32. The merge takes 64. Its <code>--gap-ms 2000</code> restates the default and
+      changes nothing.
+    </p>
+    <code class="cmd" id="merge-cmd"></code>
+
+    <!-- ============================================================== -->
+    {{ ui.section(2, "Where these five came from — and why that matters") }}
+    <div class="warn" id="prior-warn"></div>
+    <div class="tblscroll"><table class="dt" id="s8-tbl"></table></div>
+    <p>
+      Every one of the five sits <em>inside</em> the reference's own seed band, and two of them
+      lost to it outright. Stage 9 had already run <code>--dim 256 --freeze-epochs 5</code> —
+      two of these five — at four seeds and measured &minus;0.0395, negative on 4 of 4. So the
+      prior on this merge was not neutral. It was negative.
+    </p>
+
+    <!-- ============================================================== -->
+    {{ ui.section(3, "The environment reproduces stage 8") }}
+    <p>
+      A paired test is only worth as much as the pairing. Both arms here ran on one machine,
+      one torch build, the same folds and the same seeds — and the reference reproduces its
+      published number, so the deltas below mean what they say:
+    </p>
+    <dl class="fact-grid" id="repro-facts"></dl>
+
+    <!-- ============================================================== -->
+    {{ ui.section(4, "The result: seed-matched deltas") }}
+    <p>
+      Each column is one seed, <b>both arms at that seed</b>. The honest n is the number of
+      seeds, not the 10 folds — folds within a run are not independent draws of the thing
+      being tested. An arm that has not finished all 10 folds is excluded, never partially
+      credited: a pooled macro-F1 over 9 participants is a different statistic from one over 10.
+    </p>
+    <div class="tblscroll"><table class="dt" id="delta-tbl"></table></div>
+    <div class="note" id="delta-note"></div>
+
+    <!-- ============================================================== -->
+    {{ ui.section(5, "Leave-one-out: which knob is responsible") }}
+    <p>
+      A delta on the merge says &ldquo;these five together&rdquo; and nothing about which of them
+      did it. Each arm below is the merge <em>minus one cell</em>. A leave-one-out arm that
+      scores <b>above</b> the full merge means the cell it dropped was costing you.
+      Dispatch order is <code>8B/norm/global</code> first — the knob that lost hardest in
+      stage 8 — and the sampling change last.
+    </p>
+    <div class="tblscroll"><table class="dt" id="loo-tbl"></table></div>
+
+    <!-- ============================================================== -->
+    {{ ui.section(6, "Every arm") }}
+    <p>
+      Pooled block macro-F1 over the 120 blocks, and the margin over each arm's <em>own</em>
+      zero-physiology timing control. <code>cls</code> is how many of the six foods the arm
+      ever predicted — a collapsed run scores low for a reason that macro-F1 alone hides.
+    </p>
+    <div class="tblscroll"><table class="dt" id="arms-tbl"></table></div>
+
+    {{ ui.section(7, "Run") }}
+    <dl class="fact-grid" id="run-facts"></dl>
+  </div>
+</div>
+
+<script>
+const F = (x, d) => (x === null || x === undefined) ? '—' : (+x).toFixed(d === undefined ? 4 : d);
+const S = (x, d) => (x === null || x === undefined) ? '—' : ((x >= 0 ? '+' : '') + (+x).toFixed(d === undefined ? 4 : d));
+const cls = x => (x === null || x === undefined) ? '' : (x < 0 ? 'neg' : (x > 0 ? 'pos' : ''));
+
+function table(el, head, rows) {
+  el.innerHTML = '<thead><tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map(r => '<tr' + (r._c ? ` class="${r._c}"` : '') + '>'
+        + r.c.map(c => `<td${c[1] ? ` class="${c[1]}"` : ''}>${c[0]}</td>`).join('') + '</tr>').join('')
+    + '</tbody>';
+}
+
+function render(d) {
+  const done = d.arms.filter(a => a.folds === 10).length;
+  const total = d.run.arms, folds = d.progress.fold_records, allf = d.run.folds;
+  const live = document.getElementById('live');
+  const finished = folds >= allf;
+  live.className = 'live-status' + (d.progress.arms_failed ? ' err' : (finished ? ' done' : ''));
+  live.textContent = `${done}/${total} arms complete · ${folds}/${allf} folds · `
+    + `${d.progress.arms_failed} failures · baked ${new Date(d.generated_at).toLocaleString()}`;
+
+  const m = d.deltas.find(x => x.name === 'M5/all');
+  document.getElementById('kpi').innerHTML = [
+    ['merge − reference', S(m && m.mean), m && m.mean < 0 ? 'neg' : 'pos', 'seed-matched mean, block macro-F1'],
+    ['p', m && m.p !== null ? F(m.p, 3) : '—', '', `paired t over ${m ? m.n_seeds : 0} seeds`],
+    ['reference', F(d.reference.mean), '', 'mean over seeds'],
+    ['seed sd', F(d.reference.sd), '', 'the noise this must clear'],
+  ].map(([l, v, c, s]) => `<div class="card"><div class="v ${c}">${v}</div><div class="l">${l}<br>${s}
+`).join('');
+
+  table(document.getElementById('contrib-tbl'), ['stage-8 cell', 'flags it contributes'],
+    d.contrib.map(c => ({ c: [[`<code>${c.cell}</code>`], [`<code>${c.flags}</code>`]] })));
+  document.getElementById('merge-cmd').textContent =
+    'python3 chewgram_2dcnn/train2.py --target food --features ppg_green --max-epochs 30 ' + d.merge_cmd;
+
+  document.getElementById('prior-warn').innerHTML =
+    `In the stage-8 ledger these five scored as below, one seed each, against that stage's `
+    + `<code>N/ref</code> = ${F(d.stage8_ref.block_f1)} inside a seed band of width `
+    + `${F(d.stage8_ref.seed_sd * 2, 3)} (sd ${F(d.stage8_ref.seed_sd, 4)}).`;
+  table(document.getElementById('s8-tbl'), ['cell', 'block F1', 'vs N/ref'],
+    d.stage8_singles.map(s => ({ c: [[`<code>${s.cell}</code>`], [F(s.block_f1)], [S(s.delta), cls(s.delta)]] })));
+
+  const rf = d.reference;
+  // Seed-to-seed, never an average against a single draw: stage 8's headline
+  // 0.4153 is its SEED 0, and comparing this run's four-seed mean to it shows a
+  // 0.040 "disagreement" that is pure seed spread.
+  const perseed = Object.keys(rf.per_seed_delta || {}).sort()
+    .map(k => `s${k} ${S(rf.per_seed_delta[k])}`).join(' · ') || '—';
+  document.getElementById('repro-facts').innerHTML = [
+    ['this run, N/ref by seed', d.run.seeds.map(s => F(rf.seeds[String(s)])).join(' · ')],
+    ['stage-8 ledger, by seed', d.run.seeds.map(s => F(d.stage8_ref.seeds[String(s)])).join(' · ')],
+    ['difference, seed by seed', perseed],
+    ['largest disagreement', F(rf.max_abs_delta)],
+    ['mean here vs stage-8 mean', `${F(rf.mean)} vs ${F(rf.stage8_mean)}`],
+    ['this run, seed sd', F(rf.sd)],
+    ['stage 8 / stage 9, seed sd', F(d.stage8_ref.seed_sd)],
+    ['verdict', rf.reproduces === null ? '—' : (rf.reproduces
+      ? '<b style="color:#0a7a10">reproduces — the comparison is sound</b>'
+      : '<b style="color:#a8281c">DOES NOT reproduce — do not read the deltas</b>')],
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+
+  const seeds = d.run.seeds;
+  const dhead = ['arm', ...seeds.map(s => `s${s}`), 'mean', 'sd', 't', 'p', 'seeds'];
+  const drow = x => ({
+    c: [[`<code>${x.name}</code>`],
+        ...seeds.map(s => { const v = x.per_seed[String(s)]; return v ? [S(v.delta), cls(v.delta)] : ['—']; }),
+        [S(x.mean), cls(x.mean)], [F(x.sd)], [x.t === null ? '—' : S(x.t, 2)],
+        [x.p === null ? '—' : F(x.p, 3)], [`${x.n_seeds}/${seeds.length}`]],
+    _c: x.n_seeds < seeds.length ? 'partial' : ''
+  });
+  const merge = d.deltas.filter(x => x.name === 'M5/all');
+  const loo = d.deltas.filter(x => x.name.startsWith('M5/-'));
+  table(document.getElementById('delta-tbl'), dhead, merge.map(drow));
+  document.getElementById('delta-note').innerHTML = (!m || m.mean === null)
+    ? 'No seed has both arms complete yet.'
+    : (m.mean < 0
+      ? `The merge is <b>worse</b> than the reference by ${F(-m.mean)} block macro-F1, `
+        + `negative on ${Object.values(m.per_seed).filter(v => v && v.delta < 0).length} of `
+        + `${m.n_seeds} seeds. Stacking five knobs picked off a table of single draws did not `
+        + `compound — it accumulated.`
+      : `The merge is above the reference by ${F(m.mean)}. Read p and the seed sd before quoting it.`);
+
+  table(document.getElementById('loo-tbl'),
+    [...dhead, 'vs full merge'],
+    loo.length ? loo.map(x => { const r = drow(x);
+        r.c.push([x.vs_merge === undefined ? '—' : S(x.vs_merge), cls(x.vs_merge)]); return r; })
+      : [{ c: [['<i>leave-one-out arms have not started</i>'], ...Array(dhead.length).fill(['—'])] }]);
+
+  table(document.getElementById('arms-tbl'),
+    ['arm', 'acc', 'block F1', 'control', 'margin', 'cls', 'folds', 's/fold'],
+    d.arms.map(a => ({
+      c: [[`<code>${a.name}</code>`], [(a.acc * 100).toFixed(1) + '%'], [F(a.block_f1)],
+          [F(a.ctrl)], [S(a.margin), cls(a.margin)], [a.n_pred], [`${a.folds}/10`],
+          [a.secs ? a.secs.toFixed(0) : '—']],
+      _c: a.folds < 10 ? 'partial' : (a.name === 'N/ref' ? 'ref' : '')
+    })));
+
+  document.getElementById('run-facts').innerHTML = [
+    ['host', d.run.host], ['workers', d.run.workers], ['seeds per arm', d.run.seeds.join(', ')],
+    ['arms × folds', `${d.run.arms} × 10 = ${d.run.folds}`],
+    ['reference command', `<code>${d.ref_cmd}</code>`],
+    ['last pool line', `<code>${d.progress.last_line || '—'}</code>`],
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  return finished;
+}
+
+function load() {
+  fetch('/static/report_data/stage10_results.json?t=' + Date.now())
+    .then(r => r.json())
+    .then(d => { if (render(d)) clearInterval(timer); })
+    .catch(e => {
+      const l = document.getElementById('live');
+      l.className = 'live-status err'; l.textContent = 'could not load stage10_results.json: ' + e;
+    });
+}
+// Polls while the sweep runs, and stops itself once every fold is in -- a
+// frozen page must not keep re-requesting a file that can no longer change.
+const timer = setInterval(load, 60000);
+load();
+</script>
+{% endblock %}

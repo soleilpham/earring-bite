@@ -1,0 +1,207 @@
+{% extends "_base.html" %}
+{% block title %}Feature graph — every knob, every value{% endblock %}
+{% block head %}
+<style>
+  .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:14px 0 8px;
+    padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-1); }
+  .controls label { font-size:11.5px; color:var(--text-secondary); display:flex; align-items:center; gap:6px; }
+  .controls select, .controls input[type=search] { font-size:12px; padding:4px 7px; border:1px solid var(--grid);
+    border-radius:6px; background:var(--surface-2); color:var(--text-primary); }
+  .controls .cnt { margin-left:auto; font-size:11.5px; color:var(--text-muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:16px; margin-top:14px; }
+  .card { border:1px solid var(--border); border-radius:9px; background:var(--surface-1); padding:11px 12px 8px; }
+  .card h3 { margin:0 0 1px; font-size:12.5px; font-weight:650; color:var(--text-primary); }
+  .card .sub { font-size:10.5px; color:var(--text-muted); margin-bottom:6px; }
+  .card svg { display:block; width:100%; height:auto; overflow:visible; }
+  .lg { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:5px; font-size:10px; color:var(--text-muted); }
+  .lg i { display:inline-block; width:9px; height:2.5px; border-radius:2px; vertical-align:2px; margin-right:4px; }
+  text { font-family:inherit; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Feature graph — every knob, every value</h1>
+    <p class="subtitle" style="margin-bottom:2px">
+      For each setting ever varied in <code>chewgram_2dcnn</code>, the <b>median margin over the
+      timing-only control</b> at each value it has been run at. Built from
+      <span id="h-cfg">—</span> complete 10-fold LOSO configurations in the ledger.
+    </p>
+
+    <div class="warn">
+      <b>These are marginals, not experiments.</b> Every other setting is free to vary inside each
+      group, so a curve says "across everything run so far, how did these values compare" — not
+      "what happens if I change this one knob". The search was not balanced: every
+      <code>bursts32</code> run is also a 2-D-front run, because that is the order the work
+      happened in, so the two effects are entangled in the combined curve.
+      <b>Use “split by”</b> to hold the big confound fixed and see whether a shape survives.
+    </div>
+
+    <div class="note">
+      <b>Why margin and not block F1.</b> The control is a logistic regression on two timing
+      features with no physiology, refitted per fold, and it <i>moves with the sampling scheme</i> —
+      <span id="h-ctrl">—</span> across these configurations. A knob that changes the tiling
+      (<code>max_chews</code>, <code>gap_ms</code>, <code>n_chews</code>,
+      <code>burst_split</code>) moves the bar and the score together, so only the margin is
+      comparable. <b>Median, not mean</b>, because these groups contain collapsed runs that score
+      0.0476, and one of those drags a mean far more than it tells you about the knob.
+    </div>
+
+    <div class="controls">
+      <label>split by
+        <select id="c-split"></select>
+      </label>
+      <label>min configs per point
+        <select id="c-min"><option>1</option><option selected>2</option><option>3</option><option>5</option></select>
+      </label>
+      <label><input type="checkbox" id="c-ordered" checked> ordered knobs</label>
+      <label><input type="checkbox" id="c-cat" checked> categorical knobs</label>
+      <input type="search" id="c-find" placeholder="filter knobs — e.g. contrastive, augment, seg">
+      <span class="cnt" id="c-count"></span>
+    </div>
+
+    <p class="hint" style="font-size:11.5px;color:var(--text-muted);margin:6px 0 0">
+      <b>Reading a card:</b> the dot is the <b>median</b> margin and the number above it is <b>n</b>,
+      how many configurations sit behind that value. The darker band (or thick whisker) is the
+      <b>interquartile range</b>; the pale band (or thin capped whisker) is the <b>full min–max</b>
+      across those configurations. Where the pale band dwarfs the movement of the line, the knob
+      has been sampled rather than measured.
+    </p>
+    <div class="grid" id="grid"></div>
+
+    <p class="footnote" style="margin-top:20px">
+      Every point is labelled with <b>n</b>, the number of complete configurations behind it. A
+      median over two configurations is not a measurement, and several values have exactly that —
+      the “min configs per point” control raises the floor. Baked by
+      <code>web/bake_feature_graph.py</code> into
+      <code>static/report_data/feature_graph.json</code> from every <code>result*/</code> ledger;
+      nothing is computed at request time. A knob is only counted where it is <i>active</i> — the
+      ledger stores 0 for settings that do not apply to a run, and before that guard the NT-Xent
+      temperature axis carried all 456 non-contrastive runs at x=0.
+      <span id="stamp"></span>
+    </p>
+{% endblock %}
+{% block scripts %}
+<script>
+const PAL = ["#2a78d6","#008300","#a8281c","#7b4fbf","#c47b00","#0f8b8d","#c2185b","#5d6d7e"];
+const F = (x,n=3) => (x===null||x===undefined||Number.isNaN(x)) ? "—" : Number(x).toFixed(n);
+const esc = SR.esc;   // was a third local copy of the same escaper
+let DATA = null;
+
+function chart(sv, lines, ordered) {
+  const W = 330, H = 150, ML = 44, MR = 10, MT = 8, MB = 30;
+  const iw = W-ML-MR, ih = H-MT-MB;
+  // shared x domain across the split's lines, so they are comparable
+  const cats = [];
+  for (const l of lines) for (const p of l.points) if (!cats.some(c=>c.label===p.label)) cats.push(p);
+  if (ordered) cats.sort((a,b)=> (typeof a.v==="number"&&typeof b.v==="number") ? a.v-b.v : String(a.v).localeCompare(String(b.v)));
+  const xs = new Map(cats.map((c,i)=>[c.label, cats.length===1?iw/2:(i*iw/(cats.length-1))]));
+  let lo=Infinity, hi=-Infinity;
+  for (const l of lines) for (const p of l.points) { lo=Math.min(lo,p.min,p.q1,p.median); hi=Math.max(hi,p.max,p.q3,p.median); }
+  lo=Math.min(lo,0); hi=Math.max(hi,0);
+  const pad=(hi-lo)*0.12||0.02; lo-=pad; hi+=pad;
+  const Y = v => MT + ih - (v-lo)/(hi-lo)*ih;
+
+  let g = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  // y grid + labels
+  const ticks=4;
+  for (let i=0;i<=ticks;i++){
+    const v = lo + (hi-lo)*i/ticks, y = Y(v);
+    g += `<line x1="${ML}" x2="${ML+iw}" y1="${y}" y2="${y}" stroke="var(--grid)" stroke-width="1"/>`;
+    g += `<text x="${ML-6}" y="${y+3}" text-anchor="end" font-size="8.5" fill="var(--text-muted)">${v>0?"+":""}${v.toFixed(2)}</text>`;
+  }
+  // zero line = "matches the control"
+  if (lo<0 && hi>0) {
+    g += `<line x1="${ML}" x2="${ML+iw}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="3 3"/>`;
+    g += `<text x="${ML+iw}" y="${Y(0)-3}" text-anchor="end" font-size="8" fill="var(--text-muted)">= control</text>`;
+  }
+  // x labels
+  for (const c of cats) {
+    const x = ML + xs.get(c.label);
+    g += `<text x="${x}" y="${MT+ih+12}" text-anchor="middle" font-size="8.5" fill="var(--text-muted)">${esc(c.label).slice(0,9)}</text>`;
+  }
+  lines.forEach((l,li)=>{
+    const col = PAL[li%PAL.length];
+    const pts = l.points.slice().sort((a,b)=> xs.get(a.label)-xs.get(b.label));
+    if (ordered && pts.length>1) {
+      // Outer band = full min..max across the configurations at each value;
+      // inner band = IQR. Two bands rather than one because the spread here is
+      // the point: a knob whose range dwarfs the movement of its median has not
+      // been measured, it has been sampled.
+      const hiL = pts.map(p=>`${ML+xs.get(p.label)},${Y(p.max)}`).join(" ");
+      const loL = pts.slice().reverse().map(p=>`${ML+xs.get(p.label)},${Y(p.min)}`).join(" ");
+      g += `<polygon points="${hiL} ${loL}" fill="${col}" opacity="0.06"/>`;
+      const up = pts.map(p=>`${ML+xs.get(p.label)},${Y(p.q3)}`).join(" ");
+      const dn = pts.slice().reverse().map(p=>`${ML+xs.get(p.label)},${Y(p.q1)}`).join(" ");
+      g += `<polygon points="${up} ${dn}" fill="${col}" opacity="0.16"/>`;
+      g += `<polyline points="${pts.map(p=>`${ML+xs.get(p.label)},${Y(p.median)}`).join(" ")}"
+             fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+    }
+    for (const p of pts) {
+      const x=ML+xs.get(p.label), y=Y(p.median);
+      if (!ordered) {
+        g += `<line x1="${x}" x2="${x}" y1="${Y(p.min)}" y2="${Y(p.max)}" stroke="${col}" stroke-width="1" opacity=".30"/>`
+           + `<line x1="${x-3}" x2="${x+3}" y1="${Y(p.max)}" y2="${Y(p.max)}" stroke="${col}" stroke-width="1" opacity=".30"/>`
+           + `<line x1="${x-3}" x2="${x+3}" y1="${Y(p.min)}" y2="${Y(p.min)}" stroke="${col}" stroke-width="1" opacity=".30"/>`
+           + `<line x1="${x}" x2="${x}" y1="${Y(p.q1)}" y2="${Y(p.q3)}" stroke="${col}" stroke-width="3" opacity=".45"/>`;
+      }
+      g += `<circle cx="${x}" cy="${y}" r="${Math.min(5, 2.5+Math.log10(p.n+1)*1.6)}" fill="${col}" stroke="var(--surface-1)" stroke-width="1.5">`
+         + `<title>${esc(l.level)} · ${esc(p.label)}\nmedian margin ${p.median>0?"+":""}${F(p.median,4)}`
+         + `\nIQR ${F(p.q1,4)} to ${F(p.q3,4)}  ·  range ${F(p.min,4)} to ${F(p.max,4)}\nn = ${p.n} configurations</title></circle>`;
+      g += `<text x="${x}" y="${y-7}" text-anchor="middle" font-size="7.5" fill="var(--text-muted)">${p.n}</text>`;
+    }
+  });
+  return g + `</svg>`;
+}
+
+function draw() {
+  const split = document.getElementById("c-split").value;
+  const minN  = +document.getElementById("c-min").value;
+  const q     = document.getElementById("c-find").value.trim().toLowerCase();
+  const wantO = document.getElementById("c-ordered").checked;
+  const wantC = document.getElementById("c-cat").checked;
+  const host  = document.getElementById("grid");
+  let shown = 0, html = "";
+  for (const s of DATA.series) {
+    if (s.ordered && !wantO) continue;
+    if (!s.ordered && !wantC) continue;
+    if (q && !(s.key+" "+s.label).toLowerCase().includes(q)) continue;
+    let lines = (s.splits[split] || s.splits["none"] || [])
+      .map(l => ({level:l.level, points:l.points.filter(p=>p.n>=minN)}))
+      .filter(l => l.points.length >= 2);
+    if (!lines.length) continue;
+    shown++;
+    const nTot = lines.reduce((a,l)=>a+l.points.reduce((b,p)=>b+p.n,0),0);
+    const multi = lines.length > 1;
+    html += `<div class="card"><h3>${esc(s.label)}</h3>`
+          + `<div class="sub"><code>${esc(s.key)}</code> · ${lines[0].points.length} values`
+          + ` · ${nTot} configs${multi?` · ${lines.length} lines`:""}</div>`
+          + chart(null, lines, s.ordered)
+          + (multi ? `<div class="lg">` + lines.map((l,i)=>
+              `<span><i style="background:${PAL[i%PAL.length]}"></i>${esc(l.level)}</span>`).join("") + `</div>` : "")
+          + `</div>`;
+  }
+  host.innerHTML = html || `<p style="color:var(--text-muted);font-size:12.5px">
+    No knob has two values with at least ${minN} configurations under this filter.</p>`;
+  document.getElementById("c-count").textContent = `${shown} of ${DATA.series.length} knobs`;
+}
+
+fetch(`/static/report_data/feature_graph.json?t=${Date.now()}`, {cache:"no-store"})
+  .then(r=>r.json()).then(d=>{
+    DATA = d;
+    document.getElementById("h-cfg").textContent = d.n_configs;
+    document.getElementById("h-ctrl").textContent =
+      `${F(d.overall.ctrl_min,4)} to ${F(d.overall.ctrl_max,4)}`;
+    document.getElementById("c-split").innerHTML =
+      d.splits.map(s=>`<option value="${s.key}">${esc(s.label)}</option>`).join("");
+    for (const id of ["c-split","c-min","c-ordered","c-cat"])
+      document.getElementById(id).onchange = draw;
+    document.getElementById("c-find").oninput = draw;
+    document.getElementById("stamp").textContent =
+      " Baked " + d.generated_at.replace("T"," ").slice(0,19) + " UTC.";
+    draw();
+  })
+  .catch(e=>{ document.getElementById("grid").innerHTML =
+    `<p style="color:#a8281c;font-size:12.5px">could not load feature_graph.json (${e}) —
+     run <code>python3 web/bake_feature_graph.py</code></p>`; });
+</script>
+{% endblock %}

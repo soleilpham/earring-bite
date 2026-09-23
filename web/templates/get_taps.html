@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Audio Forensics — Eating Detection</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:Menlo,Consolas,monospace;font-size:12px;
+     display:flex;flex-direction:column;height:100vh;overflow:hidden}
+a{color:#79c0ff;text-decoration:none}a:hover{text-decoration:underline}
+
+.topbar{flex-shrink:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+        padding:5px 10px 5px 44px;background:#161b22;border-bottom:1px solid #30363d}
+.topbar select,.topbar button,.topbar input[type=range]{
+  background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:4px;
+  padding:3px 8px;cursor:pointer;font-family:inherit;font-size:11px}
+.topbar button:hover:not(:disabled){background:#1f6feb;border-color:#388bfd}
+.topbar button:disabled{opacity:.4;cursor:default}
+.topbar button.danger{background:#da3633;border-color:#da3633}
+.topbar button.danger:hover{background:#f85149}
+.readout{font-size:11px;color:#e3b341;font-variant-numeric:tabular-nums;min-width:56px}
+#status{font-size:11px;color:#8b949e}
+.s-ok{color:#3fb950}.s-err{color:#f85149}.s-load{color:#f0883e}
+
+.workspace{flex:1;display:flex;overflow:hidden;min-height:0}
+
+/* ── sidebar ─────────────────────────────────────────────────────────────── */
+.sidebar{width:190px;flex-shrink:0;background:#161b22;border-right:1px solid #30363d;
+         display:flex;flex-direction:column;overflow:hidden}
+.shdr{flex-shrink:0;font-size:10px;color:#8b949e;text-transform:uppercase;
+      letter-spacing:.08em;padding:6px 8px 4px;border-bottom:1px solid #30363d}
+#food-list{flex:1;overflow-y:auto;padding:4px}
+.fi{padding:4px 6px;margin-bottom:2px;border-radius:4px;border:1px solid #21262d;
+    cursor:pointer;border-left:3px solid #484f58;transition:background .1s}
+.fi:hover,.fi.active{background:#1c2128}
+.fi.has-taps{border-left-color:#3fb950}.fi.active{border-color:#388bfd}
+.fi-name{font-size:11px;color:#c9d1d9}.fi-meta{font-size:10px;color:#484f58;margin-top:1px}
+
+/* ── main ────────────────────────────────────────────────────────────────── */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:0}
+
+/* waveform overview strip */
+#wf-wrap{flex-shrink:0;position:relative;height:58px;background:#0d1117;
+         border-bottom:1px solid #21262d;cursor:crosshair}
+#wf-canvas,#wf-overlay{position:absolute;inset:0;width:100%;height:100%}
+
+/* view-bar */
+#view-bar{flex-shrink:0;display:flex;align-items:center;gap:5px;flex-wrap:wrap;
+          padding:4px 10px;background:#0d1117;border-bottom:1px solid #21262d}
+.vbtn{background:#21262d;color:#8b949e;border:1px solid #30363d;border-radius:4px;
+      padding:2px 9px;cursor:pointer;font-family:inherit;font-size:11px;
+      transition:background .12s,color .12s,border-color .12s}
+.vbtn:hover{background:#1c2128;color:#e6edf3}
+.vbtn.active{background:#1f6feb;border-color:#388bfd;color:#e6edf3}
+.vsep{color:#30363d;padding:0 2px;user-select:none}
+
+/* ── 4-panel analysis grid ───────────────────────────────────────────────── */
+#analysis-grid{
+  flex:1;display:grid;
+  grid-template-columns:1fr 1fr;
+  grid-template-rows:1fr 1fr;
+  gap:1px;background:#21262d;
+  min-height:0;overflow:hidden}
+.a-panel{position:relative;background:#0d1117;overflow:hidden;min-width:0;min-height:0}
+.a-panel canvas{position:absolute;inset:0;width:100%;height:100%}
+.a-panel canvas.bg{image-rendering:pixelated}
+.a-panel canvas.ov{pointer-events:none;image-rendering:auto}
+.panel-lbl{position:absolute;top:3px;right:5px;font-size:9px;
+           color:rgba(139,148,158,.5);pointer-events:none;z-index:2}
+
+/* tap controls bar */
+.controls{flex-shrink:0;display:flex;align-items:center;gap:5px;
+          padding:4px 10px;background:#161b22;border-top:1px solid #30363d;flex-wrap:wrap}
+.tap-item{display:flex;align-items:center;gap:4px;padding:3px 6px;
+          background:#0d1117;border:1px solid #21262d;border-radius:3px;
+          font-variant-numeric:tabular-nums}
+.tap-t{flex:1;font-size:11px;color:#e3b341}
+.tap-del{background:none;border:none;color:#484f58;cursor:pointer;font-size:13px;
+         padding:0 2px;line-height:1}.tap-del:hover{color:#f85149}
+
+/* ── right panel ─────────────────────────────────────────────────────────── */
+.rpanel{width:296px;flex-shrink:0;background:#0d1117;border-left:1px solid #21262d;
+        display:flex;flex-direction:column;overflow-y:auto}
+.rp-sec{padding:7px 10px;border-bottom:1px solid #21262d}
+.rp-hdr{font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:.08em;
+        margin-bottom:5px;display:flex;justify-content:space-between;align-items:center}
+.rp-hdr span{font-size:9px;color:#484f58;text-transform:none;letter-spacing:0}
+/* compact param row */
+.pr{display:grid;grid-template-columns:5.5em 1fr 3.8em;
+    align-items:center;gap:5px;margin-bottom:4px}
+.pr:last-child{margin-bottom:0}
+.pr label{font-size:10px;color:#6e7681}
+.pr input[type=range]{width:100%;height:2px;cursor:pointer;accent-color:#388bfd;padding:0}
+.pval{font-size:10px;color:#e3b341;text-align:right;font-variant-numeric:tabular-nums}
+.pval.dim{color:#484f58}
+/* tip box */
+.hint{font-size:10px;color:#484f58;line-height:1.55}
+.kbd{background:#21262d;border:1px solid #30363d;border-radius:3px;
+     padding:0 4px;font-size:10px}
+/* tap list */
+#tap-list{display:flex;flex-direction:column;gap:2px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <label style="font-size:11px;color:#8b949e">Food:</label>
+  <select id="sel-food" style="max-width:250px"><option value="">— select —</option></select>
+  <button id="btn-load" onclick="loadFood()">Load</button>
+  <button id="btn-back" onclick="nudge(-5)" disabled title="back 5 s">⏪ Back 5s</button>
+  <button id="btn-play" onclick="togglePlay()" disabled>▶ Play</button>
+  <button id="btn-fwd"  onclick="nudge(+5)" disabled title="forward 5 s">Next 5s ⏩</button>
+  <span class="readout" id="readout">—</span>
+  <label style="font-size:11px;color:#8b949e">Speed:</label>
+  <select id="sel-speed" onchange="setSpeed(+this.value)" style="width:68px">
+    <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+    <option value="0.75">0.75×</option><option value="1" selected>1×</option>
+    <option value="1.5">1.5×</option><option value="2">2×</option>
+  </select>
+  <label style="font-size:11px;color:#8b949e">Vol:</label>
+  <input type="range" min="0" max="1" step="0.05" value="1" style="width:56px;padding:0;cursor:pointer"
+         oninput="aud.volume=+this.value">
+  <span id="status" class="s-load">ready</span>
+</div>
+
+<div class="workspace">
+
+  <!-- sidebar -->
+  <div class="sidebar">
+    <div class="shdr">Sessions</div>
+    <div id="food-list"><div style="color:#484f58;font-size:11px;padding:8px">Loading…</div></div>
+  </div>
+
+  <!-- main -->
+  <div class="main">
+
+    <!-- full-file waveform overview -->
+    <div id="wf-wrap">
+      <canvas id="wf-canvas"></canvas>
+      <canvas id="wf-overlay"></canvas>
+    </div>
+
+    <!-- view selector -->
+    <div id="view-bar">
+      <span style="font-size:10px;color:#484f58;text-transform:uppercase;letter-spacing:.08em">Layout</span>
+      <button class="vbtn active" id="btn-vg"     onclick="setLayout('grid')">2×2</button>
+      <button class="vbtn"        id="btn-vspec"  onclick="setLayout('spec')">Spectrogram</button>
+      <button class="vbtn"        id="btn-vamp"   onclick="setLayout('amp')">Amplitude</button>
+      <button class="vbtn"        id="btn-vchroma"onclick="setLayout('chroma')">Chromagram</button>
+      <button class="vbtn"        id="btn-vcepst" onclick="setLayout('cepst')">Cepstrogram</button>
+      <span class="vsep">│</span>
+      <span style="font-size:11px;color:#8b949e">Zoom</span>
+      <select id="sel-win" onchange="setWinLen(+this.value)" style="width:62px">
+        <option value="2">2 s</option><option value="5" selected>5 s</option>
+        <option value="10">10 s</option><option value="30">30 s</option>
+        <option value="60">60 s</option>
+      </select>
+      <span class="vsep">│</span>
+      <span style="font-size:11px;color:#8b949e">Mask&lt;</span>
+      <input type="range" id="thresh-slider" min="0" max="80" step="1" value="40"
+             style="width:80px;padding:0;cursor:pointer" oninput="onThreshold(this.value)">
+      <span id="thresh-lbl" style="font-size:11px;color:#e3b341;min-width:46px;font-variant-numeric:tabular-nums">-40 dB</span>
+    </div>
+
+    <!-- 4-panel analysis grid -->
+    <div id="analysis-grid">
+      <div class="a-panel" id="panel-spec">
+        <canvas class="bg" id="cv-spec-bg"></canvas>
+        <canvas class="ov" id="cv-spec-ov"></canvas>
+        <div class="panel-lbl">Spectrogram</div>
+      </div>
+      <div class="a-panel" id="panel-amp">
+        <canvas class="bg" id="cv-amp-bg"></canvas>
+        <canvas class="ov" id="cv-amp-ov"></canvas>
+        <div class="panel-lbl">Amplitude</div>
+      </div>
+      <div class="a-panel" id="panel-chroma">
+        <canvas class="bg" id="cv-chroma-bg"></canvas>
+        <canvas class="ov" id="cv-chroma-ov"></canvas>
+        <div class="panel-lbl">Chromagram</div>
+      </div>
+      <div class="a-panel" id="panel-cepst">
+        <canvas class="bg" id="cv-cepst-bg"></canvas>
+        <canvas class="ov" id="cv-cepst-ov"></canvas>
+        <div class="panel-lbl">Cepstrogram</div>
+      </div>
+    </div>
+
+    <!-- tap controls -->
+    <div class="controls">
+      <button id="btn-add"   onclick="addTapAtCursor()" disabled>✚ Add Tap <span class="kbd">T</span></button>
+      <button id="btn-sel"   onclick="toggleSelect()" disabled>⇱ Select Tap</button>
+      <button id="btn-undo"  onclick="undoLastTap()"    disabled>↩ Undo</button>
+      <button id="btn-clear" onclick="clearAllTaps()" class="danger" disabled>✕ Clear <span class="kbd">C</span></button>
+      <div style="flex:1"></div>
+      <button onclick="saveTaps()" id="btn-save" disabled
+              style="background:#1f6feb;border-color:#388bfd">💾 Save taps <span class="kbd">S</span></button>
+      <span id="save-status" style="font-size:11px;color:#8b949e"></span>
+    </div>
+  </div><!-- /main -->
+
+  <!-- ── right panel: processing chain + tap list ───────────────────────── -->
+  <div class="rpanel">
+
+    <!-- FILTERS -->
+    <div class="rp-sec">
+      <div class="rp-hdr">Filters
+        <span>HP → LP</span>
+      </div>
+      <div class="pr">
+        <label>HP cutoff</label>
+        <input type="range" id="p-hp" min="0" max="6000" step="10" value="0"
+               oninput="onProc('hp',+this.value)">
+        <span class="pval dim" id="v-hp">off</span>
+      </div>
+      <div class="pr">
+        <label>LP cutoff</label>
+        <input type="range" id="p-lp" min="0" max="22000" step="100" value="0"
+               oninput="onProc('lp',+this.value)">
+        <span class="pval dim" id="v-lp">off</span>
+      </div>
+    </div>
+
+    <!-- NOISE GATE -->
+    <div class="rp-sec">
+      <div class="rp-hdr">Noise Gate</div>
+      <div class="pr">
+        <label>Threshold</label>
+        <input type="range" id="p-ng" min="-80" max="-5" step="1" value="-80"
+               oninput="onProc('ng',+this.value)">
+        <span class="pval dim" id="v-ng">off</span>
+      </div>
+      <div class="pr">
+        <label>Release</label>
+        <input type="range" id="p-ngr" min="1" max="500" step="1" value="50"
+               oninput="onProc('ngr',+this.value)">
+        <span class="pval" id="v-ngr">50 ms</span>
+      </div>
+    </div>
+
+    <!-- PEAKING EQ -->
+    <div class="rp-sec">
+      <div class="rp-hdr">Peaking EQ
+        <span>sweep center, boost to find tap freq</span>
+      </div>
+      <div class="pr">
+        <label>Center</label>
+        <input type="range" id="p-eqc" min="20" max="18000" step="20" value="1000"
+               oninput="onProc('eqc',+this.value)">
+        <span class="pval" id="v-eqc">1.0k</span>
+      </div>
+      <div class="pr">
+        <label>Q (width)</label>
+        <input type="range" id="p-eqq" min="0.3" max="12" step="0.1" value="1.0"
+               oninput="onProc('eqq',+this.value)">
+        <span class="pval" id="v-eqq">1.0</span>
+      </div>
+      <div class="pr">
+        <label>Gain</label>
+        <input type="range" id="p-eqg" min="-24" max="24" step="0.5" value="0"
+               oninput="onProc('eqg',+this.value)">
+        <span class="pval" id="v-eqg">0 dB</span>
+      </div>
+    </div>
+
+    <!-- TRANSIENT SHAPER -->
+    <div class="rp-sec">
+      <div class="rp-hdr">Transient Shaper
+        <span>boost attack, cut sustain</span>
+      </div>
+      <div class="pr">
+        <label>Attack boost</label>
+        <input type="range" id="p-tsa" min="0" max="5" step="0.1" value="0"
+               oninput="onProc('tsa',+this.value)">
+        <span class="pval dim" id="v-tsa">off</span>
+      </div>
+      <div class="pr">
+        <label>Sustain cut</label>
+        <input type="range" id="p-tss" min="0" max="1" step="0.05" value="0"
+               oninput="onProc('tss',+this.value)">
+        <span class="pval dim" id="v-tss">off</span>
+      </div>
+    </div>
+
+    <!-- RESET -->
+    <div class="rp-sec" style="display:flex;gap:6px;padding:6px 10px">
+      <button onclick="resetProc()"
+              style="flex:1;background:#21262d;color:#e6edf3;border:1px solid #30363d;
+                     border-radius:4px;padding:3px 0;cursor:pointer;font-family:inherit;font-size:11px">
+        ↺ Reset chain
+      </button>
+      <button onclick="loadWindowSpec(anaData ? anaData.t_start : 0)"
+              style="flex:1;background:#21262d;color:#e6edf3;border:1px solid #30363d;
+                     border-radius:4px;padding:3px 0;cursor:pointer;font-family:inherit;font-size:11px">
+        ⟳ Reapply now
+      </button>
+    </div>
+
+    <!-- WINDOW NAV -->
+    <div class="rp-sec">
+      <div class="rp-hdr">Window</div>
+      <div id="win-info" class="hint" style="margin-bottom:5px">—</div>
+      <div style="display:flex;gap:5px">
+        <button id="btn-more" onclick="loadNext()" disabled
+                style="flex:1;background:#21262d;color:#e6edf3;border:1px solid #30363d;
+                       border-radius:4px;padding:3px 0;cursor:pointer;font-family:inherit;font-size:11px">
+          Next 30s →
+        </button>
+        <button id="btn-prev" onclick="loadPrev()" disabled
+                style="flex:1;background:#21262d;color:#e6edf3;border:1px solid #30363d;
+                       border-radius:4px;padding:3px 0;cursor:pointer;font-family:inherit;font-size:11px">
+          ← Prev 30s
+        </button>
+      </div>
+    </div>
+
+    <!-- TAPS -->
+    <div class="rp-sec" style="flex:1">
+      <div class="rp-hdr">Identified Taps</div>
+      <div id="tap-list"><div style="color:#484f58;font-size:11px">No taps yet.</div></div>
+    </div>
+
+    <!-- HINTS -->
+    <div class="rp-sec">
+      <div class="hint">
+        <b style="color:#c9d1d9">Tap identification:</b><br>
+        Taps = broadband vertical streaks in Spectrogram.<br>
+        <br>
+        <b style="color:#c9d1d9">Workflow:</b><br>
+        1. Set <b>HP cutoff</b> ~200 Hz to remove low-freq rumble<br>
+        2. Set <b>Noise Gate</b> just above background level<br>
+        3. Boost <b>EQ Gain +12 dB</b>, sweep <b>Center</b> while listening — piercing resonance = tap fundamental<br>
+        4. <b>Attack boost</b> amplifies transient hits; <b>Sustain cut</b> silences trailing noise<br>
+        5. Press <span class="kbd">T</span> while playing to mark taps<br>
+        &nbsp;&nbsp;&nbsp;or hit <b style="color:#c9d1d9">⇱ Select Tap</b> and drag a
+        range over any panel — the loudest point in it becomes a tap.<br>
+        &nbsp;&nbsp;&nbsp;Keep the drag under ~500 ms: taps sit ~550 ms apart, so a
+        wider range can catch the neighbour instead.<br>
+        <br>
+        <b style="color:#c9d1d9">Chromagram:</b> pitch-class energy (A–G#)<br>
+        <b style="color:#c9d1d9">Cepstrogram:</b> quefrency reveals periodic hits
+      </div>
+    </div>
+
+  </div><!-- /rpanel -->
+
+</div><!-- /workspace -->
+
+<audio id="aud" preload="auto"></audio>
+
+<script>
+'use strict';
+
+// ── state ─────────────────────────────────────────────────────────────────────
+let allItems = [], curItem = null, anaData = null;
+let rawSpec = null, rawChroma = null, rawCepst = null;
+let thresholdDb = 40;
+let curLayout = 'grid';  // grid | spec | amp | chroma | cepst
+let taps = [], curTime = 0, playing = false, raf = null;
+
+// Analysis window length. 5 s is the default because this page exists to place
+// taps to the millisecond: at 30 s the spectrogram gets ~50 columns per second,
+// at 5 s it gets ~93, and three taps ~550 ms apart occupy a readable fraction
+// of the canvas instead of a sliver. Both this and the playback speed persist
+// across foods and reloads -- see applySpeed().
+let winLen = +(localStorage.getItem('taps.winLen') || 5);
+// Range-select tool: drag a band over any analysis panel and the loudest point
+// inside it becomes a tap. Marking the three calibration taps is three drags,
+// with no need to land the playhead on the transient by ear.
+let selMode = false, selA = null, selB = null;
+let playSpeed = +(localStorage.getItem('taps.speed') || 1);
+let debTimer = null;
+
+// Processing params (mirrors server-side defaults)
+const P = { hp:0, lp:0, eqc:1000, eqq:1.0, eqg:0, ng:-80, ngr:50, tsa:0, tss:0 };
+
+const aud = document.getElementById('aud');
+
+// canvas elements
+const CV = {
+  wfBg:  document.getElementById('wf-canvas'),
+  wfOv:  document.getElementById('wf-overlay'),
+  spBg:  document.getElementById('cv-spec-bg'),
+  spOv:  document.getElementById('cv-spec-ov'),
+  amBg:  document.getElementById('cv-amp-bg'),
+  amOv:  document.getElementById('cv-amp-ov'),
+  chBg:  document.getElementById('cv-chroma-bg'),
+  chOv:  document.getElementById('cv-chroma-ov'),
+  cpBg:  document.getElementById('cv-cepst-bg'),
+  cpOv:  document.getElementById('cv-cepst-ov'),
+};
+
+const setStatus = (m, c) => { const e=document.getElementById('status'); e.textContent=m; e.className=c?`s-${c}`:''; };
+const setReadout = s => { document.getElementById('readout').textContent = s != null ? s.toFixed(2)+'s' : '—'; };
+
+// ── colormaps ─────────────────────────────────────────────────────────────────
+function makeLUT(stops) {
+  const n=stops.length, lut=new Uint8Array(256*3);
+  for (let i=0;i<256;i++) {
+    const t=i/255*(n-1), seg=Math.min(n-2,Math.floor(t)), f=t-seg;
+    const [r0,g0,b0]=stops[seg], [r1,g1,b1]=stops[seg+1];
+    lut[i*3]=r0+f*(r1-r0)|0; lut[i*3+1]=g0+f*(g1-g0)|0; lut[i*3+2]=b0+f*(b1-b0)|0;
+  }
+  return lut;
+}
+const LUT_INFERNO = makeLUT([[0,0,4],[40,11,84],[101,21,110],[159,42,99],[212,72,66],[245,125,21],[252,188,52],[252,230,129],[252,255,164]]);
+const LUT_VIRIDIS = makeLUT([[68,1,84],[72,34,115],[64,67,135],[52,94,141],[39,121,142],[30,148,138],[67,191,112],[122,209,81],[253,231,37]]);
+const LUT_PLASMA  = makeLUT([[13,8,135],[84,2,163],[139,10,165],[185,50,137],[219,92,104],[244,136,73],[254,188,43],[240,249,33]]);
+
+// ── threshold ─────────────────────────────────────────────────────────────────
+function threshByte(vmin, vmax) {
+  const range = vmax - vmin;
+  if (range <= 0 || thresholdDb <= 0) return 0;
+  return Math.max(0, Math.min(254, Math.round((vmax - thresholdDb - vmin) / range * 255)));
+}
+
+function onThreshold(val) {
+  thresholdDb = +val;
+  document.getElementById('thresh-lbl').textContent = `-${thresholdDb} dB`;
+  if (anaData) { renderBgFromCache(); drawOverlays(); }
+}
+
+// ── layout / view ─────────────────────────────────────────────────────────────
+const LAYOUTS = ['grid','spec','amp','chroma','cepst'];
+const PANEL_KEYS = ['spec','amp','chroma','cepst'];
+const PANEL_EL   = { spec:'panel-spec', amp:'panel-amp', chroma:'panel-chroma', cepst:'panel-cepst' };
+const LAYOUT_BTN = { grid:'btn-vg', spec:'btn-vspec', amp:'btn-vamp', chroma:'btn-vchroma', cepst:'btn-vcepst' };
+
+function setLayout(v) {
+  curLayout = v;
+  LAYOUTS.forEach(l => document.getElementById(LAYOUT_BTN[l]).classList.toggle('active', l===v));
+  const grid = document.getElementById('analysis-grid');
+  if (v === 'grid') {
+    grid.style.gridTemplateColumns = '1fr 1fr';
+    grid.style.gridTemplateRows = '1fr 1fr';
+    PANEL_KEYS.forEach(k => document.getElementById(PANEL_EL[k]).style.display = '');
+  } else {
+    grid.style.gridTemplateColumns = '1fr';
+    grid.style.gridTemplateRows = '1fr';
+    PANEL_KEYS.forEach(k =>
+      document.getElementById(PANEL_EL[k]).style.display = k === v ? '' : 'none');
+  }
+  resizeAllCanvases();
+  if (anaData) { renderBgFromCache(); drawOverlays(); }
+}
+
+// ── canvas sizing ─────────────────────────────────────────────────────────────
+function resizeAllCanvases() {
+  // wf overlay just needs sizing; bg is redrawn by renderWaveform
+  const ww = document.getElementById('wf-wrap');
+  CV.wfOv.width = ww.clientWidth; CV.wfOv.height = ww.clientHeight;
+  for (const k of PANEL_KEYS) {
+    const bgId = 'cv-'+k+'-bg', ovId = 'cv-'+k+'-ov';
+    const panel = document.getElementById(PANEL_EL[k]);
+    if (panel.style.display === 'none') continue;
+    document.getElementById(ovId).width  = panel.clientWidth;
+    document.getElementById(ovId).height = panel.clientHeight;
+  }
+}
+
+// ── base64 → Uint8Array ───────────────────────────────────────────────────────
+function b64u8(b64) {
+  const bin=atob(b64), a=new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i);
+  return a;
+}
+
+// ── heatmap render ────────────────────────────────────────────────────────────
+function renderHeatmap(bgCanvas, bytes, nFreq, nTime, lut, tb) {
+  bgCanvas.width = nTime; bgCanvas.height = nFreq;
+  const rgba = new Uint8ClampedArray(nTime * nFreq * 4);
+  for (let fi=0; fi<nFreq; fi++) {
+    const cy = nFreq-1-fi; // flip: low freq at bottom
+    for (let ti=0; ti<nTime; ti++) {
+      const v = bytes[fi*nTime+ti];
+      const pi = (cy*nTime+ti)*4;
+      if (v <= tb) { rgba[pi]=rgba[pi+1]=rgba[pi+2]=0; }
+      else { rgba[pi]=lut[v*3]; rgba[pi+1]=lut[v*3+1]; rgba[pi+2]=lut[v*3+2]; }
+      rgba[pi+3]=255;
+    }
+  }
+  bgCanvas.getContext('2d').putImageData(new ImageData(rgba, nTime, nFreq), 0, 0);
+}
+
+// ── amplitude render ──────────────────────────────────────────────────────────
+function renderAmplitude(bgCanvas, amp_t, amp_y) {
+  if (!anaData) return;
+  const W=bgCanvas.offsetWidth||bgCanvas.parentElement.clientWidth||300;
+  const H=bgCanvas.offsetHeight||bgCanvas.parentElement.clientHeight||150;
+  bgCanvas.width=W; bgCanvas.height=H;
+  const ctx=bgCanvas.getContext('2d');
+  ctx.fillStyle='#0d1117'; ctx.fillRect(0,0,W,H);
+  // zero line
+  ctx.strokeStyle='#21262d'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,H/2); ctx.lineTo(W,H/2); ctx.stroke();
+  // ±1 lines
+  ctx.strokeStyle='#161b22'; ctx.lineWidth=0.6; ctx.setLineDash([3,3]);
+  ctx.beginPath(); ctx.moveTo(0,H*0.1); ctx.lineTo(W,H*0.1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,H*0.9); ctx.lineTo(W,H*0.9); ctx.stroke();
+  ctx.setLineDash([]);
+  // labels
+  ctx.fillStyle='rgba(100,116,139,.5)'; ctx.font='8px Menlo,monospace';
+  ctx.fillText('+1', 2, H*0.1+3);
+  ctx.fillText('0',  2, H/2+3);
+  ctx.fillText('-1', 2, H*0.9+3);
+  if (!amp_t || !amp_t.length) return;
+  const {t_start, window_dur} = anaData;
+  // waveform
+  ctx.strokeStyle='#4ade80'; ctx.lineWidth=0.9;
+  ctx.beginPath();
+  for (let i=0; i<amp_t.length; i++) {
+    const x=(amp_t[i]-t_start)/window_dur*W;
+    const y=H/2-amp_y[i]*(H/2-4);
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  // tap markers in bg
+  taps.forEach(t => {
+    const x=(t-t_start)/window_dur*W;
+    if (x<0||x>W) return;
+    ctx.strokeStyle='rgba(255,68,68,.45)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  });
+}
+
+// ── render all BG panels from cached bytes ────────────────────────────────────
+function renderBgFromCache() {
+  if (!anaData) return;
+  const {spec_vmin, spec_vmax, spec_n_freq, spec_n_time,
+         chroma_n_pc, chroma_n_time, chroma_vmin, chroma_vmax,
+         cepst_n_bins, cepst_n_time, cepst_vmin, cepst_vmax,
+         amp_t, amp_y} = anaData;
+
+  if (rawSpec)   renderHeatmap(CV.spBg, rawSpec,   spec_n_freq,  spec_n_time,  LUT_INFERNO, threshByte(spec_vmin,  spec_vmax));
+  if (rawChroma) renderHeatmap(CV.chBg, rawChroma, chroma_n_pc,  chroma_n_time, LUT_VIRIDIS, threshByte(chroma_vmin, chroma_vmax));
+  if (rawCepst)  renderHeatmap(CV.cpBg, rawCepst,  cepst_n_bins, cepst_n_time,  LUT_PLASMA,  threshByte(cepst_vmin,  cepst_vmax));
+  renderAmplitude(CV.amBg, amp_t, amp_y);
+}
+
+// ── full-file waveform overview ───────────────────────────────────────────────
+function renderWfBg() {
+  if (!anaData) return;
+  const {wf_t, wf_y, total_dur} = anaData;
+  const W=CV.wfBg.offsetWidth, H=CV.wfBg.offsetHeight;
+  CV.wfBg.width=W; CV.wfBg.height=H;
+  const ctx=CV.wfBg.getContext('2d');
+  ctx.fillStyle='#0d1117'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#21262d'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,H/2); ctx.lineTo(W,H/2); ctx.stroke();
+  if (!wf_t.length) return;
+  ctx.strokeStyle='#4ade80'; ctx.lineWidth=0.7;
+  ctx.beginPath();
+  for (let i=0;i<wf_t.length;i++){
+    const x=wf_t[i]/total_dur*W, y=H/2-wf_y[i]*(H/2-2);
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+}
+
+// ── overlay drawing ───────────────────────────────────────────────────────────
+function drawOverlays() {
+  if (!anaData) return;
+  drawWfOverlay();
+  drawSpecOverlay();
+  drawAmpOverlay();
+  drawChromaOverlay();
+  drawCepstOverlay();
+  drawSelBand();
+}
+
+// Shade the dragged range on every panel at once, so the band is visible
+// whichever view you happen to be dragging over.
+function drawSelBand() {
+  if (selA == null || selB == null || !anaData) return;
+  const {t_start, window_dur} = anaData;
+  const [a, b] = selA <= selB ? [selA, selB] : [selB, selA];
+  [CV.spOv, CV.amOv, CV.chOv, CV.cpOv].forEach(ov => {
+    if (!ov) return;
+    const W = ov.width, H = ov.height, ctx = ov.getContext('2d');
+    const x1 = (a - t_start) / window_dur * W;
+    const x2 = (b - t_start) / window_dur * W;
+    ctx.fillStyle = 'rgba(88,166,255,.18)';
+    ctx.fillRect(x1, 0, x2 - x1, H);
+    ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 1; ctx.setLineDash([]);
+    ctx.strokeRect(x1 + .5, .5, x2 - x1 - 1, H - 1);
+  });
+}
+
+function drawWfOverlay() {
+  if (!anaData) return;
+  const {total_dur, t_start, window_dur} = anaData;
+  const W=CV.wfOv.width, H=CV.wfOv.height;
+  const ctx=CV.wfOv.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const tx = t => t/total_dur*W;
+  ctx.fillStyle='rgba(255,255,255,.05)';
+  ctx.fillRect(tx(t_start),0,tx(t_start+window_dur)-tx(t_start),H);
+  taps.forEach(t=>{
+    const x=tx(t);
+    ctx.strokeStyle='#ff4444'; ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  });
+  const x=tx(curTime);
+  ctx.strokeStyle='#f0883e'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+}
+
+function drawSpecOverlay() {
+  if (!anaData) return;
+  const ov=CV.spOv, W=ov.width, H=ov.height;
+  const ctx=ov.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const {t_start, window_dur, spec_f} = anaData;
+  const tToX = t => (t-t_start)/window_dur*W;
+  // freq labels
+  const fmax = spec_f[spec_f.length-1]||8000;
+  ctx.fillStyle='rgba(100,116,139,.7)'; ctx.font='8px Menlo,monospace';
+  [0,1000,2000,4000,6000,8000].forEach(fhz=>{
+    const y=H-(fhz/fmax)*H;
+    ctx.fillText(fhz>=1000?(fhz/1000)+'k':'0', 2, y+3);
+  });
+  // tap markers
+  taps.forEach(t=>{
+    const x=tToX(t); if(x<0||x>W) return;
+    ctx.strokeStyle='rgba(255,68,68,.85)'; ctx.lineWidth=1.2; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    ctx.fillStyle='#ff4444';
+    ctx.beginPath(); ctx.moveTo(x-4,0); ctx.lineTo(x+4,0); ctx.lineTo(x,7); ctx.fill();
+  });
+  // cursor
+  const cx=tToX(curTime);
+  if (cx>=0&&cx<=W) {
+    ctx.strokeStyle='#f0883e'; ctx.lineWidth=2; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+    ctx.fillStyle='#f0883e';
+    ctx.beginPath(); ctx.moveTo(cx-4,0); ctx.lineTo(cx+4,0); ctx.lineTo(cx,7); ctx.fill();
+  }
+}
+
+function drawAmpOverlay() {
+  if (!anaData) return;
+  const ov=CV.amOv, W=ov.width, H=ov.height;
+  const ctx=ov.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const {t_start, window_dur} = anaData;
+  const tToX = t=>(t-t_start)/window_dur*W;
+  const cx=tToX(curTime);
+  if (cx>=0&&cx<=W) {
+    ctx.strokeStyle='rgba(240,136,62,.8)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+  }
+}
+
+function drawChromaOverlay() {
+  if (!anaData) return;
+  const ov=CV.chOv, W=ov.width, H=ov.height;
+  const ctx=ov.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const {t_start, window_dur} = anaData;
+  // pitch class y-axis labels (12 classes, each occupies H/12 px)
+  const names=['A','A#','B','C','C#','D','D#','E','F','F#','G','G#'];
+  ctx.fillStyle='rgba(100,116,139,.7)'; ctx.font='8px Menlo,monospace';
+  names.forEach((nm,i)=>{
+    const y = H - (i/12)*H;
+    ctx.fillText(nm, 2, y-1);
+  });
+  // cursor
+  const cx=(curTime-t_start)/window_dur*W;
+  if (cx>=0&&cx<=W) {
+    ctx.strokeStyle='rgba(240,136,62,.8)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+  }
+}
+
+function drawCepstOverlay() {
+  if (!anaData) return;
+  const ov=CV.cpOv, W=ov.width, H=ov.height;
+  const ctx=ov.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const {t_start, window_dur, cepst_quefrency} = anaData;
+  // quefrency labels
+  const qmax=cepst_quefrency[cepst_quefrency.length-1]||1.5;
+  ctx.fillStyle='rgba(100,116,139,.7)'; ctx.font='8px Menlo,monospace';
+  [0,.25,.5,.75,1.0,1.5].filter(v=>v<=qmax+.1).forEach(qms=>{
+    const y=H-(qms/qmax)*H;
+    ctx.fillText(qms.toFixed(2)+'ms', 2, y+3);
+  });
+  // cursor
+  const cx=(curTime-t_start)/window_dur*W;
+  if (cx>=0&&cx<=W) {
+    ctx.strokeStyle='rgba(240,136,62,.8)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+  }
+}
+
+// ── RAF loop ──────────────────────────────────────────────────────────────────
+function tick() {
+  if (!playing) return;
+  curTime = aud.currentTime;
+  setReadout(curTime);
+  drawOverlays();
+  raf = requestAnimationFrame(tick);
+}
+
+// ── playback ──────────────────────────────────────────────────────────────────
+function togglePlay() { playing ? stopPlay() : startPlay(); }
+function startPlay() {
+  aud.play().catch(e=>setStatus('audio error: '+e.message,'err'));
+  playing=true;
+  document.getElementById('btn-play').textContent='⏸ Pause';
+  raf=requestAnimationFrame(tick);
+}
+function stopPlay() {
+  aud.pause(); playing=false;
+  document.getElementById('btn-play').textContent='▶ Play';
+  if (raf){cancelAnimationFrame(raf);raf=null;}
+  drawOverlays();
+}
+aud.addEventListener('ended',()=>stopPlay());
+aud.addEventListener('timeupdate',()=>{
+  if(playing) return;
+  curTime=aud.currentTime; setReadout(curTime); drawOverlays();
+});
+
+// ── seek ──────────────────────────────────────────────────────────────────────
+function seekInWf(e) {
+  if (!anaData) return;
+  const r=CV.wfOv.getBoundingClientRect();
+  aud.currentTime = Math.max(0,Math.min((e.clientX-r.left)/r.width*anaData.total_dur, anaData.total_dur));
+  curTime=aud.currentTime; setReadout(curTime); drawOverlays();
+}
+function seekInPanel(e, panelId) {
+  if (!anaData) return;
+  const ov = document.getElementById(panelId.replace('panel-','cv-')
+                                            .replace('spec','spec-ov')
+                                            .replace('amp','amp-ov')
+                                            .replace('chroma','chroma-ov')
+                                            .replace('cepst','cepst-ov'));
+  if (!ov) return;
+  const r=ov.getBoundingClientRect();
+  const {t_start, window_dur} = anaData;
+  aud.currentTime = Math.max(0, Math.min(t_start+(e.clientX-r.left)/r.width*window_dur, anaData.total_dur));
+  curTime=aud.currentTime; setReadout(curTime); drawOverlays();
+}
+
+document.getElementById('wf-wrap').addEventListener('click', seekInWf);
+['panel-spec','panel-amp','panel-chroma','panel-cepst'].forEach(pid=>{
+  const el = document.getElementById(pid);
+  // click still seeks -- except while the range tool is armed, where the
+  // mouseup that ends a drag would otherwise also move the playhead.
+  el.addEventListener('click', e => { if (!selMode) seekInPanel(e, pid); });
+  el.addEventListener('mousedown', e => {
+    if (!selMode || !anaData) return;
+    e.preventDefault();
+    selA = selB = tAtEvent(e, pid);
+    drawOverlays();
+  });
+  el.addEventListener('mousemove', e => {
+    if (!selMode || selA == null || !anaData) return;
+    selB = tAtEvent(e, pid);
+    drawOverlays();
+  });
+});
+// Finish on the window, not the panel: releasing outside the canvas after a
+// drag that ran off its edge would otherwise leave the band stuck on screen.
+window.addEventListener('mouseup', () => {
+  if (!selMode || selA == null) return;
+  const a = selA, b = selB;
+  selA = selB = null;
+  if (b == null || Math.abs(b - a) < 1e-4) { drawOverlays(); return; }
+  addTapAtPeak(Math.min(a, b), Math.max(a, b));
+});
+
+function tAtEvent(e, pid) {
+  const ov = document.getElementById(
+    pid.replace('panel-', 'cv-').replace('spec', 'spec-ov').replace('amp', 'amp-ov')
+       .replace('chroma', 'chroma-ov').replace('cepst', 'cepst-ov'));
+  const r = ov.getBoundingClientRect();
+  const {t_start, window_dur} = anaData;
+  const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  return t_start + frac * window_dur;
+}
+
+function toggleSelect() {
+  selMode = !selMode;
+  selA = selB = null;
+  const b = document.getElementById('btn-sel');
+  b.textContent = selMode ? '⇱ Selecting…' : '⇱ Select Tap';
+  b.style.background = selMode ? '#1f6feb' : '';
+  b.style.color = selMode ? '#fff' : '';
+  ['panel-spec','panel-amp','panel-chroma','panel-cepst'].forEach(pid => {
+    document.getElementById(pid).style.cursor = selMode ? 'crosshair' : '';
+  });
+  setStatus(selMode ? 'drag a range over a panel — the loudest point becomes a tap'
+                    : 'ready', selMode ? 'load' : '');
+  drawOverlays();
+}
+
+/* The tap is the loudest sample in the dragged range, taken from the SAME
+   processed amplitude envelope the Amplitude panel draws -- so whatever the
+   filter chain is set to, the point picked is the point you can see. */
+function addTapAtPeak(t0, t1) {
+  if (!anaData || !anaData.amp_t || !anaData.amp_t.length) return;
+  const {amp_t, amp_y} = anaData;
+  let best = -1, bestV = -Infinity;
+  for (let i = 0; i < amp_t.length; i++) {
+    if (amp_t[i] < t0) continue;
+    if (amp_t[i] > t1) break;
+    const v = Math.abs(amp_y[i]);
+    if (v > bestV) { bestV = v; best = i; }
+  }
+  if (best < 0) { setStatus('no samples in that range', 'err'); drawOverlays(); return; }
+  const t = Math.round(amp_t[best] * 1000) / 1000;
+  taps.push(t); taps.sort((a, b) => a - b);
+  curTime = t; aud.currentTime = t; setReadout(t);
+  renderTapList(); drawOverlays();
+  renderAmplitude(CV.amBg, anaData.amp_t, anaData.amp_y);
+  ['btn-undo','btn-clear','btn-save'].forEach(id =>
+    document.getElementById(id).disabled = false);
+  // Report the width too. The taps are a median ~544 ms apart, so a range wider
+  // than that can contain a neighbour, and this picks whichever is louder --
+  // which is correct behaviour but not always what was meant. Measured against
+  // the existing annotations: a drag of +-250 ms or less lands within 50 ms of
+  // the operator's own mark on 19 of 20 taps (median 22 ms).
+  const w = (t1 - t0) * 1000;
+  const wide = w > 500;
+  setStatus(`tap ${taps.length} at ${t.toFixed(3)}s  (range ${w.toFixed(0)} ms`
+            + (wide ? ' — wide enough to contain two taps; undo and drag tighter'
+                    : '') + ')', wide ? 'load' : 'ok');
+}
+
+// ── tap management ────────────────────────────────────────────────────────────
+function addTapAtCursor() {
+  if (!anaData) return;
+  taps.push(Math.round(curTime*1000)/1000); taps.sort((a,b)=>a-b);
+  renderTapList(); drawOverlays(); renderAmplitude(CV.amBg, anaData.amp_t, anaData.amp_y);
+  document.getElementById('btn-undo').disabled=false;
+  document.getElementById('btn-clear').disabled=false;
+  document.getElementById('btn-save').disabled=false;
+}
+function undoLastTap() {
+  if(!taps.length) return;
+  taps.pop(); renderTapList(); drawOverlays(); renderAmplitude(CV.amBg, anaData?.amp_t, anaData?.amp_y);
+  if(!taps.length) document.getElementById('btn-undo').disabled=true;
+}
+function clearAllTaps() {
+  if(!confirm('Clear all taps?')) return;
+  taps=[]; renderTapList(); drawOverlays(); renderAmplitude(CV.amBg, anaData?.amp_t, anaData?.amp_y);
+  document.getElementById('btn-undo').disabled=true;
+  document.getElementById('btn-clear').disabled=true;
+}
+function removeTap(i) {
+  taps.splice(i,1); renderTapList(); drawOverlays(); renderAmplitude(CV.amBg, anaData?.amp_t, anaData?.amp_y);
+}
+function renderTapList() {
+  const el=document.getElementById('tap-list');
+  if(!taps.length){el.innerHTML='<div style="color:#484f58;font-size:11px">No taps yet.</div>';return;}
+  el.innerHTML='';
+  taps.forEach((t,i)=>{
+    const d=document.createElement('div'); d.className='tap-item';
+    d.innerHTML=`<span class="tap-t">${t.toFixed(3)}s</span>
+      <button class="tap-del" onclick="removeTap(${i})">✕</button>`;
+    el.appendChild(d);
+  });
+}
+
+// ── save taps ─────────────────────────────────────────────────────────────────
+async function saveTaps() {
+  if(!curItem) return;
+  const ss=document.getElementById('save-status');
+  ss.textContent='saving…'; ss.style.color='#f0883e';
+  try {
+    const r=await fetch('/api/taps/save_file',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({session:curItem.session,food:curItem.food,tap_times_s:taps})});
+    const d=await r.json();
+    if(d.ok){
+      ss.textContent=`✓ saved ${taps.length} tap(s)`; ss.style.color='#3fb950';
+      const idx=allItems.findIndex(x=>x.key===curItem.key);
+      if(idx>=0){allItems[idx].has_taps=taps.length>0;allItems[idx].tap_times_s=[...taps];}
+      curItem.has_taps=taps.length>0; curItem.tap_times_s=[...taps];
+      const fi=document.querySelector(`.fi[data-key="${curItem.key}"]`);
+      if(fi){fi.classList.toggle('has-taps',taps.length>0);
+             fi.querySelector('.fi-meta').textContent=curItem.session+(taps.length?' · '+taps.length+' taps':'');}
+    } else { ss.textContent='error'; ss.style.color='#f85149'; }
+  } catch(e){ ss.textContent='network error'; ss.style.color='#f85149'; }
+}
+
+// ── processing controls ───────────────────────────────────────────────────────
+function fmtHz(v) { return v>=1000?(v/1000).toFixed(v>=10000?0:1)+'k':v+''; }
+function fmtGain(v){ return v>0?'+'+v+' dB':v===0?'0 dB':v+' dB'; }
+
+const PROC_FMT = {
+  hp:  v => v<=0 ? 'off' : fmtHz(v)+' Hz',
+  lp:  v => v<=0 ? 'off' : fmtHz(v)+' Hz',
+  ng:  v => v<=-80 ? 'off' : v+' dB',
+  ngr: v => v+' ms',
+  eqc: v => fmtHz(v)+' Hz',
+  eqq: v => (+v).toFixed(1),
+  eqg: v => fmtGain(v),
+  tsa: v => v<=0 ? 'off' : '+'+v.toFixed(1)+'×',
+  tss: v => v<=0 ? 'off' : Math.round(v*100)+'%',
+};
+
+function onProc(key, val) {
+  P[key] = val;
+  const el = document.getElementById('v-'+key);
+  if (el) {
+    const s = PROC_FMT[key](val);
+    el.textContent = s;
+    el.classList.toggle('dim', s === 'off');
+  }
+  schedDebounce();
+}
+
+function schedDebounce() {
+  if (debTimer) clearTimeout(debTimer);
+  debTimer = setTimeout(() => {
+    if (curItem && anaData) loadWindowSpec(anaData.t_start);
+  }, 500);
+}
+
+function resetProc() {
+  const defs = { hp:0, lp:0, eqc:1000, eqq:1.0, eqg:0, ng:-80, ngr:50, tsa:0, tss:0 };
+  Object.entries(defs).forEach(([k,v])=>{
+    P[k]=v;
+    const sl=document.getElementById('p-'+k); if(sl) sl.value=v;
+    onProc(k, v);
+  });
+  if (debTimer) clearTimeout(debTimer);
+  if (curItem && anaData) loadWindowSpec(anaData.t_start);
+}
+
+// Initialize display values on load
+function initProcLabels() {
+  Object.keys(PROC_FMT).forEach(k => onProc(k, P[k]));
+}
+
+// ── fetch analysis data ───────────────────────────────────────────────────────
+function buildUrl(t_start) {
+  const {hp:hp_freq,lp:lp_freq,eqc:eq_center,eqq:eq_q,eqg:eq_gain_db,
+         ng:ng_db,ngr:ng_rel_ms,tsa:ts_attack,tss:ts_sustain} = P;
+  return `/api/taps/audio_analysis/${curItem.session}/${curItem.food}` +
+    `?t_start=${t_start}&window_s=${winLen}` +
+    `&hp_freq=${hp_freq}&lp_freq=${lp_freq}` +
+    `&eq_center=${eq_center}&eq_q=${eq_q}&eq_gain_db=${eq_gain_db}` +
+    `&ng_db=${ng_db}&ng_rel_ms=${ng_rel_ms}` +
+    `&ts_attack=${ts_attack}&ts_sustain=${ts_sustain}`;
+}
+
+async function loadWindowSpec(t_start) {
+  if (!curItem) return null;
+  setStatus('processing…', 'load');
+  try {
+    const resp = await fetch(buildUrl(t_start), {headers:{'Accept-Encoding':'gzip'}});
+    if (!resp.ok) { setStatus('error '+resp.status, 'err'); return null; }
+    const d = await resp.json();
+
+    // Preserve wf_t/wf_y from first load (they're full-file; don't overwrite mid-scroll)
+    if (anaData && t_start > 0) { d.wf_t = anaData.wf_t; d.wf_y = anaData.wf_y; }
+
+    anaData   = d;
+    rawSpec   = b64u8(d.spec_data_b64);
+    rawChroma = b64u8(d.chroma_data_b64);
+    rawCepst  = b64u8(d.cepst_data_b64);
+
+    resizeAllCanvases();
+    renderWfBg();
+    renderBgFromCache();
+    drawOverlays();
+    updateWinInfo(d);
+
+    const atEnd = (d.t_start + d.window_dur) >= d.total_dur;
+    document.getElementById('btn-more').disabled = atEnd;
+    document.getElementById('btn-prev').disabled = d.t_start <= 0;
+
+    setStatus(`${d.total_dur.toFixed(1)}s · ${d.fs}Hz`, 'ok');
+    return d;
+  } catch(e) {
+    setStatus('error: '+e.message, 'err'); console.error(e); return null;
+  }
+}
+
+function updateWinInfo(d) {
+  document.getElementById('win-info').textContent =
+    `${d.t_start.toFixed(0)}–${(d.t_start+d.window_dur).toFixed(0)}s of ${d.total_dur.toFixed(1)}s`;
+}
+
+// ── window navigation ─────────────────────────────────────────────────────────
+async function loadNext() {
+  if (!anaData) return;
+  const next = anaData.t_start + anaData.window_dur;
+  if (next < anaData.total_dur) await loadWindowSpec(next);
+}
+async function loadPrev() {
+  if (!anaData) return;
+  // step by the window actually on screen; this was hard-coded to 30, which
+  // skipped six screens' worth of audio once the window became 5 s.
+  const prev = Math.max(0, anaData.t_start - anaData.window_dur);
+  await loadWindowSpec(prev);
+}
+
+/* Move the playhead by `dt` seconds and bring the view with it.
+
+   At the 5 s zoom this page now defaults to, a +-5 s seek always lands outside
+   the window on screen, so seeking alone would leave the cursor invisible and
+   the panels showing audio you are no longer at. If the new time falls outside
+   the current window, load the window that contains it, keeping the playhead a
+   quarter of the way in so there is context on both sides. */
+function nudge(dt) {
+  if (!anaData) return;
+  const t = Math.max(0, Math.min(anaData.total_dur, (aud.currentTime || 0) + dt));
+  aud.currentTime = t; curTime = t; setReadout(t);
+  const {t_start, window_dur, total_dur} = anaData;
+  if (t < t_start || t > t_start + window_dur) {
+    const lo = Math.max(0, Math.min(t - window_dur / 4, total_dur - window_dur));
+    loadWindowSpec(lo);
+  } else {
+    drawOverlays();
+  }
+}
+
+// ── zoom + speed ──────────────────────────────────────────────────────────────
+function setWinLen(v) {
+  winLen = v;
+  localStorage.setItem('taps.winLen', v);
+  relabelNav();
+  // keep the playhead on screen rather than jumping to the file's start
+  if (curItem && anaData) {
+    const centre = Math.max(0, (curTime || anaData.t_start) - v / 2);
+    loadWindowSpec(Math.min(centre, Math.max(0, anaData.total_dur - v)));
+  }
+}
+
+function relabelNav() {
+  const n = winLen % 1 ? winLen : winLen.toFixed(0);
+  document.getElementById('btn-more').textContent = `Next ${n}s →`;
+  document.getElementById('btn-prev').textContent = `← Prev ${n}s`;
+}
+
+/* An <audio> element resets playbackRate to 1 every time its src changes, so a
+   speed chosen for one food was silently lost on loading the next. Keep the
+   choice in playSpeed and re-apply it after every load. */
+function setSpeed(v) {
+  playSpeed = v;
+  localStorage.setItem('taps.speed', v);
+  applySpeed();
+}
+function applySpeed() {
+  aud.playbackRate = playSpeed;
+  const sel = document.getElementById('sel-speed');
+  if (sel) sel.value = String(playSpeed);
+}
+
+// ── load food ─────────────────────────────────────────────────────────────────
+async function loadFood() {
+  const item = allItems.find(x => x.key === document.getElementById('sel-food').value);
+  if (!item) return;
+  curItem = item;
+  taps = [...(item.tap_times_s||[])];
+  renderTapList();
+
+  setStatus('loading…','load');
+  document.getElementById('btn-play').disabled=true;
+  document.getElementById('btn-back').disabled=true;
+  document.getElementById('btn-fwd').disabled=true;
+  document.getElementById('btn-add').disabled=true;
+  document.getElementById('btn-sel').disabled=true;
+  document.getElementById('btn-save').disabled=!taps.length;
+  document.getElementById('btn-undo').disabled=!taps.length;
+  document.getElementById('btn-clear').disabled=!taps.length;
+
+  document.querySelectorAll('.fi').forEach(f=>f.classList.remove('active'));
+  const fi=document.querySelector(`.fi[data-key="${item.key}"]`);
+  if(fi) fi.classList.add('active');
+
+  aud.src=`/audio/${item.session}/${item.wav}`;
+  aud.load(); aud.currentTime=0; curTime=0;
+  applySpeed();   // survives the src change above
+
+  const d = await loadWindowSpec(0);
+  if (!d) return;
+  document.getElementById('btn-play').disabled=false;
+  document.getElementById('btn-back').disabled=false;
+  document.getElementById('btn-fwd').disabled=false;
+  document.getElementById('btn-add').disabled=false;
+  document.getElementById('btn-sel').disabled=false;
+  document.getElementById('save-status').textContent='';
+}
+
+// ── session list ──────────────────────────────────────────────────────────────
+async function init() {
+  initProcLabels();
+  const resp = await fetch('/api/taps/list');
+  if (!resp.ok) { setStatus('list error','err'); return; }
+  allItems = await resp.json();
+
+  const sel=document.getElementById('sel-food');
+  sel.innerHTML='<option value="">— select food —</option>';
+  allItems.forEach(item=>{
+    const o=document.createElement('option');
+    o.value=item.key; o.textContent=`${item.session} › ${item.food}${item.has_taps?' ✓':''}`;
+    sel.appendChild(o);
+  });
+
+  const fl=document.getElementById('food-list'); fl.innerHTML='';
+  allItems.forEach(item=>{
+    const div=document.createElement('div');
+    div.className='fi'+(item.has_taps?' has-taps':''); div.dataset.key=item.key;
+    div.innerHTML=`<div class="fi-name">${item.food}</div>
+      <div class="fi-meta">${item.session}${item.has_taps?' · '+item.tap_times_s.length+' taps':''}</div>`;
+    div.addEventListener('click',()=>{document.getElementById('sel-food').value=item.key; loadFood();});
+    fl.appendChild(div);
+  });
+  setStatus(`${allItems.length} items`,'ok');
+}
+
+// ── keyboard ──────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e=>{
+  if (e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if (e.key==='t'||e.key==='T') { e.preventDefault(); addTapAtCursor(); }
+  if (e.key===' ')               { e.preventDefault(); togglePlay(); }
+  if (e.key==='z'||e.key==='Z') { e.preventDefault(); undoLastTap(); }
+  // S saves, C clears. Both gated on the button being enabled rather than
+  // calling straight through, so a keypress cannot fire an action the toolbar
+  // is refusing -- saving with nothing loaded, say. clearAllTaps() keeps its
+  // own confirm(), so C is not a one-key way to lose a session's work.
+  if (e.key==='s'||e.key==='S') {
+    e.preventDefault();
+    if (!document.getElementById('btn-save').disabled) saveTaps();
+  }
+  if (e.key==='c'||e.key==='C') {
+    e.preventDefault();
+    if (!document.getElementById('btn-clear').disabled) clearAllTaps();
+  }
+  if (e.key==='ArrowLeft'&&anaData) {
+    aud.currentTime=Math.max(0,aud.currentTime-(e.shiftKey?5:.5));
+    curTime=aud.currentTime; setReadout(curTime); drawOverlays();
+  }
+  if (e.key==='ArrowRight'&&anaData) {
+    aud.currentTime=Math.min(anaData.total_dur,aud.currentTime+(e.shiftKey?5:.5));
+    curTime=aud.currentTime; setReadout(curTime); drawOverlays();
+  }
+});
+
+// ── resize ────────────────────────────────────────────────────────────────────
+window.addEventListener('resize', ()=>{
+  resizeAllCanvases();
+  if (anaData) { renderWfBg(); renderBgFromCache(); drawOverlays(); }
+});
+
+window.addEventListener('load', ()=>{
+  // restore what the operator chose last time: both the zoom and the playback
+  // speed are per-person preferences, not per-recording ones.
+  const sw = document.getElementById('sel-win');
+  if (sw) { sw.value = String(winLen); }
+  applySpeed();
+  relabelNav();
+  resizeAllCanvases(); init();
+});
+</script>
+<script src="/static/nav.js"></script>
+</body>
+</html>

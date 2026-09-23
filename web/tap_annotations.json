@@ -1,0 +1,752 @@
+{
+ "Study_data_P2/beef": {
+  "session": "Study_data_P2",
+  "food": "beef",
+  "tap_times_s": [
+   6.008,
+   6.683,
+   7.38
+  ],
+  "audio_offset_s": -0.5
+ },
+ "Study_data_P2/broccoli": {
+  "session": "Study_data_P2",
+  "food": "broccoli",
+  "tap_times_s": [
+   25.883,
+   26.355,
+   26.715
+  ],
+  "audio_offset_s": -20.9258,
+  "needs_review": false
+ },
+ "Study_data_P2/cabbage": {
+  "session": "Study_data_P2",
+  "food": "cabbage",
+  "tap_times_s": [
+   14.033,
+   14.64,
+   15.308
+  ],
+  "audio_offset_s": 0.5671,
+  "needs_review": false
+ },
+ "Study_data_P2/chicken": {
+  "session": "Study_data_P2",
+  "food": "chicken",
+  "tap_times_s": [
+   13.208,
+   13.793,
+   14.348
+  ],
+  "audio_offset_s": -3.94,
+  "needs_review": false
+ },
+ "Study_data_P2/noodle": {
+  "session": "Study_data_P2",
+  "food": "noodle",
+  "tap_times_s": [
+   7.748,
+   8.43,
+   9.105
+  ],
+  "needs_review": false,
+  "audio_offset_s": 9.84
+ },
+ "Study_data_P2/rice": {
+  "session": "Study_data_P2",
+  "food": "rice",
+  "tap_times_s": [
+   3.765,
+   4.358,
+   5.048
+  ],
+  "audio_offset_s": 4.1
+ },
+ "Study_data_P3/beef": {
+  "session": "Study_data_P3",
+  "food": "beef",
+  "tap_times_s": [
+   1.525,
+   2.615,
+   3.658
+  ],
+  "audio_offset_s": 5.72,
+  "needs_review": false
+ },
+ "Study_data_P3/broccoli": {
+  "session": "Study_data_P3",
+  "food": "broccoli",
+  "tap_times_s": [
+   11.307,
+   11.787,
+   12.244
+  ],
+  "audio_offset_s": 10.48,
+  "needs_review": false
+ },
+ "Study_data_P3/cabbage": {
+  "session": "Study_data_P3",
+  "food": "cabbage",
+  "tap_times_s": [
+   1.598,
+   2.378,
+   3.255
+  ],
+  "audio_offset_s": 6.12,
+  "needs_review": false
+ },
+ "Study_data_P3/chicken": {
+  "session": "Study_data_P3",
+  "food": "chicken",
+  "tap_times_s": [
+   1.148,
+   2.18,
+   3.118
+  ],
+  "audio_offset_s": 6.6112,
+  "needs_review": false
+ },
+ "Study_data_P3/noodle": {
+  "session": "Study_data_P3",
+  "food": "noodle",
+  "tap_times_s": [
+   6.048,
+   6.855,
+   7.685
+  ],
+  "needs_review": false,
+  "audio_offset_s": 11.942
+ },
+ "Study_data_P3/rice": {
+  "session": "Study_data_P3",
+  "food": "rice",
+  "tap_times_s": [
+   1.185,
+   1.963,
+   3.245,
+   4.048,
+   4.863
+  ],
+  "audio_offset_s": 9.2,
+  "needs_review": false
+ },
+ "Study_data_P4/beef": {
+  "session": "Study_data_P4",
+  "food": "beef",
+  "tap_times_s": [
+   1.098,
+   1.458,
+   1.813
+  ],
+  "audio_offset_s": 7.12
+ },
+ "Study_data_P4/broccoli": {
+  "session": "Study_data_P4",
+  "food": "broccoli",
+  "tap_times_s": [
+   5.698,
+   6.033,
+   6.383
+  ],
+  "audio_offset_s": 184.3643,
+  "needs_review": true,
+  "audio_offset_prev_s": -1.7467,
+  "offset_note": "re-expressed against the corrected broccoli start 17:26:00; the previous value was measured against 17:29:06"
+ },
+ "Study_data_P4/cabbage": {
+  "session": "Study_data_P4",
+  "food": "cabbage",
+  "tap_times_s": [
+   2.893,
+   3.293,
+   3.643
+  ],
+  "audio_offset_s": 7.0302,
+  "needs_review": false
+ },
+ "Study_data_P4/chicken": {
+  "session": "Study_data_P4",
+  "food": "chicken",
+  "tap_times_s": [
+   8.878,
+   9.265,
+   9.64
+  ],
+  "audio_offset_s": 13.48,
+  "needs_review": false
+ },
+ "Study_data_P4/noodle": {
+  "session": "Study_data_P4",
+  "food": "noodle",
+  "tap_times_s": [
+   0.912,
+   1.284,
+   1.663
+  ],
+  "audio_offset_s": 7.12
+ },
+ "Study_data_P4/rice": {
+  "session": "Study_data_P4",
+  "food": "rice",
+  "tap_times_s": [
+   6.645,
+   7.02,
+   7.345
+  ],
+  "audio_offset_s": 9.58,
+  "needs_review": false
+ },
+ "Study_data_P5/beef": {
+  "session": "Study_data_P5",
+  "food": "beef",
+  "tap_times_s": [
+   2.06,
+   2.753,
+   3.418
+  ],
+  "audio_offset_s": 1.04
+ },
+ "Study_data_P5/broccoli": {
+  "session": "Study_data_P5",
+  "food": "broccoli",
+  "tap_times_s": [
+   1.39,
+   2.01,
+   2.65
+  ],
+  "audio_offset_s": 7.44
+ },
+ "Study_data_P5/cabbage": {
+  "session": "Study_data_P5",
+  "food": "cabbage",
+  "tap_times_s": [
+   2.96,
+   3.58,
+   4.235
+  ],
+  "audio_offset_s": 2.76
+ },
+ "Study_data_P5/chicken": {
+  "session": "Study_data_P5",
+  "food": "chicken",
+  "tap_times_s": [
+   4.613,
+   5.338,
+   5.983
+  ],
+  "audio_offset_s": -1.78
+ },
+ "Study_data_P5/noodle": {
+  "session": "Study_data_P5",
+  "food": "noodle",
+  "tap_times_s": [
+   4.42,
+   5.07,
+   5.808
+  ],
+  "audio_offset_s": -2.1822,
+  "needs_review": false
+ },
+ "Study_data_P5/rice": {
+  "session": "Study_data_P5",
+  "food": "rice",
+  "tap_times_s": [
+   2.275,
+   2.915,
+   3.718
+  ],
+  "audio_offset_s": 2.0623
+ },
+ "Study_data_P7/beef": {
+  "session": "Study_data_P7",
+  "food": "beef",
+  "tap_times_s": [
+   2.085,
+   2.508,
+   2.938
+  ],
+  "audio_offset_s": 6.04
+ },
+ "Study_data_P7/broccoli": {
+  "session": "Study_data_P7",
+  "food": "broccoli",
+  "tap_times_s": [
+   1.99,
+   2.415,
+   2.82
+  ],
+  "audio_offset_s": 48.3771,
+  "needs_review": false
+ },
+ "Study_data_P7/cabbage": {
+  "session": "Study_data_P7",
+  "food": "cabbage",
+  "tap_times_s": [
+   1.518,
+   1.988,
+   2.48
+  ],
+  "audio_offset_s": 6.14
+ },
+ "Study_data_P7/chicken": {
+  "session": "Study_data_P7",
+  "food": "chicken",
+  "tap_times_s": [
+   1.691,
+   2.006,
+   2.329
+  ],
+  "audio_offset_s": 7.12
+ },
+ "Study_data_P7/noodle": {
+  "session": "Study_data_P7",
+  "food": "noodle",
+  "tap_times_s": [
+   2.506,
+   2.884,
+   3.266
+  ],
+  "audio_offset_s": 6.12
+ },
+ "Study_data_P7/rice": {
+  "session": "Study_data_P7",
+  "food": "rice",
+  "tap_times_s": [
+   1.778,
+   2.186,
+   2.576
+  ],
+  "audio_offset_s": 5.14
+ },
+ "Study_data_P8/beef": {
+  "session": "Study_data_P8",
+  "food": "beef",
+  "tap_times_s": [
+   1.608,
+   1.933,
+   2.379
+  ],
+  "audio_offset_s": 7.74,
+  "needs_review": false
+ },
+ "Study_data_P8/broccoli": {
+  "session": "Study_data_P8",
+  "food": "broccoli",
+  "tap_times_s": [
+   1.541,
+   2.27,
+   2.91
+  ],
+  "audio_offset_s": 6.34,
+  "needs_review": false
+ },
+ "Study_data_P8/cabbage": {
+  "session": "Study_data_P8",
+  "food": "cabbage",
+  "tap_times_s": [
+   1.761,
+   2.258,
+   2.74
+  ],
+  "audio_offset_s": 5.82,
+  "needs_review": false
+ },
+ "Study_data_P8/chicken": {
+  "session": "Study_data_P8",
+  "food": "chicken",
+  "tap_times_s": [
+   1.345,
+   1.786,
+   2.23
+  ],
+  "audio_offset_s": 6.14,
+  "needs_review": false
+ },
+ "Study_data_P8/noodle": {
+  "session": "Study_data_P8",
+  "food": "noodle",
+  "tap_times_s": [
+   2.164,
+   2.831,
+   3.511
+  ],
+  "audio_offset_s": 22.12,
+  "needs_review": false
+ },
+ "Study_data_P8/rice": {
+  "session": "Study_data_P8",
+  "food": "rice",
+  "tap_times_s": [
+   2.091,
+   2.72,
+   3.364
+  ],
+  "audio_offset_s": 7.04,
+  "needs_review": false
+ },
+ "Study_data_P11/beef": {
+  "session": "Study_data_P11",
+  "food": "beef",
+  "tap_times_s": [
+   1.57,
+   2.003,
+   2.428
+  ],
+  "audio_offset_s": 5.5,
+  "needs_review": false
+ },
+ "Study_data_P11/broccoli": {
+  "session": "Study_data_P11",
+  "food": "broccoli",
+  "tap_times_s": [
+   2.73,
+   3.27,
+   3.898
+  ],
+  "audio_offset_s": 7.44
+ },
+ "Study_data_P11/cabbage": {
+  "session": "Study_data_P11",
+  "food": "cabbage",
+  "tap_times_s": [
+   1.368,
+   1.738,
+   2.193
+  ],
+  "audio_offset_s": 5.48
+ },
+ "Study_data_P11/chicken": {
+  "session": "Study_data_P11",
+  "food": "chicken",
+  "tap_times_s": [
+   2.063,
+   2.548,
+   3.113
+  ],
+  "audio_offset_s": 6.16
+ },
+ "Study_data_P11/noodle": {
+  "session": "Study_data_P11",
+  "food": "noodle",
+  "tap_times_s": [
+   1.695,
+   2.14,
+   2.578
+  ],
+  "audio_offset_s": 6.9
+ },
+ "Study_data_P11/rice": {
+  "session": "Study_data_P11",
+  "food": "rice",
+  "tap_times_s": [
+   1.618,
+   2.358,
+   2.858
+  ],
+  "audio_offset_s": 5.68
+ },
+ "Study_data_P9/beef": {
+  "session": "Study_data_P9",
+  "food": "beef",
+  "tap_times_s": [
+   2.191,
+   2.775,
+   3.459
+  ],
+  "audio_offset_s": 5.06
+ },
+ "Study_data_P9/broccoli": {
+  "session": "Study_data_P9",
+  "food": "broccoli",
+  "tap_times_s": [
+   3.046,
+   3.79,
+   4.684
+  ],
+  "audio_offset_s": 7.2
+ },
+ "Study_data_P9/cabbage": {
+  "session": "Study_data_P9",
+  "food": "cabbage",
+  "tap_times_s": [
+   1.669,
+   2.401,
+   3.219
+  ],
+  "audio_offset_s": 5.96
+ },
+ "Study_data_P9/chicken": {
+  "session": "Study_data_P9",
+  "food": "chicken",
+  "tap_times_s": [
+   2.6,
+   3.399,
+   4.211
+  ],
+  "audio_offset_s": 4.98
+ },
+ "Study_data_P9/noodle": {
+  "session": "Study_data_P9",
+  "food": "noodle",
+  "tap_times_s": [
+   2.575,
+   3.175,
+   3.789
+  ],
+  "audio_offset_s": 6.32
+ },
+ "Study_data_P9/rice": {
+  "session": "Study_data_P9",
+  "food": "rice",
+  "tap_times_s": [
+   1.729,
+   2.274,
+   3.024
+  ],
+  "audio_offset_s": 4.84
+ },
+ "Study_data_P10/beef": {
+  "session": "Study_data_P10",
+  "food": "beef",
+  "tap_times_s": [
+   3.128,
+   3.458,
+   3.848,
+   6.478,
+   7.05
+  ],
+  "audio_offset_s": 4.82,
+  "needs_review": false
+ },
+ "Study_data_P10/broccoli": {
+  "session": "Study_data_P10",
+  "food": "broccoli",
+  "tap_times_s": [
+   2.765,
+   3.26,
+   3.925
+  ],
+  "audio_offset_s": 21.54
+ },
+ "Study_data_P10/cabbage": {
+  "session": "Study_data_P10",
+  "food": "cabbage",
+  "tap_times_s": [
+   2.85,
+   3.375,
+   3.978
+  ],
+  "audio_offset_s": 6.845
+ },
+ "Study_data_P10/chicken": {
+  "session": "Study_data_P10",
+  "food": "chicken",
+  "tap_times_s": [
+   1.47,
+   1.938,
+   2.483
+  ],
+  "audio_offset_s": 6.3107
+ },
+ "Study_data_P10/noodle": {
+  "session": "Study_data_P10",
+  "food": "noodle",
+  "tap_times_s": [
+   1.338,
+   1.825,
+   2.4
+  ],
+  "audio_offset_s": 5.78
+ },
+ "Study_data_P10/rice": {
+  "session": "Study_data_P10",
+  "food": "rice",
+  "tap_times_s": [
+   1.025,
+   1.653,
+   2.283
+  ],
+  "audio_offset_s": 6.6
+ },
+ "Study_data_P12/beef": {
+  "session": "Study_data_P12",
+  "food": "beef",
+  "tap_times_s": [
+   0.548,
+   0.958,
+   1.4
+  ],
+  "audio_offset_s": 7.78
+ },
+ "Study_data_P12/broccoli": {
+  "session": "Study_data_P12",
+  "food": "broccoli",
+  "tap_times_s": [
+   0.8,
+   1.198,
+   1.588
+  ],
+  "audio_offset_s": 9.3
+ },
+ "Study_data_P12/cabbage": {
+  "session": "Study_data_P12",
+  "food": "cabbage",
+  "tap_times_s": [
+   1.42,
+   1.86,
+   2.3
+  ],
+  "audio_offset_s": 5.16
+ },
+ "Study_data_P12/chicken": {
+  "session": "Study_data_P12",
+  "food": "chicken",
+  "tap_times_s": [
+   1.39,
+   1.813,
+   2.323
+  ],
+  "audio_offset_s": 5.72
+ },
+ "Study_data_P12/noodle": {
+  "session": "Study_data_P12",
+  "food": "noodle",
+  "tap_times_s": [
+   0.49,
+   0.888,
+   1.305
+  ],
+  "audio_offset_s": 7.3
+ },
+ "Study_data_P12/rice": {
+  "session": "Study_data_P12",
+  "food": "rice",
+  "tap_times_s": [
+   0.653,
+   1.073,
+   1.5
+  ],
+  "audio_offset_s": 7.64
+ },
+ "Study_data_P13/broccoli": {
+  "session": "Study_data_P13",
+  "food": "broccoli",
+  "tap_times_s": [
+   1.683,
+   2.195,
+   2.82
+  ],
+  "audio_offset_s": 3.68
+ },
+ "Study_data_P13/cabbage": {
+  "session": "Study_data_P13",
+  "food": "cabbage",
+  "tap_times_s": [
+   1.833,
+   2.33,
+   2.885
+  ],
+  "audio_offset_s": 3.94
+ },
+ "Study_data_P13/chicken": {
+  "session": "Study_data_P13",
+  "food": "chicken",
+  "tap_times_s": [
+   1.27,
+   2.023,
+   2.7
+  ],
+  "audio_offset_s": 4.02
+ },
+ "Study_data_P13/beef": {
+  "session": "Study_data_P13",
+  "food": "beef",
+  "tap_times_s": [
+   3.74,
+   4.24,
+   4.775
+  ],
+  "audio_offset_s": 6.52
+ },
+ "Study_data_P13/rice": {
+  "session": "Study_data_P13",
+  "food": "rice",
+  "tap_times_s": [
+   9.405,
+   9.833,
+   10.32
+  ],
+  "audio_offset_s": 3.92
+ },
+ "Study_data_P13/noodle": {
+  "session": "Study_data_P13",
+  "food": "noodle",
+  "tap_times_s": [
+   1.268,
+   1.83,
+   2.348
+  ],
+  "audio_offset_s": 17.12
+ },
+ "Study_data_P14/broccoli": {
+  "session": "Study_data_P14",
+  "food": "broccoli",
+  "tap_times_s": [
+   3.683,
+   4.075,
+   4.473
+  ],
+  "audio_offset_s": 2.66
+ },
+ "Study_data_P14/cabbage": {
+  "session": "Study_data_P14",
+  "food": "cabbage",
+  "tap_times_s": [
+   2.047,
+   2.42,
+   2.835
+  ],
+  "audio_offset_s": 2.7
+ },
+ "Study_data_P14/chicken": {
+  "session": "Study_data_P14",
+  "food": "chicken",
+  "tap_times_s": [
+   1.123,
+   1.433,
+   1.8
+  ],
+  "audio_offset_s": 2.24
+ },
+ "Study_data_P14/beef": {
+  "session": "Study_data_P14",
+  "food": "beef",
+  "tap_times_s": [
+   1.74,
+   2.093,
+   2.433
+  ],
+  "audio_offset_s": 3.4
+ },
+ "Study_data_P14/noodle": {
+  "session": "Study_data_P14",
+  "food": "noodle",
+  "tap_times_s": [
+   1.853,
+   2.285,
+   2.678
+  ],
+  "audio_offset_s": 3.54
+ },
+ "Study_data_P14/rice": {
+  "session": "Study_data_P14",
+  "food": "rice",
+  "tap_times_s": [
+   50.535,
+   52.215,
+   53.04
+  ],
+  "audio_offset_s": -47.7142
+ }
+}

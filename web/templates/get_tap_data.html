@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Align Taps — Eating Detection</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:Menlo,Consolas,monospace;font-size:12px;
+     display:flex;flex-direction:column;height:100vh;overflow:hidden}
+a{color:#79c0ff;text-decoration:none}a:hover{text-decoration:underline}
+.topbar{flex-shrink:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 10px 5px 44px;
+        background:#161b22;border-bottom:1px solid #30363d}
+.topbar select,.topbar button{background:#21262d;color:#e6edf3;border:1px solid #30363d;
+  border-radius:4px;padding:3px 8px;cursor:pointer;font-family:inherit;font-size:11px}
+.topbar button:hover:not(:disabled){background:#1f6feb;border-color:#388bfd}
+.topbar button:disabled{opacity:.4;cursor:default}
+#status{font-size:11px;color:#8b949e}
+.s-ok{color:#3fb950}.s-err{color:#f85149}.s-load{color:#f0883e}
+/* audio mode pill buttons */
+.aud-modes{display:flex;gap:0;border:1px solid #30363d;border-radius:4px;overflow:hidden}
+.aud-modes button{background:#21262d;color:#8b949e;border:none;border-right:1px solid #30363d;
+  padding:2px 8px;cursor:pointer;font-family:inherit;font-size:10px;white-space:nowrap}
+.aud-modes button:last-child{border-right:none}
+.aud-modes button:hover{background:#1c2128;color:#e6edf3}
+.aud-modes button.active{background:#1f6feb;color:#fff}
+
+.workspace{flex:1;display:flex;overflow:hidden;min-height:0}
+
+/* ── sidebar ──────────────────────────────────────────────────────────────── */
+.sidebar{width:180px;flex-shrink:0;background:#161b22;border-right:1px solid #30363d;
+         display:flex;flex-direction:column;overflow:hidden}
+.shdr{flex-shrink:0;font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:.08em;
+      padding:5px 8px 3px;border-bottom:1px solid #30363d}
+#food-list{flex:1;overflow-y:auto;padding:3px}
+.fi{padding:3px 5px;margin-bottom:2px;border-radius:4px;border:1px solid #21262d;
+    cursor:pointer;border-left:3px solid #484f58}
+.fi:hover,.fi.active{background:#1c2128}
+.fi.has-taps{border-left-color:#3fb950}.fi.has-offset{border-left-color:#f0883e}
+.fi.needs-review{border-left-color:#e3b341}
+.fi.active{border-color:#388bfd}
+.fi-name{font-size:11px;color:#c9d1d9}.fi-meta{font-size:9px;color:#484f58;margin-top:1px}
+
+/* ── chart area ───────────────────────────────────────────────────────────── */
+.chart-area{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;position:relative}
+
+/* overview strip */
+#ov-wrap{flex-shrink:0;height:46px;background:#010409;border-bottom:1px solid #21262d;
+         position:relative}
+#ov-canvas{display:block;width:100%;height:46px}
+#ov-tip{position:absolute;top:2px;right:6px;font-size:9px;color:#484f58;pointer-events:none}
+
+#chart{flex:1;min-height:0}
+#audio-drag-overlay{
+  position:absolute;display:none;cursor:ew-resize;
+  background:rgba(148,163,184,0.04);border:1px dashed rgba(148,163,184,.2);border-radius:2px}
+#audio-drag-overlay::after{content:'← drag audio →';position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);font-size:9px;color:rgba(148,163,184,.4);
+  pointer-events:none;white-space:nowrap}
+
+/* ── right column ─────────────────────────────────────────────────────────── */
+.right-col{width:264px;flex-shrink:0;display:flex;flex-direction:column;
+           border-left:1px solid #21262d;overflow:hidden}
+
+/* 3D ACC panel */
+#acc3d-wrap{flex-shrink:0;display:flex;flex-direction:column;background:#0d1117;
+            border-bottom:1px solid #21262d}
+#acc3d-hdr{flex-shrink:0;padding:4px 8px;font-size:10px;color:#8b949e;
+           text-transform:uppercase;letter-spacing:.08em;
+           display:flex;align-items:center;gap:6px;background:#161b22;
+           border-bottom:1px solid #21262d}
+#acc3d-canvas{display:block;width:264px;height:240px;cursor:grab}
+#acc3d-canvas:active{cursor:grabbing}
+#acc3d-ctrl{flex-shrink:0;padding:3px 8px;display:flex;align-items:center;gap:5px;
+            background:#161b22;border-top:1px solid #21262d}
+#acc3d-ctrl button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:3px;
+  padding:2px 6px;cursor:pointer;font-family:inherit;font-size:10px}
+#acc3d-ctrl button:hover{background:#1f6feb}
+#acc3d-slider{flex:1;height:3px;cursor:pointer;accent-color:#38bdf8}
+#acc3d-time{font-size:10px;color:#e3b341;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* video panel */
+#video-panel{flex-shrink:0;display:flex;flex-direction:column;border-bottom:1px solid #21262d}
+#video-hdr{flex-shrink:0;padding:4px 8px;font-size:10px;color:#8b949e;
+           text-transform:uppercase;letter-spacing:.08em;background:#161b22;
+           border-bottom:1px solid #21262d;display:flex;align-items:center;gap:5px}
+#ref-video{display:block;width:264px;height:148px;object-fit:contain;background:#010409}
+#video-note{font-size:9px;color:#484f58;padding:3px 8px;background:#0d1117}
+
+/* rpanel accordion */
+.rpanel{flex:1;background:#161b22;overflow-y:auto;min-height:0}
+.rp-sec{border-bottom:1px solid #21262d}
+.rp-shdr{display:flex;align-items:center;gap:5px;padding:5px 8px;cursor:pointer;
+         font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:.06em;
+         background:#161b22;user-select:none}
+.rp-shdr:hover{background:#1c2128;color:#c9d1d9}
+.rp-icon{font-size:8px;transition:transform .15s}
+.rp-body{padding:6px 8px;display:flex;flex-direction:column;gap:4px;background:#0d1117}
+.rp-body.closed{display:none}
+
+/* shared inner styles */
+.hint{font-size:10px;color:#484f58;line-height:1.5}
+.offrow{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.offrow span{font-size:10px;color:#8b949e;white-space:nowrap;min-width:34px}
+.offrow button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:3px;
+  padding:2px 5px;cursor:pointer;font-family:inherit;font-size:10px}
+.offrow button:hover{background:#1f6feb}
+#off-val{font-size:12px;color:#e3b341;font-variant-numeric:tabular-nums;min-width:60px;
+  text-align:center;background:#21262d;border:1px solid #30363d;border-radius:3px;padding:2px 4px}
+.metric{display:flex;justify-content:space-between;font-size:10px;padding:2px 0;
+        border-bottom:1px solid #21262d}
+.metric span{color:#8b949e}.metric b{color:#e3b341}
+#tap-list-r{display:flex;flex-direction:column;gap:2px}
+.tap-r{font-size:10px;color:#e3b341;font-variant-numeric:tabular-nums;padding:2px 4px;
+  background:#0d1117;border-radius:3px}
+#live-json{font-size:9px;color:#79c0ff;background:#010409;border:1px solid #21262d;
+  border-radius:3px;padding:4px;white-space:pre;overflow-x:auto;line-height:1.4;
+  max-height:110px;overflow-y:auto}
+hr.sep{border:none;border-top:1px solid #21262d;margin:2px 0}
+.kbd{background:#21262d;border:1px solid #30363d;border-radius:3px;
+     padding:0 4px;font-size:10px}
+.rp-btn{background:#21262d;border:1px solid #30363d;color:#e6edf3;padding:4px 8px;
+  border-radius:4px;cursor:pointer;font-family:inherit;font-size:10px;width:100%}
+.rp-btn:hover{background:#1f6feb;border-color:#388bfd}
+.rp-btn:disabled{opacity:.4;cursor:default}
+
+/* xcorr / tap-align tables */
+.xc-table{width:100%;border-collapse:collapse;font-size:9px}
+.xc-table th{color:#484f58;font-weight:normal;padding:2px 3px;text-align:left;
+             border-bottom:1px solid #21262d}
+.xc-table td{padding:2px 3px;border-bottom:1px solid #161b22;font-variant-numeric:tabular-nums}
+.xc-lag{color:#e3b341}.xc-corr{color:#3fb950}.xc-best{background:#1f6feb22}
+.xc-apply{background:none;border:1px solid #30363d;border-radius:3px;color:#79c0ff;
+  padding:1px 5px;cursor:pointer;font-family:inherit;font-size:9px}
+.xc-apply:hover{background:#1f6feb;border-color:#388bfd;color:#fff}
+.xc-sub{font-size:9px;color:#8b949e;margin-bottom:3px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <label style="font-size:11px;color:#8b949e">Food:</label>
+  <select id="sel-food" style="max-width:240px"><option value="">— select —</option></select>
+  <button onclick="loadFood()">Load</button>
+  <span style="font-size:11px;color:#8b949e;margin-left:6px">Audio:</span>
+  <div class="aud-modes">
+    <button id="am-linear" class="active" onclick="setAudioMode('linear')" title="Raw waveform">Linear</button>
+    <button id="am-log"             onclick="setAudioMode('log')"    title="sign(y)·log₁₀(|y|+ε) — compresses dynamic range">Log</button>
+    <button id="am-db"              onclick="setAudioMode('db')"     title="20·log₁₀(|y|+ε) dB — shows quiet detail as positive values">dB</button>
+    <button id="am-sqrt"            onclick="setAudioMode('sqrt')"   title="sign(y)·√|y| — soft knee between linear and log">√</button>
+  </div>
+  <span id="status" class="s-load">ready</span>
+</div>
+
+<div class="workspace">
+  <!-- sidebar -->
+  <div class="sidebar">
+    <div class="shdr">Annotated</div>
+    <div id="food-list"><div style="color:#484f58;font-size:11px;padding:8px">Loading…</div></div>
+  </div>
+
+  <!-- chart + overview -->
+  <div class="chart-area">
+    <div id="ov-wrap">
+      <canvas id="ov-canvas"></canvas>
+      <div id="ov-tip">overview</div>
+    </div>
+    <div id="chart"></div>
+    <div id="audio-drag-overlay"></div>
+  </div>
+
+  <!-- right column -->
+  <div class="right-col">
+    <!-- 3D ACC viewer -->
+    <div id="acc3d-wrap">
+      <div id="acc3d-hdr">
+        ACC 3D Motion
+        <span style="font-size:9px;color:#484f58;text-transform:none;letter-spacing:0">drag=rotate · scroll=zoom</span>
+      </div>
+      <canvas id="acc3d-canvas"></canvas>
+      <div id="acc3d-ctrl">
+        <button id="acc3d-play" onclick="acc3dToggle()" disabled>▶</button>
+        <button onclick="acc3dReset()" title="Reset view">⟳</button>
+        <input id="acc3d-slider" type="range" min="0" max="1000" step="1" value="0"
+               oninput="acc3dScrub(+this.value)" disabled>
+        <span id="acc3d-time">0.00s</span>
+      </div>
+    </div>
+
+    <!-- video reference -->
+    <div id="video-panel">
+      <div id="video-hdr">
+        Reference Video
+        <span id="video-badge" style="font-size:9px;color:#484f58;text-transform:none;letter-spacing:0">—</span>
+      </div>
+      <video id="ref-video" controls muted playsinline></video>
+      <div id="video-note" class="hint" style="padding:3px 8px">—</div>
+    </div>
+
+    <!-- rpanel accordion -->
+    <div class="rpanel">
+
+      <!-- Auto Sync -->
+      <div class="rp-sec">
+        <div class="rp-shdr" onclick="rpToggle('rp-sync')">
+          <span class="rp-icon" id="ico-rp-sync">▼</span> Auto Sync
+        </div>
+        <div class="rp-body" id="rp-sync">
+          <div id="auto-sync-info" class="hint">—</div>
+          <div id="save-status" class="hint" style="min-height:13px"></div>
+          <button class="rp-btn" onclick="runAutoSync()" id="btn-auto-sync"
+                  title="A runs this only when no Apply suggestion is showing">⚡ Run auto-sync</button>
+        </div>
+      </div>
+
+      <!-- Audio Offset -->
+      <div class="rp-sec">
+        <div class="rp-shdr" onclick="rpToggle('rp-off')">
+          <span class="rp-icon" id="ico-rp-off">▼</span> Audio Offset
+        </div>
+        <div class="rp-body" id="rp-off">
+          <div class="hint">Drag the audio row or use buttons.</div>
+          <div class="offrow"><span>Fine:</span>
+            <button onclick="adjOff(-0.01)">−0.01s</button>
+            <button onclick="adjOff(+0.01)">+0.01s</button>
+          </div>
+          <div class="offrow"><span>Med:</span>
+            <button onclick="adjOff(-0.1)">−0.1s</button>
+            <button onclick="adjOff(+0.1)">+0.1s</button>
+          </div>
+          <div class="offrow"><span>Coarse:</span>
+            <button onclick="adjOff(-1)">−1s</button>
+            <button onclick="adjOff(+1)">+1s</button>
+          </div>
+          <div class="offrow"><span>Reset:</span><button onclick="adjOff(null)">↺</button></div>
+          <hr class="sep">
+          <div class="offrow"><span>Search:</span>
+            <select id="fit-win" style="width:74px">
+              <option value="0.25">± 0.25 s</option>
+              <option value="0.5">± 0.5 s</option>
+              <option value="1" selected>± 1 s</option>
+              <option value="2">± 2 s</option>
+            </select>
+          </div>
+          <button class="rp-btn" id="btn-fit" onclick="fitNearCurrent()" disabled>
+            🎯 Fit to current offset</button>
+          <div id="fit-status" class="hint"></div>
+          <button class="rp-btn" id="btn-tapsol" onclick="viewTapSolution()" disabled>
+            🔍 View tap solution</button>
+          <div id="tapsol" class="hint"></div>
+          <div class="offrow" style="margin-top:2px">
+            <span>Offset:</span><span id="off-val">+0.00s</span>
+          </div>
+          <hr class="sep">
+          <button class="rp-btn" onclick="saveOffset()" id="btn-save" disabled>💾 Save alignment <span class="kbd">S</span></button>
+          <hr class="sep">
+          <button class="rp-btn" id="btn-review" onclick="toggleReview()" disabled>⚑ Mark for review</button>
+          <div id="review-status" class="hint"></div>
+        </div>
+      </div>
+
+      <!-- Signal XCorr -->
+      <div class="rp-sec">
+        <div class="rp-shdr" onclick="rpToggle('rp-xc')">
+          <span class="rp-icon" id="ico-rp-xc">▶</span> Signal Cross-Corr
+        </div>
+        <div class="rp-body closed" id="rp-xc">
+          <div class="hint">Slide audio RMS envelope against each sensor channel to find best alignment lag.</div>
+          <button class="rp-btn" id="btn-xc" onclick="runXcorr()" disabled>⚙ Run full xcorr</button>
+          <div id="xc-status" class="hint"></div>
+          <div id="xc-results"></div>
+        </div>
+      </div>
+
+      <!-- Tap Align -->
+      <div class="rp-sec">
+        <div class="rp-shdr" onclick="rpToggle('rp-ta')">
+          <span class="rp-icon" id="ico-rp-ta">▶</span> Tap-Based Align
+        </div>
+        <div class="rp-body closed" id="rp-ta">
+          <div class="hint">Uses only the audio segments around your annotated taps (±600 ms) plus a Gaussian rhythm pulse train to correlate with sensor channels.</div>
+          <button class="rp-btn" id="btn-ta" onclick="runTapAlign()" disabled>⚙ Run tap align</button>
+          <div id="ta-status" class="hint"></div>
+          <div id="ta-results"></div>
+        </div>
+      </div>
+
+      <!-- Tap Times -->
+      <div class="rp-sec">
+        <div class="rp-shdr" onclick="rpToggle('rp-taps')">
+          <span class="rp-icon" id="ico-rp-taps">▶</span> Audio Tap Times
+        </div>
+        <div class="rp-body closed" id="rp-taps">
+          <div id="tap-list-r"><div style="color:#484f58;font-size:10px">No taps loaded.</div></div>
+        </div>
+      </div>
+
+      <!-- Alignment Metrics -->
+      <div class="rp-sec">
+        <div class="rp-shdr" onclick="rpToggle('rp-met')">
+          <span class="rp-icon" id="ico-rp-met">▶</span> Alignment Metrics
+        </div>
+        <div class="rp-body closed" id="rp-met">
+          <div id="metrics"><div class="hint">—</div></div>
+        </div>
+      </div>
+
+      <!-- Debug JSON -->
+      <div class="rp-sec">
+        <div class="rp-shdr" onclick="rpToggle('rp-json')">
+          <span class="rp-icon" id="ico-rp-json">▶</span> Debug JSON
+        </div>
+        <div class="rp-body closed" id="rp-json">
+          <div id="live-json">{}</div>
+        </div>
+      </div>
+
+      <div style="padding:8px;font-size:10px;color:#484f58;line-height:1.7">
+        <b style="color:#c9d1d9">Legend:</b><br>
+        <span style="color:#ff5050">— — red</span> = audio taps<br>
+        <span style="color:#a78bfa">··· purple</span> = sensor taps
+      </div>
+    </div><!-- /rpanel -->
+  </div><!-- /right-col -->
+</div>
+
+<script>
+'use strict';
+
+// ── chart config ──────────────────────────────────────────────────────────────
+// Rows (top→bottom): ppg_ir, ppg_green, acc_x, acc_y, acc_z, audio, acc_mag
+const SENSOR_CHANS = [
+  {key:'ppg_ir',    color:'#f87171', label:'PPG IR'},
+  {key:'ppg_green', color:'#4ade80', label:'PPG Gr'},
+  {key:'acc_x',     color:'#60a5fa', label:'ACC X'},
+  {key:'acc_y',     color:'#a78bfa', label:'ACC Y'},
+  {key:'acc_z',     color:'#e879f9', label:'ACC Z'},
+];
+const N_ROWS = 7;   // 5 sensor + audio + acc_mag
+const ROW_AUDIO   = 5;  // 0-based index
+const ROW_ACC_MAG = 6;
+
+const XS = {color:'#484f58',gridcolor:'#161b22',zerolinecolor:'#21262d',tickfont:{size:9},
+            showspikes:true,spikecolor:'#6e7681',spikethickness:1,spikemode:'across'};
+const YS = {color:'#484f58',gridcolor:'#161b22',zerolinecolor:'#21262d',
+            tickfont:{size:8},autorange:true,automargin:true,fixedrange:false};
+const BL = {
+  paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'#0d1117',
+  font:{color:'#6e7681',size:9,family:'Menlo,Consolas,monospace'},
+  showlegend:false, hovermode:'x unified', dragmode:'pan',
+  margin:{l:58,r:6,t:18,b:26},
+  modebar:{bgcolor:'rgba(0,0,0,0)',color:'#484f58',activecolor:'#e6edf3',orientation:'v'},
+};
+const PCFG={scrollZoom:true,displayModeBar:true,
+            modeBarButtonsToRemove:['select2d','lasso2d'],displaylogo:false};
+
+// ── state ─────────────────────────────────────────────────────────────────────
+let allItems=[], curItem=null, sensorData=null, audioData=null;
+let offS=0, initialOff=0, taps=[], chartsReady=false;
+let audioMode='linear';
+
+// ── audio transform ───────────────────────────────────────────────────────────
+const EPS=1e-7;
+function audioY(){
+  const raw=audioData?.wf_y;
+  if(!raw) return [];
+  switch(audioMode){
+    case 'log':  return raw.map(v=>Math.sign(v)*Math.log10(Math.abs(v)+EPS));
+    case 'db':   return raw.map(v=>20*Math.log10(Math.abs(v)+EPS));
+    case 'sqrt': return raw.map(v=>Math.sign(v)*Math.sqrt(Math.abs(v)));
+    default:     return raw;
+  }
+}
+function setAudioMode(mode){
+  audioMode=mode;
+  document.querySelectorAll('.aud-modes button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('am-'+mode).classList.add('active');
+  if(!chartsReady||!audioData) return;
+  Plotly.restyle('chart',{y:[audioY()]},[ROW_AUDIO]);
+  // update y-axis label to reflect transform
+  const label={linear:'Audio',log:'Audio (log)',db:'Audio (dB)',sqrt:'Audio (√)'}[mode];
+  Plotly.relayout('chart',{[`yaxis${axId(ROW_AUDIO)}.title.text`]:label});
+}
+
+const setStatus=(m,c)=>{const e=document.getElementById('status');e.textContent=m;e.className=c?`s-${c}`:''};
+const fmtOff=v=>(v>=0?'+':'')+v.toFixed(3)+'s';
+const axId=i=>i===0?'':String(i+1);
+
+function audioTraceX()   {return audioData?audioData.wf_t.map(t=>t+offS):[]}
+function tapSensorTimes(){return taps.map(t=>t+offS)}
+
+// ── accordion ─────────────────────────────────────────────────────────────────
+function rpToggle(id){
+  const body=document.getElementById(id);
+  const ico=document.getElementById('ico-'+id);
+  const closed=body.classList.toggle('closed');
+  ico.textContent=closed?'▶':'▼';
+}
+
+// ── shapes / annotations ──────────────────────────────────────────────────────
+function mkShapes(sensorTaps){
+  const s=[];
+  tapSensorTimes().forEach(t=>s.push({
+    type:'line',x0:t,x1:t,y0:0,y1:1,yref:'paper',
+    line:{color:'rgba(255,80,80,0.85)',width:1.5,dash:'dash'}
+  }));
+  (sensorTaps||[]).forEach(t=>s.push({
+    type:'line',x0:t,x1:t,y0:0,y1:1,yref:'paper',
+    line:{color:'rgba(167,139,250,0.7)',width:1.2,dash:'dot'}
+  }));
+  return s;
+}
+function mkAnnotations(){
+  return tapSensorTimes().map((t,i)=>({
+    x:t,y:1,xref:'x',yref:'paper',text:`T${i+1}`,showarrow:false,
+    xanchor:'center',yanchor:'bottom',font:{size:8,color:'#ff5050'},
+  }));
+}
+
+// ── layout ────────────────────────────────────────────────────────────────────
+function mkLayout(sensorTaps,init){
+  const h=document.getElementById('chart').clientHeight||540;
+  const lay={
+    ...BL, height:h,
+    title:{text:curItem?`[${curItem.food}]  offset: ${fmtOff(offS)}`:'',
+           font:{size:10,color:'#8b949e'}},
+    grid:{rows:N_ROWS,columns:1,pattern:'coupled',ygap:0.014,roworder:'top to bottom'},
+    shapes:mkShapes(sensorTaps), annotations:mkAnnotations(),
+  };
+  for(let i=0;i<N_ROWS;i++){
+    const a=axId(i), isLast=i===N_ROWS-1;
+    const isAudio=i===ROW_AUDIO, isAccMag=i===ROW_ACC_MAG;
+    const audioLabel={linear:'Audio',log:'Audio (log)',db:'Audio (dB)',sqrt:'Audio (√)'}[audioMode]||'Audio';
+    const label=isAudio?audioLabel:isAccMag?'ACC mag':SENSOR_CHANS[i].label;
+    const color=isAudio?'#38bdf8':isAccMag?'#fb923c':SENSOR_CHANS[i].color;
+    lay[`xaxis${a}`]={
+      ...XS,...(i>0?{matches:'x'}:{}),
+      ...(isLast?{showticklabels:true,ticksuffix:'s'}:{showticklabels:false}),
+      ...(init?{range:[0,30],autorange:false}:{}),
+    };
+    lay[`yaxis${a}`]={
+      ...YS,
+      title:{text:label,font:{size:8,color},standoff:2},
+    };
+  }
+  return lay;
+}
+
+// ── traces ────────────────────────────────────────────────────────────────────
+function mkTraces(){
+  const traces=[];
+  // Rows 0-4: sensor channels
+  SENSOR_CHANS.forEach((ch,i)=>{
+    const a=axId(i);
+    traces.push({
+      x:sensorData?.t||[], y:sensorData?.[ch.key]||[],
+      type:'scattergl',mode:'lines',line:{color:ch.color,width:0.8},
+      xaxis:`x${a}`,yaxis:`y${a}`,
+      hovertemplate:`<b>${ch.label}</b>: %{y:.3f}<extra></extra>`,showlegend:false,
+    });
+  });
+  // Row 5: audio (raw waveform)
+  const aa=axId(ROW_AUDIO);
+  traces.push({
+    x:audioTraceX(), y:audioY(),
+    type:'scattergl',mode:'lines',line:{color:'#38bdf8',width:0.8},
+    xaxis:`x${aa}`,yaxis:`y${aa}`,
+    hovertemplate:'<b>Audio</b>: %{y:.3f}<extra></extra>',showlegend:false,name:'audio',
+  });
+  // Row 6: acc_mag
+  const ma=axId(ROW_ACC_MAG);
+  traces.push({
+    x:sensorData?.t||[], y:sensorData?.acc_mag||[],
+    type:'scattergl',mode:'lines',line:{color:'#fb923c',width:0.8},
+    xaxis:`x${ma}`,yaxis:`y${ma}`,
+    hovertemplate:'<b>ACC mag</b>: %{y:.3f}<extra></extra>',showlegend:false,
+  });
+  return traces;
+}
+
+// ── render ────────────────────────────────────────────────────────────────────
+async function renderChart(sensorTaps){
+  const traces=mkTraces(), layout=mkLayout(sensorTaps,!chartsReady);
+  if(!chartsReady){
+    await Plotly.newPlot('chart',traces,layout,PCFG);
+    chartsReady=true;
+    positionAudioOverlay();
+    document.getElementById('chart').on('plotly_relayout',positionAudioOverlay);
+  } else {
+    await Plotly.react('chart',traces,layout,PCFG);
+  }
+}
+function updateChart(sensorTaps){
+  if(!chartsReady) return;
+  Plotly.restyle('chart',{x:[audioTraceX()]},[ ROW_AUDIO ]);
+  Plotly.relayout('chart',{
+    shapes:mkShapes(sensorTaps), annotations:mkAnnotations(),
+    'title.text':curItem?`[${curItem.food}]  offset: ${fmtOff(offS)}`:'',
+  });
+  drawOverview();
+  updateMetrics(sensorTaps);
+  updateLiveJson();
+}
+
+// ── overview strip ────────────────────────────────────────────────────────────
+function drawOverview(){
+  const cv=document.getElementById('ov-canvas');
+  const wrap=document.getElementById('ov-wrap');
+  cv.width=wrap.clientWidth; cv.height=46;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#010409'; ctx.fillRect(0,0,cv.width,cv.height);
+  if(!sensorData||!audioData) return;
+
+  const sensT0=0, sensT1=sensorData.t[sensorData.t.length-1]||1;
+  const audT0=offS, audT1=offS+audioData.total_dur;
+  const tMin=Math.min(sensT0,audT0)-0.5, tMax=Math.max(sensT1,audT1)+0.5;
+  const dur=tMax-tMin||1;
+  const W=cv.width, PAD=4;
+  const toX=t=>PAD+(t-tMin)/dur*(W-PAD*2);
+
+  // Gridlines at 10s intervals
+  ctx.strokeStyle='#161b22'; ctx.lineWidth=1;
+  for(let t=Math.ceil(tMin/10)*10;t<=tMax;t+=10){
+    const x=toX(t); ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,46);ctx.stroke();
+  }
+
+  // Sensor bar
+  ctx.fillStyle='#38bdf822';
+  ctx.fillRect(toX(sensT0),10,toX(sensT1)-toX(sensT0),12);
+  ctx.strokeStyle='#38bdf8'; ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(toX(sensT0),16);ctx.lineTo(toX(sensT1),16);ctx.stroke();
+  ctx.fillStyle='#38bdf8aa'; ctx.font='8px Menlo,monospace';
+  ctx.fillText(`sensor ${sensT1.toFixed(1)}s`,toX(sensT0)+2,14);
+
+  // Audio bar
+  ctx.fillStyle='#e3b34122';
+  ctx.fillRect(toX(audT0),26,toX(audT1)-toX(audT0),12);
+  ctx.strokeStyle='#e3b341'; ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(toX(audT0),32);ctx.lineTo(toX(audT1),32);ctx.stroke();
+  ctx.fillStyle='#e3b341aa';
+  ctx.fillText(`audio ${audioData.total_dur.toFixed(1)}s  off=${fmtOff(offS)}`,toX(audT0)+2,30);
+
+  // Overlap highlight
+  const oL=Math.max(sensT0,audT0), oR=Math.min(sensT1,audT1);
+  if(oR>oL){
+    ctx.fillStyle='rgba(56,189,248,0.07)';
+    ctx.fillRect(toX(oL),0,toX(oR)-toX(oL),46);
+  }
+
+  // Tap markers
+  tapSensorTimes().forEach((t,i)=>{
+    const x=toX(t);
+    ctx.strokeStyle='rgba(255,80,80,0.8)'; ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,46);ctx.stroke();
+  });
+
+  // Time axis
+  ctx.fillStyle='#484f58'; ctx.font='7px Menlo,monospace';
+  for(let t=Math.ceil(tMin/10)*10;t<=tMax;t+=10){
+    ctx.fillText(t+'s',toX(t)+1,44);
+  }
+
+  document.getElementById('ov-tip').textContent=
+    `sensor ${sensT1.toFixed(1)}s  ·  audio ${audioData.total_dur.toFixed(1)}s  ·  overlap ${Math.max(0,oR-oL).toFixed(1)}s`;
+}
+
+// ── audio drag overlay ────────────────────────────────────────────────────────
+const overlay=document.getElementById('audio-drag-overlay');
+let isDragging=false, drag={startX:0,startOff:0};
+function getAudioRowBounds(){
+  const gd=document.getElementById('chart');
+  if(!gd._fullLayout) return null;
+  const yax=gd._fullLayout[`yaxis${axId(ROW_AUDIO)}`];
+  if(!yax?.domain) return null;
+  const [d0,d1]=yax.domain;
+  const mt=gd._fullLayout.margin.t||0, mb=gd._fullLayout.margin.b||0;
+  const ph=gd._fullLayout.height-mt-mb;
+  return{top:mt+(1-d1)*ph,bottom:mt+(1-d0)*ph,
+         marginL:gd._fullLayout.margin.l||58,marginR:gd._fullLayout.margin.r||6,
+         width:gd._fullLayout.width};
+}
+function positionAudioOverlay(){
+  const b=getAudioRowBounds(); if(!b) return;
+  overlay.style.top=b.top+'px'; overlay.style.left=b.marginL+'px';
+  overlay.style.height=(b.bottom-b.top)+'px';
+  overlay.style.width=(b.width-b.marginL-b.marginR)+'px';
+  overlay.style.display='block';
+}
+function pxToDataDelta(dx){
+  const gd=document.getElementById('chart');
+  if(!gd._fullLayout?.xaxis) return 0;
+  const xax=gd._fullLayout.xaxis;
+  const ml=gd._fullLayout.margin.l||58,mr=gd._fullLayout.margin.r||6;
+  const pw=gd._fullLayout.width-ml-mr;
+  return dx*(xax.range[1]-xax.range[0])/pw;
+}
+overlay.addEventListener('mousedown',e=>{
+  if(!chartsReady) return;
+  isDragging=true; drag.startX=e.clientX; drag.startOff=offS; e.preventDefault();
+});
+window.addEventListener('mousemove',e=>{
+  if(!isDragging) return;
+  offS=+(drag.startOff+pxToDataDelta(e.clientX-drag.startX)).toFixed(4);
+  document.getElementById('off-val').textContent=fmtOff(offS);
+  updateChart(sensorData?.sensor_tap_times_s||null);
+  renderTapList();
+  document.getElementById('btn-save').disabled=false;
+},{passive:true});
+window.addEventListener('mouseup',()=>isDragging=false);
+window.addEventListener('resize',()=>{
+  if(chartsReady){
+    Plotly.relayout('chart',{height:document.getElementById('chart').clientHeight||540});
+    setTimeout(positionAudioOverlay,200);
+  }
+  drawOverview();
+});
+
+// ── offset buttons ────────────────────────────────────────────────────────────
+function adjOff(delta){
+  offS=delta===null?initialOff:+(offS+delta).toFixed(4);
+  document.getElementById('off-val').textContent=fmtOff(offS);
+  updateChart(sensorData?.sensor_tap_times_s||null);
+  renderTapList(); drawOverview();
+  document.getElementById('btn-save').disabled=false;
+}
+
+// ── tap list / metrics / JSON ─────────────────────────────────────────────────
+function updateLiveJson(){
+  const el=document.getElementById('live-json');
+  if(!curItem||!taps.length){el.textContent='{}';return;}
+  el.textContent=JSON.stringify({
+    session:curItem.session,food:curItem.food,
+    tap_times_s:taps.map(t=>+t.toFixed(3)),
+    audio_offset_s:+offS.toFixed(4),
+    taps_in_sensor_s:tapSensorTimes().map(t=>+t.toFixed(3)),
+  },null,2);
+}
+function updateMetrics(sensorTaps){
+  const el=document.getElementById('metrics');
+  if(!taps.length){el.innerHTML='<div class="hint">No audio taps.</div>';return;}
+  const aInS=tapSensorTimes();
+  let html=`<div class="metric"><span>Taps in sensor time</span><b>${aInS.map(t=>t.toFixed(2)+'s').join(', ')}</b></div>`;
+  if(sensorTaps?.length){
+    const diffs=aInS.map(at=>at-sensorTaps.reduce((b,st)=>Math.abs(st-at)<Math.abs(b-at)?st:b,sensorTaps[0]));
+    const rmse=Math.sqrt(diffs.reduce((s,d)=>s+d*d,0)/diffs.length);
+    html+=`<div class="metric"><span>RMSE vs sensor taps</span><b>${(rmse*1000).toFixed(0)} ms</b></div>`;
+  }
+  html+=`<div class="metric"><span>Offset</span><b>${fmtOff(offS)}</b></div>`;
+  el.innerHTML=html;
+}
+function renderTapList(){
+  const el=document.getElementById('tap-list-r');
+  if(!taps.length){el.innerHTML='<div style="color:#484f58;font-size:10px">No taps.</div>';return;}
+  el.innerHTML=taps.map((t,i)=>
+    `<div class="tap-r">T${i+1}: ${t.toFixed(3)}s → ${(t+offS).toFixed(3)}s</div>`
+  ).join('');
+}
+
+// ── safe fetch helper ─────────────────────────────────────────────────────────
+// Reads JSON from a response, but if Flask returns an HTML error page (500/404
+// without Content-Type: application/json), never throw "Unexpected token '<'".
+async function safeErrMsg(r) {
+  try {
+    const ct = r.headers.get('content-type')||'';
+    if (ct.includes('application/json')) { const e=await r.json(); return e.error||`HTTP ${r.status}`; }
+  } catch(_){}
+  return `HTTP ${r.status}`;
+}
+async function fetchJson(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(await safeErrMsg(r));
+  return r.json();
+}
+
+// ── auto sync ─────────────────────────────────────────────────────────────────
+/* Refine the alignment WITHOUT throwing away the alignment you already have.
+
+   "Run full xcorr" takes the global argmax over every lag, which is the right
+   move with no prior. Once an approximate offset exists it is the wrong one:
+   the audio envelope and a chewing accelerometer are both quasi-periodic, so
+   the correlation has many near-equal peaks and the tallest is often not the
+   true one. Measured on P10/beef, whose operator-set offset is +8.607 s, the
+   global peak sits at +6.800 s (1.8 s out) while a +-1 s search around the
+   current value lands at +8.360 s.
+
+   So: search only near where we already are, take the channel that correlates
+   best, and say what moved. */
+async function fitNearCurrent(){
+  if(!curItem) return;
+  const st = document.getElementById('fit-status');
+  const half = +document.getElementById('fit-win').value;
+  const before = offS;
+  st.textContent = 'fitting…'; st.style.color = '#f0883e';
+  try{
+    const d = await fetchJson(
+      `/api/taps/xcorr/${curItem.session}/${curItem.food}`
+      + `?center_s=${before}&search_s=${half}`);
+    const chans = Object.entries(d).filter(([,v]) => v && v.best_lag_s !== undefined);
+    if(!chans.length){ st.textContent='no channels returned'; st.style.color='#f85149'; return; }
+    const [ch, v] = chans.reduce((a,b) => b[1].best_corr > a[1].best_corr ? b : a);
+    applyAutoSync(v.best_lag_s);
+    const moved = v.best_lag_s - before;
+    // A hit hard against the edge of the search window means the true peak is
+    // probably outside it -- say so rather than presenting it as a fit.
+    const pinned = Math.abs(Math.abs(moved) - half) < 0.02;
+    st.innerHTML = `${ch} → ${fmtOff(v.best_lag_s)} `
+      + `(moved ${moved>=0?'+':''}${moved.toFixed(3)}s, r=${v.best_corr.toFixed(3)})`
+      + (pinned ? '<br><b style="color:#e3b341">at the edge of the search window '
+                + '— widen it or check the offset</b>' : '');
+    st.style.color = pinned ? '#e3b341' : '#3fb950';
+  }catch(err){
+    st.textContent = 'fit failed: ' + err.message; st.style.color = '#f85149';
+  }
+}
+
+/* Show the offset the calibration taps imply, WITHOUT applying it.
+
+   The pipeline solves this on every build and deliberately does not use it --
+   the annotated offset is authoritative -- so it is otherwise invisible outside
+   the dataset manifest. Seeing it matters because where it disagrees it can
+   disagree enormously (P14/chicken by 27.8 s) at a signal-to-noise ratio its own
+   gate rates as excellent, so the number alone does not tell you which to
+   believe. The jerk traces do: under the right offset the three predicted tap
+   positions each sit on a spike, and under the wrong one they sit on noise. */
+async function viewTapSolution(){
+  if(!curItem) return;
+  const el=document.getElementById('tapsol');
+  el.textContent='solving…'; el.style.color='#f0883e';
+  try{
+    const d=await fetchJson(`/api/taps/tap_solution/${curItem.session}/${curItem.food}`);
+    if(d.solved_s==null){
+      el.innerHTML='taps not located — nothing to compare'; el.style.color='#e3b341'; return;
+    }
+    const big=Math.abs(d.delta_ms)>200;
+    const gated=d.tap_snr>=d.snr_gate;
+    el.style.color='';
+    el.innerHTML=
+      `<div style="margin:3px 0">annotated <b style="color:#e3b341">${fmtOff(d.annotated_s)}</b>`
+      + ` &nbsp;·&nbsp; taps say <b style="color:${big?'#f85149':'#3fb950'}">${fmtOff(d.solved_s)}</b></div>`
+      + `<div>Δ ${d.delta_ms>=0?'+':''}${(d.delta_ms/1000).toFixed(3)}s`
+      + ` &nbsp;·&nbsp; SNR ${d.tap_snr} (gate ${d.snr_gate}${gated?', passes':', fails'})`
+      + ` &nbsp;·&nbsp; resid ${d.residual_ms} ms &nbsp;·&nbsp; ${d.n_taps} taps</div>`
+      + (big?`<div style="color:#f85149;margin-top:2px">disagrees by more than 200 ms —`
+            +` compare the traces before trusting either</div>`:'')
+      + `<div style="margin-top:5px;font-size:10px;color:#8b949e">`
+      + `jerk ±400 ms around each predicted tap · `
+      + `<span style="color:#e3b341">annotated</span> vs `
+      + `<span style="color:#58a6ff">tap solution</span></div>`
+      + `<canvas id="tapsol-cv" style="width:100%;height:120px;margin-top:3px"></canvas>`
+      + `<button class="xc-apply" style="margin-top:4px"`
+      + ` onclick="applyAutoSync(${d.solved_s})">Adopt ${fmtOff(d.solved_s)}</button>`;
+    drawTapSolution(d);
+  }catch(err){ el.textContent='failed: '+err.message; el.style.color='#f85149'; }
+}
+
+function drawTapSolution(d){
+  const cv=document.getElementById('tapsol-cv'); if(!cv) return;
+  const r=cv.getBoundingClientRect();
+  cv.width=Math.max(200,r.width*2); cv.height=240;      // 2x for retina
+  const W=cv.width, H=cv.height, ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const n=d.annotated_windows.length, pad=6, cw=(W-pad*(n+1))/n;
+  // one shared vertical scale, so a tall spike in one panel reads as taller
+  let peak=d.background_jerk*4;
+  for(const set of [d.annotated_windows,d.solved_windows])
+    for(const w of set) for(const v of w.jerk) if(v>peak) peak=v;
+  d.annotated_windows.forEach((wa,i)=>{
+    const ws=d.solved_windows[i]||{dt_ms:[],jerk:[]};
+    const x0=pad+i*(cw+pad);
+    ctx.fillStyle='#0d1117'; ctx.fillRect(x0,0,cw,H);
+    ctx.strokeStyle='#30363d'; ctx.lineWidth=1; ctx.strokeRect(x0+.5,.5,cw-1,H-1);
+    const plot=(w,col)=>{
+      if(!w.dt_ms.length) return;
+      ctx.strokeStyle=col; ctx.lineWidth=2; ctx.beginPath();
+      w.dt_ms.forEach((dt,k)=>{
+        const x=x0+(dt+400)/800*cw, y=H-4-(w.jerk[k]/peak)*(H-10);
+        k?ctx.lineTo(x,y):ctx.moveTo(x,y);
+      });
+      ctx.stroke();
+    };
+    plot(wa,'#e3b341'); plot(ws,'#58a6ff');
+    // the predicted tap sits at dt = 0, i.e. the middle of each panel
+    ctx.strokeStyle='#8b949e'; ctx.lineWidth=1; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(x0+cw/2,0); ctx.lineTo(x0+cw/2,H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='#8b949e'; ctx.font='18px monospace';
+    ctx.fillText(`tap ${i+1}`, x0+6, 20);
+  });
+}
+
+/* Keyboard: A applies the auto-sync suggestion, S saves the alignment.
+
+   A is bound to the "Apply +X.XXXs" button inside the auto-sync panel, not to
+   "Run auto-sync": once a lag is on offer -- and one usually is, because
+   loadFood() shows the stored sync anchor as soon as a food opens -- applying
+   it is the action you actually want a key for. If nothing is on offer yet, A
+   falls back to running the sync that produces one, so the two-press sequence
+   still works from a cold start.
+
+   Both keys are gated on the underlying control being present and enabled, so
+   a keypress can never do something the panel is refusing. The guard on
+   INPUT/SELECT/TEXTAREA keeps the offset boxes, the channel selects and the
+   3-D scrubber typing normally. */
+document.addEventListener('keydown', e => {
+  const t = e.target.tagName;
+  if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
+  if (e.key === 'a' || e.key === 'A') {
+    e.preventDefault();
+    const apply = document.querySelector('#auto-sync-info .xc-apply');
+    if (apply) { apply.click(); return; }
+    const b = document.getElementById('btn-auto-sync');
+    if (b && !b.disabled) runAutoSync();
+  }
+  if (e.key === 's' || e.key === 'S') {
+    e.preventDefault();
+    const b = document.getElementById('btn-save');
+    if (b && !b.disabled) saveOffset();
+  }
+});
+
+function applyAutoSync(lag){
+  offS=+lag.toFixed(4); initialOff=offS;
+  document.getElementById('off-val').textContent=fmtOff(offS);
+  updateChart(sensorData?.sensor_tap_times_s||null);
+  renderTapList(); drawOverview(); updateLiveJson();
+  document.getElementById('btn-save').disabled=false;
+}
+async function runAutoSync(){
+  if(!curItem) return;
+  const btn=document.getElementById('btn-auto-sync'),el=document.getElementById('auto-sync-info');
+  btn.disabled=true; btn.textContent='⏳ syncing…'; el.textContent='computing…'; el.style.color='#f0883e';
+  try{
+    const d=await fetchJson(`/api/taps/auto_sync/${curItem.session}/${curItem.food}`);
+    const mc=d.method==='rhythm'?'#3fb950':d.method==='rhythm_xcorr_disagree'?'#e3b341':'#f0883e';
+    el.innerHTML=`<b style="color:${mc}">${d.method}</b><br>lag: <b style="color:#e3b341">${fmtOff(d.lag_s)}</b><br>`+
+      (d.audio_taps_s?`taps: ${d.audio_taps_s.map(t=>t.toFixed(2)+'s').join(', ')}<br>`:'')+
+      `score: ${d.tap_score.toFixed(3)} &nbsp; xcorr: ${fmtOff(d.xcorr_lag_s)}`+
+      `<br><button class="xc-apply" onclick="applyAutoSync(${d.lag_s})">Apply ${fmtOff(d.lag_s)} <span class="kbd">A</span></button>`;
+    el.style.color='';
+  }catch(e){el.textContent='Error: '+e.message;el.style.color='#f85149';}
+  finally{btn.disabled=false;btn.textContent='⚡ Run auto-sync';}
+}
+
+// ── save offset ───────────────────────────────────────────────────────────────
+function refreshSidebarItem(key){
+  const item=allItems.find(x=>x.key===key);
+  if(!item) return;
+  const fi=document.querySelector(`.fi[data-key="${key}"]`);
+  if(fi){
+    fi.className='fi has-taps'+(item.audio_offset_s!=null?' has-offset':'')+(item.needs_review?' needs-review':'')+(key===curItem?.key?' active':'');
+    fi.querySelector('.fi-name').innerHTML=item.food+(item.needs_review?' <span style="color:#e3b341;font-size:9px">⚑</span>':'');
+    fi.querySelector('.fi-meta').innerHTML=`${item.session}<br>${item.tap_times_s.length} taps`+
+      (item.audio_offset_s!=null?` · ${item.audio_offset_s.toFixed(2)}s`:'')+
+      (item.needs_review?' · <span style="color:#e3b341">review</span>':'');
+  }
+  const opt=document.querySelector(`#sel-food option[value="${key}"]`);
+  if(opt) opt.textContent=`${item.session} › ${item.food} (${item.tap_times_s.length} taps)`+
+    (item.audio_offset_s!=null?' ✓':'')+(item.needs_review?' ⚑':'');
+}
+
+function updateReviewBtn(){
+  const btn=document.getElementById('btn-review');
+  const rs=document.getElementById('review-status');
+  if(!curItem){btn.disabled=true;return;}
+  btn.disabled=false;
+  if(curItem.needs_review){
+    btn.textContent='✓ Marked — click to clear';
+    btn.style.cssText='background:#e3b34122;border-color:#e3b341;color:#e3b341';
+    rs.textContent='⚑ Flagged for review'; rs.style.color='#e3b341';
+  } else {
+    btn.textContent='⚑ Mark for review';
+    btn.style.cssText='';
+    rs.textContent=''; rs.style.color='';
+  }
+}
+
+async function saveOffset(){
+  if(!curItem) return;
+  const ss=document.getElementById('save-status');
+  ss.textContent='saving…'; ss.style.color='#f0883e';
+  try{
+    const d=await fetchJson('/api/taps/save_offset',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({session:curItem.session,food:curItem.food,audio_offset_s:offS})});
+    if(d.ok){
+      curItem.audio_offset_s=offS;
+      const it=allItems.find(x=>x.key===curItem.key);
+      if(it) it.audio_offset_s=offS;
+      refreshSidebarItem(curItem.key);
+      ss.textContent=`✓ saved ${fmtOff(offS)}`; ss.style.color='#3fb950';
+    } else {ss.textContent='error'; ss.style.color='#f85149';}
+  }catch(e){ss.textContent='error: '+e.message; ss.style.color='#f85149';}
+}
+
+async function toggleReview(){
+  if(!curItem) return;
+  const newVal=!curItem.needs_review;
+  const rs=document.getElementById('review-status');
+  rs.textContent='saving…'; rs.style.color='#f0883e';
+  try{
+    const d=await fetchJson('/api/taps/mark_review',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({session:curItem.session,food:curItem.food,needs_review:newVal})});
+    curItem.needs_review=d.needs_review;
+    const it=allItems.find(x=>x.key===curItem.key);
+    if(it) it.needs_review=d.needs_review;
+    refreshSidebarItem(curItem.key);
+    updateReviewBtn();
+  }catch(e){rs.textContent='error: '+e.message; rs.style.color='#f85149';}
+}
+
+// ── xcorr panel ───────────────────────────────────────────────────────────────
+const CH_LABELS={acc_x:'ACC X',acc_y:'ACC Y',acc_z:'ACC Z',acc_mag:'ACC mag',
+                 ppg_ir:'PPG IR',ppg_green:'PPG Gr'};
+
+function xcorrTable(data, applyPrefix){
+  const rows=Object.entries(data);
+  const best=rows.reduce((b,r)=>Math.abs(r[1].best_corr)>Math.abs(b[1].best_corr)?r:b,rows[0]);
+  let html=`<table class="xc-table"><thead><tr>
+    <th>Channel</th><th>Best lag</th><th>Corr</th><th></th></tr></thead><tbody>`;
+  rows.forEach(([ch,v])=>{
+    const isBest=ch===best[0];
+    html+=`<tr class="${isBest?'xc-best':''}">
+      <td>${CH_LABELS[ch]||ch}</td>
+      <td class="xc-lag">${v.best_lag_s.toFixed(3)}s</td>
+      <td class="xc-corr">${v.best_corr.toFixed(3)}</td>
+      <td><button class="xc-apply" onclick="${applyPrefix}(${v.best_lag_s})">Apply</button></td>
+    </tr>`;
+  });
+  return html+'</tbody></table>';
+}
+
+async function runXcorr(){
+  if(!curItem) return;
+  const btn=document.getElementById('btn-xc'),st=document.getElementById('xc-status');
+  btn.disabled=true; btn.textContent='⏳ running…'; st.textContent='computing xcorr…'; st.style.color='#f0883e';
+  document.getElementById('xc-results').innerHTML='';
+  try{
+    const d=await fetchJson(`/api/taps/xcorr/${curItem.session}/${curItem.food}`);
+    st.textContent=''; st.style.color='';
+    document.getElementById('xc-results').innerHTML=
+      '<div class="xc-sub">Best row = highest |corr|. Apply sets audio offset.</div>'+
+      xcorrTable(d,'applyAutoSync');
+  }catch(e){st.textContent='Error: '+e.message;st.style.color='#f85149';}
+  finally{btn.disabled=false;btn.textContent='⚙ Run full xcorr';}
+}
+
+// ── tap-based alignment panel ─────────────────────────────────────────────────
+async function runTapAlign(){
+  if(!curItem) return;
+  if(!taps.length){
+    document.getElementById('ta-status').textContent='Annotate taps first in /get-taps.';
+    return;
+  }
+  const btn=document.getElementById('btn-ta'),st=document.getElementById('ta-status');
+  btn.disabled=true; btn.textContent='⏳ running…'; st.textContent='computing…'; st.style.color='#f0883e';
+  document.getElementById('ta-results').innerHTML='';
+  try{
+    const d=await fetchJson(`/api/taps/tap_align/${curItem.session}/${curItem.food}`);
+    st.textContent=''; st.style.color='';
+    let html='<div class="xc-sub" style="margin-top:4px"><b style="color:#c9d1d9">Tap Segment</b> (audio envelope near taps only)</div>';
+    html+=xcorrTable(d.tap_segment,'applyAutoSync');
+    html+='<div class="xc-sub" style="margin-top:6px"><b style="color:#c9d1d9">Tap Rhythm</b> (Gaussian pulses at tap times)</div>';
+    html+=xcorrTable(d.tap_rhythm,'applyAutoSync');
+    document.getElementById('ta-results').innerHTML=html;
+  }catch(e){st.textContent='Error: '+e.message;st.style.color='#f85149';}
+  finally{btn.disabled=false;btn.textContent='⚙ Run tap align';}
+}
+
+// ── load food ─────────────────────────────────────────────────────────────────
+async function loadFood(){
+  const item=allItems.find(x=>x.key===document.getElementById('sel-food').value);
+  if(!item) return;
+  curItem=item; taps=[...(item.tap_times_s||[])];
+  chartsReady=false; sensorData=null; audioData=null;
+  overlay.style.display='none';
+  document.querySelectorAll('.fi').forEach(f=>f.classList.remove('active'));
+  const fi=document.querySelector(`.fi[data-key="${item.key}"]`);
+  if(fi) fi.classList.add('active');
+  document.getElementById('save-status').textContent='';
+  document.getElementById('review-status').textContent='';
+  document.getElementById('btn-review').disabled=true;
+  document.getElementById('xc-results').innerHTML='';
+  document.getElementById('ta-results').innerHTML='';
+  ['xc-status','ta-status'].forEach(id=>{document.getElementById(id).textContent='';});
+  setStatus('loading…','load');
+  try{
+    const[sR,aR]=await Promise.all([
+      fetch(`/api/taps/sensor_data/${item.session}/${item.food}`,{headers:{'Accept-Encoding':'gzip'}}),
+      fetch(`/api/taps/audio_data/${item.session}/${item.food}?t_start=0&window_s=60`,{headers:{'Accept-Encoding':'gzip'}}),
+    ]);
+    if(!sR.ok) throw new Error('sensor '+sR.status);
+    if(!aR.ok) throw new Error('audio '+aR.status);
+    const[sd,ad]=await Promise.all([sR.json(),aR.json()]);
+    sensorData=sd; audioData=ad;
+    offS=item.audio_offset_s!=null?item.audio_offset_s:sd.lag_s??0;
+    initialOff=offS;
+    document.getElementById('off-val').textContent=fmtOff(offS);
+    document.getElementById('btn-xc').disabled=false;
+    document.getElementById('btn-fit').disabled=false;
+    document.getElementById('btn-tapsol').disabled=false;
+    document.getElementById('tapsol').innerHTML='';
+    document.getElementById('btn-ta').disabled=!taps.length;
+    document.getElementById('btn-save').disabled=false;
+    updateReviewBtn();
+
+    const se=document.getElementById('auto-sync-info');
+    se.innerHTML=sd.lag_s!=null
+      ?`lag: <b style="color:#e3b341">${sd.lag_s.toFixed(3)}s</b><br>`+
+       (sd.sensor_tap_times_s?`sensor taps: ${sd.sensor_tap_times_s.map(t=>t.toFixed(2)+'s').join(', ')}`:'')+
+       `<br><button class="xc-apply" onclick="applyAutoSync(${sd.lag_s})">Apply ${fmtOff(sd.lag_s)} <span class="kbd">A</span></button>`
+      :'No sync anchors.';
+
+    renderTapList();
+    await renderChart(sd.sensor_tap_times_s||null);
+    updateMetrics(sd.sensor_tap_times_s||null);
+    updateLiveJson();
+    drawOverview();
+    setStatus(`loaded · ${sd.t.length} sensor pts · ${ad.wf_t.length} audio pts`,'ok');
+
+    // 3D viewer
+    initAcc3D(sd);
+    loadVideo(item.session,item.food);
+
+    // Background auto-sync
+    fetchJson(`/api/taps/auto_sync/${item.session}/${item.food}`)
+      .then(d=>{
+        const mc=d.method==='rhythm'?'#3fb950':d.method==='rhythm_xcorr_disagree'?'#e3b341':'#f0883e';
+        const el=document.getElementById('auto-sync-info');
+        el.innerHTML=`<b style="color:${mc}">${d.method}</b><br>lag: <b style="color:#e3b341">${fmtOff(d.lag_s)}</b><br>`+
+          (d.audio_taps_s?`taps: ${d.audio_taps_s.map(t=>t.toFixed(2)+'s').join(', ')}<br>`:'')+
+          `score: ${d.tap_score.toFixed(3)}<br>`+
+          `<button class="xc-apply" onclick="applyAutoSync(${d.lag_s})">Apply ${fmtOff(d.lag_s)} <span class="kbd">A</span></button>`;
+        el.style.color='';
+      })
+      .catch(e=>{document.getElementById('auto-sync-info').textContent='auto-sync: '+e.message;});
+  }catch(e){setStatus('error: '+e.message,'err');console.error(e);}
+}
+
+// ── video ─────────────────────────────────────────────────────────────────────
+function loadVideo(session,food){
+  const m=session.match(/P(\d+)/);
+  const vid=document.getElementById('ref-video');
+  const note=document.getElementById('video-note');
+  const badge=document.getElementById('video-badge');
+  vid.pause();
+  if(!m){note.textContent='Cannot parse session.';badge.textContent='—';return;}
+  const url=`/video/${session}/P${m[1]}_${food}_video.mov`;
+  vid.src=url; vid.load();
+  note.textContent='Loading…'; badge.textContent='—';
+  vid.oncanplay=()=>{note.textContent='';badge.textContent=`P${m[1]} · ${food}`;};
+  vid.onerror=()=>{note.textContent=`No video for "${food}".`;badge.textContent='—';vid.removeAttribute('src');};
+}
+
+// ── sidebar ───────────────────────────────────────────────────────────────────
+async function init(){
+  let allData;
+  try { allData=await fetchJson('/api/taps/list'); }
+  catch(e){setStatus('list error: '+e.message,'err');return;}
+  allItems=allData;
+  const withTaps=allItems.filter(x=>x.has_taps);
+  const sel=document.getElementById('sel-food');
+  sel.innerHTML='<option value="">— select food —</option>';
+  withTaps.forEach(item=>{
+    const o=document.createElement('option');
+    o.value=item.key;
+    o.textContent=`${item.session} › ${item.food} (${item.tap_times_s.length} taps)`+
+      (item.audio_offset_s!=null?' ✓':'')+(item.needs_review?' ⚑':'');
+    sel.appendChild(o);
+  });
+  const fl=document.getElementById('food-list'); fl.innerHTML='';
+  withTaps.forEach(item=>{
+    const div=document.createElement('div');
+    div.className='fi has-taps'+(item.audio_offset_s!=null?' has-offset':'')+(item.needs_review?' needs-review':'');
+    div.dataset.key=item.key;
+    div.innerHTML=`<div class="fi-name">${item.food}${item.needs_review?' <span style="color:#e3b341;font-size:9px">⚑</span>':''}</div>
+      <div class="fi-meta">${item.session}<br>${item.tap_times_s.length} taps`+
+      (item.audio_offset_s!=null?` · ${item.audio_offset_s.toFixed(2)}s`:'')+
+      (item.needs_review?' · <span style="color:#e3b341">review</span>':'')+
+      `</div>`;
+    div.addEventListener('click',()=>{sel.value=item.key;loadFood();});
+    fl.appendChild(div);
+  });
+  if(!withTaps.length)
+    fl.innerHTML='<div style="color:#484f58;font-size:11px;padding:8px">No taps yet.<br><a href="{{ url_for('tools.page_get_taps') }}" style="color:#79c0ff">/get-taps</a></div>';
+  setStatus(`${withTaps.length} items`,'ok');
+  if(withTaps.length){sel.value=withTaps[0].key;loadFood();}
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ── 3D ACC VIEWER ─────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+let acc3dPoints=null, acc3dT=null, acc3dCurIdx=0;
+let acc3dPlaying=false, acc3dStartWall=0, acc3dStartFoodT=0, acc3dRaf=null;
+let rotX=0.42, rotY=0.55, zoom=1.0;
+const TRAIL_LEN=50;
+const cv3=document.getElementById('acc3d-canvas');
+const cx3=cv3.getContext('2d');
+
+function proj3(x,y,z){
+  const cy=Math.cos(rotY),sy=Math.sin(rotY);
+  const x1=x*cy+z*sy, z1=-x*sy+z*cy;
+  const cx=Math.cos(rotX),sx=Math.sin(rotX);
+  const y1=y*cx-z1*sx, z2=y*sx+z1*cx;
+  const W=cv3.width,H=cv3.height,sc=Math.min(W,H)*0.36*zoom;
+  return{px:W/2+x1*sc,py:H/2-y1*sc,pz:z2};
+}
+
+function render3D(){
+  const W=cv3.width,H=cv3.height;
+  cx3.clearRect(0,0,W,H); cx3.fillStyle='#0d1117'; cx3.fillRect(0,0,W,H);
+  // Grid
+  cx3.strokeStyle='rgba(30,40,55,0.9)'; cx3.lineWidth=0.6;
+  for(let v=-1;v<=1;v+=0.5){
+    const a=proj3(v,0,-1),b=proj3(v,0,1),c=proj3(-1,0,v),d=proj3(1,0,v);
+    cx3.beginPath();cx3.moveTo(a.px,a.py);cx3.lineTo(b.px,b.py);cx3.stroke();
+    cx3.beginPath();cx3.moveTo(c.px,c.py);cx3.lineTo(d.px,d.py);cx3.stroke();
+  }
+  // Axes
+  [[1,0,0,'#60a5fa','X'],[0,1,0,'#4ade80','Y'],[0,0,1,'#f87171','Z']].forEach(([ax,ay,az,col,lbl])=>{
+    const o=proj3(0,0,0),e=proj3(ax,ay,az);
+    cx3.strokeStyle=col+'55';cx3.lineWidth=1.2;
+    cx3.beginPath();cx3.moveTo(o.px,o.py);cx3.lineTo(e.px,e.py);cx3.stroke();
+    cx3.fillStyle=col+'99';cx3.font='9px Menlo,monospace';cx3.fillText(lbl,e.px+3,e.py+3);
+  });
+  if(!acc3dPoints||!acc3dPoints.length){
+    cx3.fillStyle='rgba(139,148,158,0.35)';cx3.font='10px Menlo,monospace';
+    cx3.textAlign='center';cx3.fillText('Load food to see ACC',W/2,H/2);cx3.textAlign='left';return;
+  }
+  // Trail
+  const ts=Math.max(0,acc3dCurIdx-TRAIL_LEN+1);
+  const tn=Math.min(acc3dCurIdx,acc3dPoints.length-1)-ts+1;
+  for(let i=1;i<tn;i++){
+    const alpha=i/tn, i0=ts+i-1,i1=ts+i;
+    const p0=proj3(...acc3dPoints[i0]),p1=proj3(...acc3dPoints[i1]);
+    cx3.beginPath();cx3.moveTo(p0.px,p0.py);cx3.lineTo(p1.px,p1.py);
+    cx3.strokeStyle=`rgba(56,189,248,${alpha*0.85})`;cx3.lineWidth=0.7+alpha*2;cx3.stroke();
+  }
+  // Current point
+  const cur=Math.min(acc3dCurIdx,acc3dPoints.length-1);
+  if(cur>=0){
+    const p=proj3(...acc3dPoints[cur]);
+    cx3.beginPath();cx3.arc(p.px,p.py,9,0,Math.PI*2);cx3.fillStyle='rgba(240,136,62,0.18)';cx3.fill();
+    cx3.beginPath();cx3.arc(p.px,p.py,5,0,Math.PI*2);cx3.fillStyle='#f0883e';cx3.fill();
+    cx3.strokeStyle='#fef3c7';cx3.lineWidth=1.2;cx3.stroke();
+  }
+  cx3.fillStyle='rgba(100,116,139,0.45)';cx3.font='8px Menlo,monospace';
+  const ti=Math.min(acc3dCurIdx,(acc3dT?.length||1)-1);
+  cx3.fillText(`t=${acc3dT?acc3dT[ti].toFixed(2):'-'}s`,4,H-4);
+}
+
+function acc3dFindIdx(foodT){
+  if(!acc3dT) return 0;
+  let lo=0,hi=acc3dT.length-1;
+  while(lo<hi){const m=(lo+hi)>>1;if(acc3dT[m]<foodT)lo=m+1;else hi=m;}
+  return Math.min(lo,acc3dT.length-1);
+}
+function acc3dTick(){
+  if(!acc3dPlaying) return;
+  const foodT=acc3dStartFoodT+(Date.now()-acc3dStartWall)/1000;
+  if(!acc3dT||foodT>=acc3dT[acc3dT.length-1]){
+    acc3dCurIdx=(acc3dT?.length||1)-1; acc3dPlaying=false;
+    document.getElementById('acc3d-play').textContent='▶';
+  } else {
+    acc3dCurIdx=acc3dFindIdx(foodT);
+  }
+  document.getElementById('acc3d-slider').value=acc3dCurIdx;
+  document.getElementById('acc3d-time').textContent=
+    (acc3dT?acc3dT[Math.min(acc3dCurIdx,acc3dT.length-1)].toFixed(2):'0.00')+'s';
+  render3D();
+  if(acc3dPlaying) acc3dRaf=requestAnimationFrame(acc3dTick);
+}
+function acc3dToggle(){
+  if(!acc3dPoints) return;
+  acc3dPlaying=!acc3dPlaying;
+  document.getElementById('acc3d-play').textContent=acc3dPlaying?'⏸':'▶';
+  if(acc3dPlaying){
+    if(acc3dT&&acc3dCurIdx>=acc3dT.length-1) acc3dCurIdx=0;
+    acc3dStartWall=Date.now(); acc3dStartFoodT=acc3dT?acc3dT[acc3dCurIdx]:0;
+    acc3dRaf=requestAnimationFrame(acc3dTick);
+  } else if(acc3dRaf) cancelAnimationFrame(acc3dRaf);
+}
+function acc3dScrub(val){
+  if(acc3dPlaying){acc3dPlaying=false;document.getElementById('acc3d-play').textContent='▶';}
+  acc3dCurIdx=Math.min(val,(acc3dPoints?.length||1)-1);
+  document.getElementById('acc3d-time').textContent=
+    (acc3dT?acc3dT[Math.min(acc3dCurIdx,acc3dT.length-1)].toFixed(2):'0.00')+'s';
+  render3D();
+}
+function acc3dReset(){rotX=0.42;rotY=0.55;zoom=1.0;render3D();}
+
+function initAcc3D(sd){
+  const{acc_x,acc_y,acc_z,t}=sd;
+  if(!acc_x||!acc_x.length) return;
+  const n=acc_x.length;
+  let mx=0,my=0,mz=0;
+  for(let i=0;i<n;i++){mx+=acc_x[i];my+=acc_y[i];mz+=acc_z[i];}
+  mx/=n;my/=n;mz/=n;
+  let maxD=0;
+  for(let i=0;i<n;i++){
+    const d=Math.sqrt((acc_x[i]-mx)**2+(acc_y[i]-my)**2+(acc_z[i]-mz)**2);
+    if(d>maxD)maxD=d;
+  }
+  const s=maxD>1e-6?1/maxD:1;
+  acc3dPoints=acc_x.map((x,i)=>[(x-mx)*s,(acc_y[i]-my)*s,(acc_z[i]-mz)*s]);
+  acc3dT=t; acc3dCurIdx=0; acc3dPlaying=false;
+  cv3.width=cv3.offsetWidth||264; cv3.height=cv3.offsetHeight||240;
+  const sl=document.getElementById('acc3d-slider');
+  sl.max=n-1;sl.value=0;sl.disabled=false;
+  document.getElementById('acc3d-play').disabled=false;
+  document.getElementById('acc3d-time').textContent='0.00s';
+  render3D();
+}
+
+// 3D mouse interaction
+let dragging3d=false,lastMouse3d={x:0,y:0};
+cv3.addEventListener('mousedown',e=>{dragging3d=true;lastMouse3d={x:e.clientX,y:e.clientY};e.stopPropagation();});
+window.addEventListener('mousemove',e=>{
+  if(!dragging3d) return;
+  const dx=e.clientX-lastMouse3d.x,dy=e.clientY-lastMouse3d.y;
+  rotY+=dx*0.012; rotX+=dy*0.012;
+  rotX=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,rotX));
+  lastMouse3d={x:e.clientX,y:e.clientY}; render3D();
+});
+window.addEventListener('mouseup',()=>dragging3d=false);
+cv3.addEventListener('wheel',e=>{
+  zoom*=e.deltaY>0?0.90:1.10; zoom=Math.max(0.15,Math.min(12,zoom));
+  render3D(); e.preventDefault();
+},{passive:false});
+
+window.addEventListener('load',()=>{
+  cv3.width=cv3.offsetWidth||264; cv3.height=cv3.offsetHeight||240;
+  const ov=document.getElementById('ov-canvas');
+  ov.width=ov.parentElement.clientWidth; ov.height=46;
+  render3D(); init();
+});
+</script>
+<script src="/static/nav.js"></script>
+</body>
+</html>

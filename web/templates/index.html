@@ -1,0 +1,68 @@
+{% extends "_base.html" %}
+{% block title %}Eating Detection — Reports{% endblock %}
+{% block head %}
+<style>
+  .rlist { margin-top: 18px; }
+  .rrow { display: grid; grid-template-columns: 68px 1fr; gap: 16px; padding: 14px 0;
+          border-bottom: 1px solid var(--border); align-items: baseline; }
+  .rrow:last-child { border-bottom: none; }
+  .rdate { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 650;
+           color: var(--text-muted); }
+  .rtitle { font-size: 14px; font-weight: 650; }
+  .rrow[style] .rtitle { font-weight: 550; font-size: 13px; }
+  .rtitle a { color: var(--text-primary); text-decoration: none; }
+  .rtitle a:hover { text-decoration: underline; }
+  .rblurb { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; line-height: 1.55; }
+  .live { display: inline-block; font-size: 9.5px; font-weight: 650; letter-spacing: .06em;
+          text-transform: uppercase; color: #0a7a10; border: 1px solid #0ca30c55;
+          background: #f3fbf3; border-radius: 4px; padding: 1px 5px; margin-left: 7px;
+          vertical-align: 1px; }
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+           gap: 12px; margin-top: 10px; }
+  .tool { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .tool a { font-size: 13px; font-weight: 650; color: var(--text-primary); text-decoration: none; }
+  .tool a:hover { text-decoration: underline; }
+  .tool p { font-size: 12px; color: var(--text-muted); margin: 4px 0 0; line-height: 1.5; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Eating detection — reports</h1>
+    <p class="subtitle">Ear-worn PPG + accelerometer. Each report is dated by the session that produced it.
+      All are frozen except the newest, which is still running.</p>
+
+    <div class="card">
+      <h2>Reports</h2>
+      <div class="rlist">
+        {% for r in reports %}
+        <div class="rrow"{% if r.sub %} style="padding-left:18px"{% endif %}>
+          <div class="rdate">{{ r.date }}</div>
+          <div>
+            <div class="rtitle"><a href="{{ r.route }}">{{ r.title }}</a>
+              {%- if r.live %}<span class="live">live</span>{% endif %}</div>
+            <div class="rblurb">{{ r.blurb }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Analysis</h2>
+      <p class="desc">Interactive, live against the dataset — no fixed date, so these are not dated reports.</p>
+      <div class="tools">
+        {% for a in analysis %}
+        <div class="tool"><a href="{{ a.route }}">{{ a.title }}</a><p>{{ a.blurb }}</p></div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Tools</h2>
+      <div class="tools">
+        {% for t in tools %}
+        <div class="tool"><a href="{{ t.route }}">{{ t.title }}</a><p>{{ t.blurb }}</p></div>
+        {% endfor %}
+      </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,101 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+.venv*/
+.claude
+
+# macOS
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs and runtime files
+*.log
+
+CLAUDE.md
+**/CLAUDE.md
+
+# Large raw sensor/session data (regenerable from the study exports, never
+# commit). Named explicitly rather than matched by a generic "*data*/" /
+# "*result*/" glob -- those broad patterns previously also swallowed
+# unrelated source code (e.g. pipeline/02_label_projection/create_window_data/)
+# and the small, intentionally-committed machine_learning_/*/results/*.json
+# summaries and web/ml_data/feature_exploration/ caches that web/ needs to
+# run standalone.
+/data/
+/pilot_data/
+/processed_outputs/
+/shirley log/
+/data_with_filter/
+/continuous/
+/session_data.txt
+machine_learning_/data/
+machine_learning_anvil/
+machine_learning_/eating_or_not/models/
+machine_learning_/eating_or_not/results/
+web/ml_data/sync_data_*_sec*/
+*.zip
+
+# Optuna study databases living alongside the small results_*.json summaries
+# under machine_learning_/*/results/ (those ARE committed) -- large and
+# regenerable by re-running the search.
+**/results/**/*.db
+**/results/**/*.db-*
+
+**.zip
+**/machine_learning/
+
+# Temporary files
+*.tmp
+*.swp
+*~
+
+# === ML pipeline artifacts (added for ML code push) ===
+# Large binary data files
+*.npy
+*.npz
+*.pkl
+
+# Model weights (includes the LOSO per-fold checkpoints under
+# machine_learning/models/*/*/loso/P*/ -- regenerable by re-running training)
+*.pt
+*.pth
+*.joblib
+
+# Source unified_table data (16 GB, never commit)
+/Processed_data/
+
+# ML data outputs (generated, not source code)
+/ml_ready/
+/ml_results/
+
+# Parsed-session cache for the interactive analysis pages (regenerable, ~90MB)
+web/ml_data/analysis_cache/
+
+# ---------------------------------------------------------------------------
+# Repo scope (2026-09-22 clean-up): pipeline/, web/, eating_detection/,
+# food_classification/, chew_counting/ and the top-level docs are source.
+# Data, caches, model dumps and the retired tree are local-only.
+# ---------------------------------------------------------------------------
+/delete/
+/optuna_*.db
+eating_detection/cache/
+eating_detection/results/
+food_classification/session_dataset.txt
+food_classification/cache/
+food_classification/embeddings/
+food_classification/tile_logits/
+food_classification/results/
+food_classification/fewshot/results/
+food_classification/reference/embeddings/
+food_classification/reference/tile_logits/
+chew_counting/data/
+chew_counting/model/cache/
+chew_counting/model/results/
+web/ml_data/

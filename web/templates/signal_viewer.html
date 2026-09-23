@@ -1,0 +1,278 @@
+{% extends "_base.html" %}
+{% block title %}Signal viewer — participant × device{% endblock %}
+{% block wrapclass %}wide sv{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/signal_viewer.css">
+{% endblock %}
+{% block body %}
+
+<h1>Signal viewer</h1>
+<p class="subtitle">Any <b>participant × device</b> from pipeline <b>stage 1</b>
+  (<code>stage_1/&lt;session&gt;_resampled_with_filter.txt</code>, one row per {{ fs }}&nbsp;Hz
+  sample) as a <b>1-D trace</b>, a <b>2-D spectrogram</b>, or both — from a one-second span up to
+  the whole session. Chew ticks sit in a rail <b>below</b> each panel, never over the data.
+  Recording gaps are drawn as gaps: nothing is interpolated across a dropout, and the STFT is
+  computed per contiguous segment. The <b>contact microphone</b> is here too, at its own
+  48&nbsp;kHz, placed on the same clock by the stage-2 tap alignment — so a transient in the
+  accelerometer and the crunch that made it line up under one cursor.</p>
+
+<!-- ── session & navigation ─────────────────────────────────────────────── -->
+<div class="card">
+  <div class="sv-bar">
+    <label>Participant <select id="sv-part"></select></label>
+    <label>Device <select id="sv-dev"></select></label>
+    <span class="val" id="sv-meta"></span>
+    <span class="sep"></span>
+    <label>Jump <select id="sv-jump"><option value="">— food block —</option></select></label>
+    <span id="sv-busy" style="visibility:hidden;font-size:11.5px;color:var(--text-muted)">loading…</span>
+    <span style="font-size:11px;color:var(--text-muted)" title="Stage-1 files run to 355 MB / 1.7 M rows; the first read parses one and caches the arrays beside it as .npz.">first read of a session takes a few seconds (up to ~25 s for the largest) — instant after that</span>
+    <span id="sv-err" style="font-size:11.5px;color:var(--loss)"></span>
+  </div>
+
+  <div class="sv-bar" style="margin-top:10px">
+    <label>Span <select id="sv-span">
+      <option value="">—</option>
+      <option value="1000">1 s</option><option value="2000">2 s</option>
+      <option value="5000">5 s</option><option value="10000">10 s</option>
+      <option value="30000">30 s</option><option value="60000">1 min</option>
+      <option value="120000">2 min</option><option value="300000">5 min</option>
+      <option value="all">whole session</option></select></label>
+    <span class="seg">
+      <button id="sv-left" title="Pan left (←)">◀</button>
+      <button id="sv-zin" title="Zoom in (+)">+</button>
+      <button id="sv-zout" title="Zoom out (−)">−</button>
+      <button id="sv-all" title="Whole session (Home)">⤢</button>
+      <button id="sv-right" title="Pan right (→)">▶</button>
+    </span>
+    <button id="sv-play" class="primary" title="Play / pause (space)">▶ Play</button>
+    <label>Speed <select id="sv-speed">
+      <option value="1">1×</option><option value="2">2×</option>
+      <option value="5" selected>5×</option><option value="20">20×</option>
+      <option value="60">60×</option></select></label>
+    <span class="sep"></span>
+    <button id="sv-listen" title="Play the contact microphone for the visible range, from the cursor (L)">🔊 Listen</button>
+    <span id="sv-audio-msg" style="font-size:11.5px;color:var(--text-muted)"></span>
+    <span class="sep"></span>
+    <span style="font-size:11.5px;color:var(--text-muted)">
+      wheel = zoom · drag = pan · shift-drag = select range · click = cursor · double-click = zoom out</span>
+  </div>
+
+  <canvas id="sv-overview" style="width:100%;height:74px;display:block;margin-top:10px"></canvas>
+  <div class="sv-read" id="sv-read" style="margin-top:8px"></div>
+</div>
+
+<!-- ── channels & transform settings ────────────────────────────────────── -->
+<div class="card">
+  <div class="sv-grid2" style="grid-template-columns:minmax(300px,1fr) minmax(340px,1.15fr)">
+    <div>
+      <h2>Channels</h2>
+      <p class="desc">Turn on <b>1D</b> for the waveform, <b>2D</b> for the spectrogram, or both.
+        Panels stack in this order and share one time axis.</p>
+      <div class="sv-chans" id="sv-chans"></div>
+    </div>
+
+    <div class="sv-set">
+      <h2>Spectrogram transform</h2>
+      <p class="desc">These change what is computed, so they re-run the STFT. Everything under the
+        panels below only changes how the result is coloured, and redraws instantly.</p>
+
+      <h4>Frequency axis</h4>
+      <div class="sv-bar">
+        <label>Scale <select id="sv-scale">
+          {% for s in scales %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select></label>
+        <label>Min <input type="number" id="sv-fmin" value="0" min="0" max="{{ nyquist }}" step="0.1"> Hz</label>
+        <label>Max <input type="number" id="sv-fmax" value="{{ nyquist }}" min="0.1" max="{{ nyquist }}" step="0.1"> Hz</label>
+      </div>
+      <div class="sv-bar">
+        <span class="seg">
+          <button class="fpreset" data-lo="0" data-hi="2">0–2</button>
+          <button class="fpreset" data-lo="0" data-hi="5">0–5</button>
+          <button class="fpreset" data-lo="0" data-hi="10">0–10</button>
+          <button class="fpreset" data-lo="0" data-hi="{{ nyquist }}">0–{{ nyquist }}</button>
+          <button class="fpreset" data-lo="0.5" data-hi="4">chew band</button>
+        </span>
+        <label>Bands <select id="sv-bands" title="Rows in the frequency axis. Auto asks for one per device pixel of panel height, which is the point where the browser stops interpolating.">
+          <option value="0" selected>auto (match display)</option>
+          <option value="128">128</option><option value="256">256</option>
+          <option value="512">512</option><option value="768">768</option>
+          <option value="1024">1024</option><option value="2048">2048</option></select></label>
+      </div>
+
+      <h4 style="margin-top:12px">Window &amp; resolution</h4>
+      <div class="sv-bar">
+        <label>Window length <select id="sv-nperseg">
+          <option value="0">auto</option>
+          {% for n in npersegs %}<option value="{{ n }}">{{ n }} ({{ '%.2f'|format(n / fs) }} s)</option>{% endfor %}
+        </select></label>
+        <label>Shape <select id="sv-window">
+          {% for w in windows %}<option value="{{ w }}">{{ w }}</option>{% endfor %}
+        </select></label>
+      </div>
+      <div class="sv-bar">
+        <label>FFT size <select id="sv-nfft">
+          <option value="1">= window</option><option value="2">×2 zero-pad</option>
+          <option value="4">×4 zero-pad</option><option value="8">×8 zero-pad</option></select></label>
+        <label>Overlap <select id="sv-overlap">
+          <option value="">auto (fit width)</option>
+          <option value="0.5">50%</option><option value="0.75">75%</option>
+          <option value="0.875">87.5%</option><option value="0.9375">93.75%</option>
+          <option value="0.98">98%</option></select></label>
+        <label>Detrend <select id="sv-detrend">
+          {% for d in detrends %}<option value="{{ d }}"{% if d == 'mean' %} selected{% endif %}>{{ d }}</option>{% endfor %}
+        </select></label>
+      </div>
+      <p class="desc" style="margin:8px 0 0">A long window resolves frequency and smears time; a
+        short one does the reverse. Zero-padding interpolates the frequency axis — it makes the
+        picture smooth, it does not add resolution. Each panel prints the window it actually used
+        and the Δf it bought.</p>
+    </div>
+  </div>
+
+  <!-- ── the microphone's own axis ────────────────────────────────────── -->
+  <div class="sv-audioset">
+    <h4>Contact microphone — its own axis</h4>
+    <p class="desc">The mic runs at <b>48&nbsp;kHz</b>, the earrings at {{ fs }}&nbsp;Hz, so the two
+      cannot share a frequency range or a window length: 0–{{ nyquist }}&nbsp;Hz is the whole
+      earring band and the bottom two-thousandth of this one. Everything else above —
+      window shape, zero-padding, overlap, detrend, band count — is a general choice and applies
+      to both.</p>
+    <div class="sv-bar">
+      <label>Scale <select id="sv-ascale">
+        {% for s in scales %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select></label>
+      <label>Min <input type="number" id="sv-afmin" value="0" min="0" max="24000" step="10"> Hz</label>
+      <label>Max <input type="number" id="sv-afmax" value="24000" min="10" max="24000" step="10"> Hz</label>
+      <label>Window length <select id="sv-anperseg">
+        <option value="0">auto (fit the span)</option>
+        {% for n in audio_npersegs %}<option value="{{ n }}">{{ n }} ({{ '%.1f'|format(n / 48.0) }} ms)</option>{% endfor %}
+      </select></label>
+    </div>
+    <div class="sv-bar">
+      <span class="seg">
+        <button class="afpreset" data-lo="0" data-hi="24000">0–24k</button>
+        <button class="afpreset" data-lo="0" data-hi="8000">0–8k</button>
+        <button class="afpreset" data-lo="0" data-hi="2000">0–2k</button>
+        <button class="afpreset" data-lo="200" data-hi="6000">crunch 200–6k</button>
+      </span>
+      <span style="font-size:11.5px;color:var(--text-muted)">on a 24&nbsp;kHz axis <b>log</b> is the
+        scale that shows anything below a kilohertz; mel, Bark and ERB are meaningful here, unlike
+        on the {{ fs }}&nbsp;Hz channels.</span>
+    </div>
+    <div class="sv-audio-info" id="sv-audio-info"></div>
+  </div>
+</div>
+
+<!-- ── the viewer ───────────────────────────────────────────────────────── -->
+<div class="card">
+  <div class="sv-bar">
+    <label>Colour <select id="sv-cmap">
+      <option>viridis</option><option>magma</option><option>inferno</option>
+      <option>plasma</option><option>cividis</option><option>turbo</option>
+      <option>grey</option><option>grey_inv</option><option>bone</option><option>hot</option>
+    </select></label>
+    <label>Gain <input type="range" id="sv-gain" min="-40" max="60" step="1" value="0">
+      <span class="val" id="v-gain"></span></label>
+    <label>Range <input type="range" id="sv-range" min="10" max="120" step="1" value="60">
+      <span class="val" id="v-range"></span></label>
+    <label>γ <input type="range" id="sv-gamma" min="0.4" max="3" step="0.05" value="1">
+      <span class="val" id="v-gamma"></span></label>
+    <button id="sv-smooth" class="on" title="Interpolate between STFT cells">smooth</button>
+    <button id="sv-lock" title="Freeze the dB ceiling so panning stops re-normalising">Lock levels</button>
+    <button id="sv-ylock" title="Freeze the trace Y ranges">Lock Y</button>
+    <span class="sep"></span>
+    <label>Height <select id="sv-height">
+      <option value="compact">compact</option><option value="normal" selected>normal</option>
+      <option value="tall">tall</option></select></label>
+    <label>Quality <select id="sv-quality" title="Supersampling on top of your display's pixel ratio. Higher is sharper text, hairlines and spectrogram edges, at more memory and a bigger payload.">
+      <option value="1" selected>display (1×)</option>
+      <option value="1.5">high (1.5×)</option>
+      <option value="2">max (2×)</option></select></label>
+  </div>
+
+  <div class="sv-bar" style="margin-top:8px">
+    <span style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em">Overlays</span>
+    <label><input type="checkbox" class="ov" data-k="chews" checked> chew rail</label>
+    <label title="Draw a vertical line through the plot at every chew, on top of the data. The rail below stays; this is the overlay for asking whether a particular feature IS a chew."><input type="checkbox" class="ov" data-k="chewLines"> chew lines (overlay)</label>
+    <label><input type="checkbox" class="ov" data-k="foods" checked> food ribbon</label>
+    <label><input type="checkbox" class="ov" data-k="gaps" checked> gaps</label>
+    <label><input type="checkbox" class="ov" data-k="grid" checked> grid</label>
+    <label><input type="checkbox" class="ov" data-k="freqGrid" checked> frequency grid</label>
+    <label><input type="checkbox" class="ov" data-k="chewBand" checked> 1 &amp; 2 Hz</label>
+    <label><input type="checkbox" class="ov" data-k="centroid"> spectral centroid</label>
+    <label><input type="checkbox" class="ov" data-k="peak"> peak-frequency track</label>
+    <label><input type="checkbox" class="ov" data-k="cursor" checked> cursor</label>
+    <label><input type="checkbox" class="ov" data-k="dots" checked> sample dots</label>
+    <span class="sep"></span>
+    <button id="sv-png" class="primary" title="Download the whole figure exactly as drawn">⤓ PNG</button>
+    <label><select id="sv-pngscale">
+      <option value="1">1×</option><option value="2" selected>2×</option>
+      <option value="3">3×</option></select></label>
+    <button id="sv-csv" title="Raw, undecimated samples for the visible range — the 50 Hz channels">⤓ CSV</button>
+    <button id="sv-wav" title="The contact-mic audio for the visible range as a wav">⤓ WAV</button>
+  </div>
+
+  <div class="sv-panels" id="sv-panels" style="margin-top:12px"></div>
+  <canvas id="sv-axis" style="width:100%;height:22px;display:block;margin-top:2px"></canvas>
+
+  <div class="sv-legend" id="sv-legend"></div>
+</div>
+
+<div class="card">
+  <h2>How to read a panel</h2>
+  <div class="sv-grid2">
+    <div>
+      <p class="desc" style="margin-bottom:10px">Each panel is four lanes: the channel name and the
+        transform it actually used along the top, the food block as a colour strip, the data, and a
+        chew rail underneath. By default nothing is drawn over the data itself except the cursor and
+        the two optional frequency tracks — turn on <b>chew lines</b> to put a vertical mark through
+        the plot at every chew as well. They fade as they crowd together and are dropped below one
+        pixel of spacing, since a solid wash would hide the signal they point at.</p>
+      <p class="desc" style="margin-bottom:10px"><b>Grey hatching</b> is missing data — a BLE
+        dropout or a device reboot. Stage 1 leaves those as real holes rather than interpolating,
+        and this page keeps them: the trace breaks, and the STFT restarts on the far side rather
+        than transforming across the hole and inventing a broadband event.</p>
+      <p class="desc" style="margin-bottom:10px"><b>The audio panel is placed, not stamped.</b>
+        A wav carries no wall-clock time; each food's recording is put on this timeline with the
+        offset the pipeline used —
+        <code>unix = start_ms + (audio_s + audio_offset_s) × 1000</code>, read back from the
+        stage-2 record, never recomputed here. So it is aligned exactly as well as the chew ticks
+        are, and no better: where the offset was set by eye rather than from the calibration taps,
+        the panel says so. Between the food blocks there is no recording at all, and that is
+        hatched like a dropout rather than drawn as silence.</p>
+      <p class="desc" style="margin:0"><b>Colour is dB</b>, on the bar down the right of every
+        spectrogram. <i>Gain</i> moves the ceiling, <i>Range</i> sets how far below it is still
+        shown, <i>γ</i> bends the ramp. With <i>Lock levels</i> off, each fetch re-normalises to its
+        own peak, so two moments are not comparable until you lock it.</p>
+    </div>
+    <div>
+      <div class="sv-kbd">
+        <kbd>space</kbd> play / pause &nbsp; <kbd>←</kbd> <kbd>→</kbd> pan (hold
+        <kbd>shift</kbd> for half a screen) &nbsp; <kbd>+</kbd> <kbd>−</kbd> zoom &nbsp;
+        <kbd>Home</kbd> whole session<br>
+        <kbd>wheel</kbd> zoom about the pointer &nbsp; <kbd>shift</kbd>+<kbd>wheel</kbd> pan &nbsp;
+        <kbd>drag</kbd> pan &nbsp; <kbd>shift</kbd>+<kbd>drag</kbd> select a range to zoom into<br>
+        <kbd>click</kbd> place the cursor &nbsp; <kbd>double-click</kbd> zoom out &nbsp;
+        hover a spectrogram to read its dB, peak and centroid at that point
+      </div>
+      <p class="desc" style="margin-top:12px">The address bar carries the whole view — session,
+        range, channels and every setting — so a link reproduces exactly what is on screen.
+        <b>⤓ PNG</b> re-runs the same drawing code into one image at 1–3×, <b>re-fetching the
+        transform at that resolution first</b> — so the file is genuinely resampled, not the screen
+        bitmap enlarged. <b>⤓ CSV</b> exports the raw samples of the visible
+        range, not the decimated points that were drawn.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>window.__SV__ = {
+  fs: {{ fs }}, nyquist: {{ nyquist }},
+  audioNyquist: 24000, audioMaxClipS: {{ audio_max_clip_s }},
+  groups: {{ groups|tojson }}, defaults: {{ defaults|tojson }}
+};</script>
+<script src="/static/colormaps.js"></script>
+<script src="/static/analysis.js"></script>
+<script src="/static/signal_viewer.js"></script>
+{% endblock %}

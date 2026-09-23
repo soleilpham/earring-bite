@@ -1,0 +1,100 @@
+/* Shared report components.
+ *
+ * Extracted from the 31 report templates, where 82 rules were duplicated
+ * verbatim -- `.section-badge` in seven, `table.dt tr.best` in six, `.warn`,
+ * `.note`, `.kpi`, `.fact-grid`, `.panel-row` in four each. Each page carried
+ * its own copy, so a change to the shared look meant editing every template
+ * and the copies had already drifted (two `.section-badge` spellings, two
+ * `.fact-grid` column widths).
+ *
+ * LOAD ORDER MATTERS AND IS DELIBERATE: _base.html loads
+ * session_report.css, then this file, then the page's own <style>. A template
+ * that genuinely needs a different value still overrides it locally -- this is
+ * the common case, not a straitjacket.
+ */
+
+/* --- section headings ---------------------------------------------------- */
+.section-badge {
+  display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .03em;
+  text-transform: uppercase; background: var(--series-1); color: #fff;
+  border-radius: 5px; padding: 2px 7px; margin-right: 8px; vertical-align: 2px;
+  user-select: none;
+}
+.section-badge::before { content: attr(data-n); }
+
+/* --- callouts ------------------------------------------------------------ */
+.warn {
+  border-left: 3px solid #a8281c; padding: 8px 12px; background: #fff7f6;
+  border-radius: 0 6px 6px 0; font-size: 12.5px; color: var(--text-secondary);
+  margin: 12px 0;
+}
+.note {
+  border-left: 3px solid var(--series-1); padding: 8px 12px;
+  background: var(--surface-2); border-radius: 0 6px 6px 0; font-size: 12.5px;
+  color: var(--text-secondary); margin: 12px 0;
+}
+.callout {
+  border: 1px solid #eda10055; background: #fffaf0; border-radius: 10px;
+  padding: 14px 16px; margin: 12px 0; font-size: 13px; color: #6b4a00;
+  line-height: 1.55;
+}
+.callout b { color: #8a5a00; }
+
+/* --- KPI cards ----------------------------------------------------------- */
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0 18px; }
+.kpi .card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface-1); }
+.kpi .card .v { font-size: 22px; font-weight: 680; color: var(--text-primary); line-height: 1.15; }
+.kpi .card .l { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+
+/* --- definition-list facts ----------------------------------------------- */
+.fact-grid { display: grid; grid-template-columns: 190px 1fr; gap: 6px 14px; font-size: 12.5px; margin: 10px 0 14px; }
+.fact-grid dt { color: var(--text-muted); font-weight: 650; }
+.fact-grid dd { margin: 0; color: var(--text-secondary); }
+
+/* --- panels and image rows ----------------------------------------------- */
+.panel-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+.panel-title { font-size: 12.5px; font-weight: 650; color: var(--text-primary); margin-bottom: 2px; }
+.panel-sub { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+.img-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.imgcard { text-align: center; }
+.imgcard img { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); }
+.imgcard .cap { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+@media (max-width: 860px) {
+  .panel-row, .img-row { grid-template-columns: 1fr; }
+}
+
+/* --- tables -------------------------------------------------------------- */
+.tblscroll { overflow-x: auto; }
+table.dt tr.best td { background: #f3fbf3; }
+table.dt tr.best td:first-child { font-weight: 650; color: #0a7a10; }
+table.dt tr.worst td { background: #fff5f3; }
+table.dt tr.ref td { color: var(--text-muted); font-style: italic; }
+table.dt tr.partial td { color: var(--text-muted); }
+table.dt tr.fail td:first-child { color: #a8281c; }
+table.dt td.pos { color: #0a7a10; font-weight: 650; }
+table.dt td.neg { color: #a8281c; font-weight: 650; }
+table.dt td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* --- live/baked status chip ---------------------------------------------- */
+.live-status {
+  font-size: 11.5px; color: var(--text-muted); margin: 0 0 14px; padding: 5px 10px;
+  border: 1px solid var(--border); border-radius: 6px; display: inline-block;
+}
+.live-status::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--series-3); margin-right: 7px; vertical-align: 1px;
+  animation: lspulse 2s infinite;
+}
+.live-status.done::before { background: #0a7a10; animation: none; }
+.live-status.err::before { background: #a8281c; animation: none; }
+@keyframes lspulse { 0%, 100% { opacity: 1 } 50% { opacity: .25 } }
+@media (prefers-reduced-motion: reduce) { .live-status::before { animation: none } }
+
+/* --- small shared bits --------------------------------------------------- */
+.sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+.bar > i { display: block; height: 100%; background: var(--series-1); }
+code.cmd {
+  display: block; white-space: pre-wrap; word-break: break-all; font-size: 11.5px;
+  padding: 9px 11px; border: 1px solid var(--grid); border-radius: 7px;
+  background: var(--surface-2); color: var(--text-secondary); margin: 8px 0;
+}

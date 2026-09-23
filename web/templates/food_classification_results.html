@@ -1,0 +1,541 @@
+{% extends "_base.html" %}
+{% block title %}Food Classification — Results{% endblock %}
+{% block head %}
+<style>
+  ul.takeaways { margin: 6px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.7; color: var(--text-secondary); }
+  ul.takeaways li b { color: var(--text-primary); }
+  @media (max-width: 900px) { .img-row, .hero-row { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Food classification &amp; characteristic extraction</h1>
+    <p class="cap" style="color:var(--text-muted, #888); font-style:italic">Figure removed: the plot files lived under <code>machine_learning_/</code>, which no longer exists in this repo and cannot be regenerated. The numbers below/above are unaffected.</p>
+    <p class="subtitle">Can the existing ear-worn PPG + accelerometer eating-detection data also tell you
+      <b>what</b> someone is eating? Explored in <code>food_classification/</code> on top of the existing
+      6-food dataset (<b>beef, broccoli, cabbage, chicken, noodle, rice</b>; 10 participants, 29,746 eating
+      windows at 8s). All classification numbers below are <b>Leave-One-Participant-Out</b> cross-validated
+      — i.e. generalization to a person the model never saw in training. Full write-up:
+      <code>food_classification/results/REPORT.md</code>.</p>
+
+    <div class="hero-row">
+      <div class="hero-card">
+        <div class="hero-tag"><span class="hero-dot" style="background:var(--good)"></span><span>Cabbage vs. rice texture (binary)</span></div>
+        <p class="hero-label">Macro F1 (LOPO, confound-checked)</p>
+        <p class="hero-value">0.570</p>
+        <p class="hero-combo">baseline 0.396 &middot; timing-only control scores at/below chance — this one's real</p>
+      </div>
+      <div class="hero-card">
+        <div class="hero-tag"><span class="hero-dot" style="background:#d13a3a"></span><span>Timing-only vs. full model (confound check)</span></div>
+        <p class="hero-label">Food macro F1, 2 timing features vs. 242 sensor features</p>
+        <p class="hero-value">0.306 <span style="font-size:16px;color:var(--text-muted)">vs 0.184</span></p>
+        <p class="hero-combo">zero-physiology timing features beat the full sensor model</p>
+      </div>
+      <div class="hero-card">
+        <div class="hero-tag"><span class="hero-dot" style="background:var(--series-1)"></span><span>Exact food (6-way)</span></div>
+        <p class="hero-label">Best macro F1 (LOPO)</p>
+        <p class="hero-value">0.234 <sup>normalized</sup></p>
+        <p class="hero-combo">chance ≈ 0.167 &middot; mostly confound, see Q1b</p>
+      </div>
+      <div class="hero-card">
+        <div class="hero-tag"><span class="hero-dot" style="background:var(--series-2)"></span><span>Food group (veg/carb/protein)</span></div>
+        <p class="hero-label">Best macro F1 (LOPO)</p>
+        <p class="hero-value">0.355</p>
+        <p class="hero-combo">chance ≈ 0.333 &middot; survives detrending better than exact food</p>
+      </div>
+    </div>
+
+    <div class="callout"><p><b>Read this before the numbers below — the headline finding of this whole
+      exploration is a confound, found and quantified in Q1b:</b> a classifier using <i>only</i> two
+      timing features (seconds since the session started, ordinal food position 1–6) with
+      <i>zero physiological content</i> outperforms the full 242-feature sensor model at predicting exact
+      food identity. That's because food order wasn't randomized — broccoli is eaten first by 7 of 10
+      participants. Most of the original "food classification" signal reported for Q1/Q2 is very likely
+      this order effect, not the sensor detecting food. The one result that <b>does</b> survive a
+      timing-only control check is the binary cabbage-vs-rice texture classifier in Q3c — treat that as
+      the trustworthy result here, and everything with a raw-PPG-amplitude explanation (Q1) with
+      appropriate skepticism.</p>
+    </div>
+
+    <div class="card">
+      <h2>Q1 — Exact food identity (6-way)</h2>
+      <p class="desc">Majority-class baseline vs. logistic regression, random forest, and histogram
+        gradient boosting, all under LOPO cross-validation.</p>
+      <table class="datatable">
+        <thead><tr><th>Model</th><th>Accuracy</th><th>Balanced accuracy</th><th>Macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>Baseline (majority class)</td><td>0.194</td><td>0.167</td><td>0.054</td></tr>
+          <tr><td>Logistic regression</td><td>0.203</td><td>0.200</td><td>0.193</td></tr>
+          <tr><td>Random forest</td><td>0.191</td><td>0.188</td><td>0.184</td></tr>
+          <tr class="winner"><td>Hist gradient boosting</td><td>0.202</td><td>0.199</td><td>0.197</td></tr>
+        </tbody>
+      </table>
+      <div class="img-row" style="margin-top:18px">
+        
+        <div class="imgcard">
+          <table class="datatable" style="text-align:left">
+            <thead><tr><th>Top raw features (RF importance)</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>ppg_ir_mean</td><td>0.0386</td></tr>
+              <tr><td>ppg_ir_rms</td><td>0.0374</td></tr>
+              <tr><td>ppg_ir_max</td><td>0.0365</td></tr>
+              <tr><td>ppg_ir_min</td><td>0.0303</td></tr>
+              <tr><td>ppg_green_max</td><td>0.0237</td></tr>
+              <tr><td>sp_zerophase_filtered_ppg_max</td><td>0.0232</td></tr>
+              <tr><td>ppg_green_mean</td><td>0.0213</td></tr>
+              <tr><td>sp_zerophase_filtered_ppg_mean</td><td>0.0213</td></tr>
+            </tbody>
+          </table>
+          <p class="cap">All raw PPG-level features — the person/session confound described above</p>
+        </div>
+      </div>
+
+      <h2 style="margin-top:24px">Per-participant normalization follow-up</h2>
+      <p class="desc">Every feature z-scored within each participant (their own mean/std across all their
+        eating windows — a legitimate per-user calibration, not cross-participant leakage) before the same
+        LOPO evaluation.</p>
+      <table class="datatable">
+        <thead><tr><th>Model</th><th>Accuracy</th><th>Balanced accuracy</th><th>Macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>Logistic regression (normalized)</td><td>0.230</td><td>0.227</td><td>0.224</td></tr>
+          <tr class="winner"><td>Random forest (normalized)</td><td>0.244</td><td>0.237</td><td>0.234</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px">Random forest macro F1 improves 0.184 &rarr; 0.234 (+27%
+        relative) once the person-level nuisance level is removed — confirming part of the raw signal was
+        confound, while a smaller genuine food signal remains (chew-timing and accelerometer jerk features
+        rise in the post-normalization importance ranking).</p>
+    </div>
+
+    <div class="card">
+      <h2>Q1b — How much of that is a session-order confound?</h2>
+      <p class="desc">Food order was <b>not</b> randomized across participants — each food was eaten in
+        one fixed ~6-minute block per session. Observed order per participant (1st → 6th food):</p>
+      <table class="datatable" style="text-align:left; font-size:11.5px">
+        <tbody>
+          <tr><td>P10</td><td>broccoli, beef, cabbage, rice, chicken, noodle</td></tr>
+          <tr><td>P11</td><td>broccoli, chicken, rice, cabbage, beef, noodle</td></tr>
+          <tr><td>P12</td><td>chicken, cabbage, rice, noodle, beef, broccoli</td></tr>
+          <tr><td>P2</td><td>broccoli, chicken, rice, cabbage, beef, noodle</td></tr>
+          <tr><td>P3</td><td>broccoli, noodle, cabbage, chicken, rice, beef</td></tr>
+          <tr><td>P4</td><td>broccoli, chicken, rice, noodle, beef, cabbage</td></tr>
+          <tr><td>P5</td><td>broccoli, chicken, rice, cabbage, beef, noodle</td></tr>
+          <tr><td>P7</td><td>broccoli, cabbage, beef, noodle, rice, chicken</td></tr>
+          <tr><td>P8</td><td>noodle, rice, broccoli, cabbage, chicken, beef</td></tr>
+          <tr><td>P9</td><td>chicken, broccoli, noodle, cabbage, rice, beef</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>Broccoli is eaten first by 7 of 10 participants.</b> Diagnostic
+        1: a classifier using only <code>elapsed_session_s</code> + <code>block_position</code> (zero
+        physiology):</p>
+      <table class="datatable">
+        <thead><tr><th>Target</th><th>Timing-only macro F1</th><th>Full 242-feature model macro F1</th></tr></thead>
+        <tbody>
+          <tr class="winner"><td>Food (6-way)</td><td>0.306</td><td>0.184</td></tr>
+          <tr class="winner"><td>Group (3-way)</td><td>0.398</td><td>0.355</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px">Two features with no physiology in them beat the entire
+        sensor model on both targets. Diagnostic 2: regress each feature on that participant's own linear
+        elapsed-time trend and classify the residuals —</p>
+      <table class="datatable">
+        <thead><tr><th>Variant</th><th>Target</th><th>Macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>Full raw features (reference)</td><td>food 6-way</td><td>0.184</td></tr>
+          <tr><td>Time-detrended</td><td>food 6-way</td><td>0.156 <span style="color:#d13a3a">&darr;</span></td></tr>
+          <tr><td>Full raw features RF (reference)</td><td>group 3-way</td><td>0.316</td></tr>
+          <tr><td>Time-detrended</td><td>group 3-way</td><td>0.348 <span style="color:var(--good)">&uarr;</span></td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px">Removing each participant's time trend <b>hurts</b> exact-food
+        accuracy (the model was leaning on it) but doesn't hurt — even slightly helps — the group target,
+        suggesting group-level signal is more physiologically real. <b>Verdict: treat the Q1 exact-food
+        numbers as mostly confound; Q2's group numbers are more trustworthy but still modest.</b></p>
+      
+    </div>
+
+    <div class="card">
+      <h2>Q2 — Food group (veg / carb / protein)</h2>
+      <p class="desc">Coarser 3-way label (cabbage+broccoli = veg, rice+noodle = carb, chicken+beef =
+        protein). Note the majority-class baseline's accuracy (0.371) looks deceptively high because
+        "protein" is the largest class (37% of windows) — macro F1 is the fair comparison.</p>
+      <table class="datatable">
+        <thead><tr><th>Model</th><th>Accuracy</th><th>Balanced accuracy</th><th>Macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>Baseline (majority class)</td><td>0.371</td><td>0.333</td><td>0.181</td></tr>
+          <tr class="winner"><td>Logistic regression</td><td>0.368</td><td>0.360</td><td>0.355</td></tr>
+          <tr><td>Random forest</td><td>0.322</td><td>0.320</td><td>0.316</td></tr>
+          <tr><td>Hist gradient boosting</td><td>0.339</td><td>0.337</td><td>0.333</td></tr>
+        </tbody>
+      </table>
+      
+    </div>
+
+    <div class="card">
+      <h2>Q3 — Texture / characteristic signature</h2>
+      <p class="desc">Unsupervised structure first: KMeans (k=2..8) on the full standardized feature set has
+        near-zero agreement with either food identity or food group (adjusted Rand index 0.002–0.005 across
+        every k tried) — whatever the dominant variance axes are, they aren't food. But a hand-picked,
+        physically interpretable "chewiness fingerprint" per food tells a more sensible story:</p>
+      <table class="datatable">
+        <thead><tr><th>Food</th><th>Group</th><th>Hypothesized texture</th><th>Chew rate (Hz)</th><th>Chew-interval irregularity (CV)</th><th>Accel jerk RMS</th><th>Accel high-freq energy</th></tr></thead>
+        <tbody>
+          <tr><td>chicken</td><td>protein</td><td>tender-chewy</td><td><b>1.494</b> (fastest)</td><td>0.178</td><td>0.271</td><td>0.531</td></tr>
+          <tr><td>cabbage</td><td>veg</td><td>crunchy/fibrous</td><td>1.433</td><td><b>0.186</b> (most irregular)</td><td><b>0.274</b> (highest)</td><td><b>0.566</b> (highest)</td></tr>
+          <tr><td>rice</td><td>carb</td><td>soft/granular</td><td>1.386</td><td><b>0.166</b> (most regular)</td><td><b>0.249</b> (lowest)</td><td>0.539</td></tr>
+          <tr><td>beef</td><td>protein</td><td>tough-chewy</td><td>1.386</td><td>0.177</td><td>0.269</td><td>0.557</td></tr>
+          <tr><td>noodle</td><td>carb</td><td>soft/slippery</td><td><b>1.346</b> (slowest)</td><td>0.175</td><td>0.251</td><td>0.537</td></tr>
+          <tr><td>broccoli</td><td>veg</td><td>crunchy/fibrous</td><td>1.359</td><td>0.169</td><td>0.273</td><td>0.554</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>Rice</b> = smoothest, most regular chewing (lowest jerk,
+        most regular timing) &mdash; matches "soft/granular." <b>Cabbage</b> = most irregular chewing +
+        highest high-frequency accelerometer energy &mdash; matches "crunchy/fibrous." <b>Chicken</b> =
+        chewed distinctly fastest &mdash; matches "tender." <b>Noodle</b> = slowest, most relaxed chewing
+        &mdash; matches "soft/slippery." <b>Beef</b> is not clearly the "hardest to chew" food by these
+        metrics, cutting against the naive tough-chewy hypothesis.</p>
+
+      
+      
+    </div>
+
+    <div class="card">
+      <h2>Q3b — Does averaging away window-level noise help (bout-level)?</h2>
+      <p class="desc">Instead of classifying individual 8s windows, aggregate every window in one
+        participant&times;food eating bout (~6 min, dozens of windows) into a single mean+std feature row
+        — 60 bouts total (10 participants &times; 6 foods).</p>
+      <table class="datatable">
+        <thead><tr><th>Target</th><th>Bout-level macro F1</th><th>Window-level macro F1 (for comparison)</th></tr></thead>
+        <tbody>
+          <tr><td>Food 6-way</td><td>0.197</td><td>0.184 – 0.197</td></tr>
+          <tr><td>Group 3-way</td><td>0.324</td><td>0.316 – 0.355</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>It doesn't help</b> — bout-level lands in the same range as
+        window-level. Rules out window-to-window noise as the bottleneck: the ceiling is structural
+        (confound + genuinely overlapping food distributions), not something more averaging fixes.</p>
+    </div>
+
+    <div class="card" style="border-color: var(--good); border-width: 2px;">
+      <h2>Q3c — A clean, validated binary texture result (cabbage vs. rice)</h2>
+      <p class="desc">Rather than fight for 6-way food identity, test the sharpest version of the
+        <i>texture</i> question: cabbage ("crunchy/irregular" — highest chew-timing irregularity + highest
+        high-frequency accel energy in the Q3 fingerprint) vs. rice ("soft/regular" — most regular chewing,
+        lowest jerk), restricted to just those two foods (10,283 windows) — <b>plus the same timing-only
+        control from Q1b</b>, to check this isn't the same confound in disguise.</p>
+      <table class="datatable">
+        <thead><tr><th>Variant</th><th>Best model</th><th>Accuracy</th><th>Macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>Raw features</td><td>logistic regression</td><td>0.498</td><td>0.491</td></tr>
+          <tr class="winner"><td>Person-normalized features</td><td>logistic regression</td><td>0.563</td><td>0.563</td></tr>
+          <tr><td>Timing-only control</td><td>random forest</td><td>0.335</td><td>0.335</td></tr>
+          <tr><td>Timing-only control</td><td>logistic regression</td><td>0.031</td><td>0.030</td></tr>
+          <tr><td>Majority-class baseline</td><td>—</td><td>0.473</td><td>0.396</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>This is the strongest, most trustworthy result in the whole
+        exploration.</b> Person-normalized macro F1 0.563 is a real jump above the 0.396 baseline, and
+        unlike Q1/Q2 the timing-only control does <i>not</i> explain it — it scores at or below chance here,
+        since cabbage and rice don't share broccoli's consistent first-block bias. Top drivers include
+        genuinely texture-relevant features: <code>acc_x_jerk_rms</code>, <code>acc_x_jerk_std</code>,
+        <code>acc_mag_jerk_std</code>, <code>sp_baseline_removed_ppg_dom_freq</code>,
+        <code>sp_dwt_level0_energy</code>. Pushed further in Q3e below (0.563 &rarr; 0.570).</p>
+      
+    </div>
+
+    <div class="card">
+      <h2>Q3d — Does a sequence model (raw signal) beat hand-crafted features?</h2>
+      <p class="desc">Small 1D CNN (4 conv blocks + global average pool) trained directly on the raw
+        400-sample, 5-channel window (acc_x/y/z + ppg_green/ir, person-normalized), same LOPO protocol,
+        15 epochs/fold on Apple MPS.</p>
+      <table class="datatable">
+        <thead><tr><th>Model</th><th>Accuracy</th><th>Balanced accuracy</th><th>Macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>1D CNN, raw signal, person-normalized</td><td>0.197</td><td>0.196</td><td>0.199</td></tr>
+          <tr><td>(comparison) RF, hand-crafted features, person-normalized</td><td>0.244</td><td>0.237</td><td>0.234</td></tr>
+          <tr><td>(comparison) HistGradientBoosting, hand-crafted features, raw</td><td>0.202</td><td>0.199</td><td>0.197</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>No improvement</b> — the CNN lands in the same macro F1
+        ~0.2 band as the hand-crafted-feature models. A strictly more expressive model doesn't unlock more
+        accuracy, further evidence the exact-food ceiling is structural, not a feature-engineering
+        limitation. The fix isn't a better model here — it's a better target (texture, Q3c) or better data
+        (randomized food order).</p>
+      
+    </div>
+
+    <div class="card" style="border-color: var(--good); border-width: 2px;">
+      <h2>Q3e — Deep dive: better features + a fusion architecture for cabbage vs. rice</h2>
+      <p class="desc">Q3c is the one validated result, so it's worth pushing on directly. Two follow-ups:</p>
+
+      <h3 style="font-size:13px; margin:14px 0 6px">A. Three new feature types</h3>
+      <p class="desc">Motivated by treating motion as signal, not noise, for chewing: a tight 1&ndash;2 Hz
+        "mastication band" filter on accel magnitude, a &lt;0.5 Hz PPG "deformation envelope" (slow tissue
+        deformation, distinct from the cardiac pulse band), and <b>temperature features</b> (mean/std/delta/slope)
+        &mdash; <code>temperature</code> was parsed nowhere in the original 242-feature set, a genuine gap.</p>
+      <table class="datatable">
+        <thead><tr><th>Variant</th><th>Macro F1</th><th>vs. Q3c original</th></tr></thead>
+        <tbody>
+          <tr><td>Raw features (+ new)</td><td>0.481</td><td>0.491 (unchanged)</td></tr>
+          <tr class="winner"><td>Person-normalized (+ new)</td><td>0.570</td><td>0.563 (+1.2% relative)</td></tr>
+          <tr><td>Timing-only control</td><td>0.335</td><td>0.335 (unchanged, as expected)</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><code>temp_mean</code> is the single most important feature of
+        all 255 (RF importance rank 1/255) &mdash; the temperature gap was real. The mastication-band and
+        PPG-envelope additions rank 133rd&ndash;239th of 255, largely redundant with features already in the
+        original set. Net: a real but small improvement, driven almost entirely by adding temperature.</p>
+
+      <h3 style="font-size:13px; margin:18px 0 6px">B. Asymmetric multi-headed fusion architecture</h3>
+      <p class="desc">Small-kernel Conv1d on the 3 accel channels (fast chewing-stroke dynamics) + large-kernel
+        Conv1d on the 2 PPG channels (slow deformation) + a 2-scalar feed-forward path for temperature &mdash;
+        concatenated, passed through a GRU, then a linear classifier. Same LOPO protocol, person-normalized,
+        20 epochs/fold on Apple MPS.</p>
+      <table class="datatable">
+        <thead><tr><th>Model</th><th>Accuracy</th><th>Balanced accuracy</th><th>Macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>Asymmetric fusion CNN + GRU</td><td>0.490</td><td>0.494</td><td>0.457</td></tr>
+          <tr class="winner"><td>(comparison) tabular logistic regression, person-normalized (+ new features)</td><td>0.570</td><td>0.570</td><td>0.570</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>The fusion architecture underperforms the simple tabular
+        model.</b> Most LOPO folds show balanced accuracy within a point or two of 0.50 (chance) &mdash; not
+        enough data (~9,050 rows / 10 folds) for a multi-branch + recurrent model to reliably beat a
+        well-regularized linear model.</p>
+      <p class="desc" style="margin-top:10px"><b>Verdict:</b> worth doing, selectively. Adding temperature was
+        a real win. The DSP refinements and fusion architecture were reasonable hypotheses that didn't pay off
+        here &mdash; not because the physical reasoning was wrong, but because existing broadband features
+        already captured most of what the narrower filters targeted, and this dataset is too small for the
+        bigger architecture to earn its complexity. <b>Person-normalized logistic regression on the expanded
+        feature set (macro F1 0.570) is the best-known result for this task.</b></p>
+    </div>
+
+    <div class="card" style="border-color: var(--good); border-width: 2px;">
+      <h2>Q3f — All 15 pairs, not just cabbage vs. rice: which foods are actually separable?</h2>
+      <p class="desc">Cabbage vs. rice was picked because it's the most extreme pair on the chewiness
+        fingerprint — but is it the <i>best</i> pair? Ran the identical protocol (person-normalized LR + RF,
+        LOPO, plus the Q1b timing-only confound control) on <b>all C(6,2)=15 food pairs</b>, same 255-feature
+        set.</p>
+      <p class="desc" style="margin-top:8px"><b>Read the raw numbers with real suspicion — the ranking flips
+        once you subtract the confound.</b> Every pair's raw score looks respectable (0.51&ndash;0.70), but so
+        does the timing-only control for most pairs, for the same reason as Q1b. The <code>confound_gap</code>
+        column (physiological macro F1 minus timing-only macro F1) is what actually matters: positive means
+        real signal beyond order effects; negative/zero means the apparent separability is fake.</p>
+      
+      <table class="datatable" style="margin-top:16px; font-size:11.5px">
+        <thead><tr><th>Food A</th><th>Food B</th><th>Same group?</th><th>Best macro F1</th><th>Timing-only</th><th>Confound gap</th></tr></thead>
+        <tbody>
+          <tr class="winner"><td>beef</td><td>noodle</td><td>no</td><td>0.620</td><td>0.265</td><td>+0.355</td></tr>
+          <tr class="winner"><td>chicken</td><td>noodle</td><td>no</td><td>0.666</td><td>0.411</td><td>+0.254</td></tr>
+          <tr class="winner"><td>cabbage</td><td>rice</td><td>no</td><td>0.570</td><td>0.334</td><td>+0.236</td></tr>
+          <tr><td>chicken</td><td>rice</td><td>no</td><td>0.652</td><td>0.489</td><td>+0.163</td></tr>
+          <tr><td>broccoli</td><td>rice</td><td>no</td><td>0.678</td><td>0.555</td><td>+0.123</td></tr>
+          <tr><td>cabbage</td><td>noodle</td><td>no</td><td>0.583</td><td>0.531</td><td>+0.052</td></tr>
+          <tr><td>cabbage</td><td>chicken</td><td>no</td><td>0.620</td><td>0.569</td><td>+0.051</td></tr>
+          <tr><td>noodle</td><td>rice</td><td><b>yes (carb)</b></td><td>0.512</td><td>0.465</td><td>+0.047</td></tr>
+          <tr><td>broccoli</td><td>noodle</td><td>no</td><td>0.624</td><td>0.601</td><td>+0.023</td></tr>
+          <tr style="color:#d13a3a"><td>beef</td><td>broccoli</td><td>no</td><td><b>0.698 (highest raw)</b></td><td>0.681</td><td>+0.017</td></tr>
+          <tr style="color:#d13a3a"><td>broccoli</td><td>cabbage</td><td><b>yes (veg)</b></td><td>0.666</td><td>0.676</td><td>&minus;0.009</td></tr>
+          <tr style="color:#d13a3a"><td>broccoli</td><td>chicken</td><td>no</td><td>0.595</td><td>0.619</td><td>&minus;0.024</td></tr>
+          <tr style="color:#d13a3a"><td>beef</td><td>chicken</td><td><b>yes (protein)</b></td><td>0.688</td><td>0.727</td><td>&minus;0.039</td></tr>
+          <tr style="color:#d13a3a"><td>beef</td><td>cabbage</td><td>no</td><td>0.665</td><td>0.722</td><td>&minus;0.057</td></tr>
+          <tr style="color:#d13a3a"><td>beef</td><td>rice</td><td>no</td><td>0.645</td><td>0.742</td><td>&minus;0.097</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>The single highest raw score (beef vs. broccoli, 0.698) is
+        almost entirely confound</b> (gap +0.017) — broccoli is eaten first, beef later/variably, not because
+        the sensor tells them apart. Same story, worse, for beef vs. rice (gap <b>&minus;0.097</b> — physiology
+        is actually <i>worse</i> than timing alone). <b>A new best-validated pair emerges: beef vs. noodle</b>
+        (confound gap +0.355, the largest of any pair) — timing-only does <i>worse than the majority-class
+        baseline</i> here, so its 0.620 macro F1 is close to entirely real signal. Chicken vs. noodle and the
+        original cabbage vs. rice round out the top 3.</p>
+      <p class="desc" style="margin-top:10px"><b>Same-group pairs are essentially indistinguishable once
+        confound-corrected; cross-group pairs often aren't.</b> Mean confound gap: <b>~0.000</b> within-group
+        (broccoli/cabbage, beef/chicken, noodle/rice) vs. <b>+0.091</b> across-group. Raw macro F1 alone
+        completely missed this (0.622 vs. 0.635 — a wash) — this confound-checked comparison is a more
+        convincing validation of the veg/carb/protein grouping than Q2 or the Q3 dendrogram.</p>
+      <p class="desc" style="margin-top:10px"><b>Caveat:</b> <code>temp_mean</code> is the single most common
+        top-3 feature across nearly every pair. Consistent with Q3e, but worth flagging: the timing-only
+        control only uses 2 linear/ordinal features, so if temperature drifts non-linearly within a session
+        in a way that control doesn't fully capture, part of the "confound gap" credited to real physiology
+        here could still be a subtler form of the same session-time confound. A randomized-food-order data
+        collection remains the only way to be fully certain.</p>
+      <p class="desc" style="margin-top:10px"><b>Practical implication: never trust a raw macro-F1 on this
+        dataset without its timing-only control alongside it.</b> Beef vs. noodle and chicken vs. noodle are
+        now at least as promising as cabbage vs. rice for follow-up work; any pair with confound gap ≤ 0
+        should not be reported as a real finding despite a respectable-looking raw score.</p>
+    </div>
+
+    <div class="card">
+      <h2>Q3g — Velocity, per-axis mastication filtering, and cardiac-pulse-removal residual</h2>
+      <p class="desc"><b>Two more targeted additions</b>, tested on the three most confound-checked pairs from Q3f:</p>
+      <ul class="tight">
+        <li><b>A &mdash; velocity.</b> Acceleration was used directly and as jerk, never integrated. Added
+          per-axis velocity + speed magnitude (mean-centered cumulative integration) &mdash; relative and
+          drift-prone, a window-relative motion estimate, not calibrated speed.</li>
+        <li><b>B &mdash; mastication band.</b> Extended the filter from magnitude only to the per-axis channels.</li>
+      </ul>
+      <table class="datatable">
+        <thead><tr><th>Pair</th><th>Macro F1 before (Q3e/Q3f)</th><th>Macro F1 after (+velocity, +cosine residual)</th><th>Confound gap before</th><th>Confound gap after</th></tr></thead>
+        <tbody>
+          <tr><td>beef vs. noodle</td><td>0.620</td><td>0.636</td><td>+0.355</td><td>+0.371</td></tr>
+          <tr><td>chicken vs. noodle</td><td>0.666</td><td>0.662</td><td>+0.254</td><td>+0.251</td></tr>
+          <tr><td>cabbage vs. rice</td><td>0.570</td><td>0.563</td><td>+0.236</td><td>+0.228</td></tr>
+        </tbody>
+      </table>
+      <p class="desc" style="margin-top:10px"><b>No meaningful improvement</b> — one pair moved up marginally
+        (+0.016), two moved down marginally (&minus;0.004, &minus;0.007), all within the noise of a single
+        LOPO run. None of the new feature types crack the top 5 for any pair (full ranking of 288 features
+        puts them scattered from rank ~30 to ~270). One partial exception:
+        <code>*_cosine_residual_removed_freq_hz</code> (the frequency of the component that got subtracted,
+        not the residual's noise energy the hypothesis was actually about) ranks 9th/288 for cabbage vs.
+        rice — but likely redundant with chew-rate/heart-rate features already in the set.</p>
+      <p class="desc" style="margin-top:10px"><b>Same pattern as Q3e:</b> targeted DSP refinements keep not
+        paying off here, while temperature remains the one real gap that was worth closing. The bottleneck
+        identified in Q3e (data volume, not feature engineering) holds up again. Best-known result: cabbage
+        vs. rice ~0.57 macro F1; beef vs. noodle (~0.62&ndash;0.64) remains the strongest overall validated
+        pair.</p>
+    </div>
+
+    <div class="card">
+      <h2>Q3h — What does the cosine residual actually remove? (visualized, then fixed)</h2>
+      <p class="desc">Pulled a continuous ~32-second segment of raw PPG straight from the participant's
+        session recording (not the windowed feature CSV) — 60 seconds into a real eating block — and applied
+        the exact per-8s-window cosine-fit-and-subtract from <code>texture_features.py</code> (vertical dotted
+        gray lines mark the 4 window boundaries; brown lines are the session's actual chew-tick timestamps in
+        this segment, from <code>chew_times_ms</code>).</p>
+
+      <p class="desc" style="margin-top:12px"><b>First attempt exposed a real bug in the fit.</b></p>
+      <ul class="tight">
+        <li>The frequency search was restricted to 0.8&ndash;3.0 Hz (plausible cardiac/chewing range).</li>
+        <li>The fitted cosine only ever locked onto a small, fast ~1.4&ndash;1.6 Hz ripple.</li>
+        <li>The raw signal was dominated by a much larger slow wave (~5&ndash;10 s period) that the band
+          excluded entirely &mdash; and that slow wave was exactly what needed removing.</li>
+      </ul>
+
+      <p class="desc" style="margin-top:10px"><b>Fix: widened the search band to 0.1&ndash;4.0 Hz</b> so the fit
+        finds whatever's <i>actually</i> dominant, rather than a band chosen in advance. Regenerated for both
+        PPG channels (IR and green) together:</p>
+      
+      
+      <table class="datatable" style="margin-top:14px">
+        <thead><tr><th>Pair</th><th>Macro F1, flawed band (Q3g)</th><th>Macro F1, corrected band</th><th>Change</th></tr></thead>
+        <tbody>
+          <tr><td>beef vs. noodle</td><td>0.636</td><td>0.626</td><td>&minus;0.010</td></tr>
+          <tr><td>chicken vs. noodle</td><td>0.662</td><td>0.654</td><td>&minus;0.008</td></tr>
+          <tr><td>cabbage vs. rice</td><td>0.563</td><td>0.566</td><td>+0.003</td></tr>
+        </tbody>
+      </table>
+      <p class="desc"><b>Fixing the bug did not move the classification numbers</b> — all three changes are
+        within noise. But it is not a wash:</p>
+      <ul class="tight">
+        <li>Residual amplitude features (<code>std</code> / <code>rms</code> / <code>ptp</code>) now rank
+          meaningfully better for <b>cabbage vs rice</b>: ~rank 68&ndash;83 of 291, up from ~145&ndash;192.</li>
+        <li>That is a partial, qualitative echo of what the visualisation shows — cabbage's residual really is
+          bigger than rice's.</li>
+      </ul>
+      <p class="desc" style="margin-top:10px"><b>Conclusion: the fix was correct and worth making — the
+        visualization now honestly represents what the pipeline does, and the residual behaves the way the
+        original hypothesis predicted (more chewing, bigger residual) — but that qualitative pattern still
+        isn't strong or consistent enough to change any classification result in this exploration.</b></p>
+    </div>
+
+    <div class="card">
+      <h2>Q3i — Going one level deeper: is there "genuine noise" under the ripple?</h2>
+      <p class="desc">Follow-up hypothesis: Q3h's residual1 still has a clearly visible, fairly regular fast
+        ripple in it — maybe that's not noise either, and the real per-chew information is one level deeper
+        still.</p>
+      <p class="desc" style="margin-top:10px"><b>First attempt (superseded): a second rigid cosine fit.</b>
+        Fitting and removing a second single-frequency cosine from residual1 mostly just mopped up stage 1's
+        own harmonic distortion rather than isolating anything new — and being a single rigid frequency for
+        the whole window, it could only loosely match residual1's actual peak/trough timing. The result
+        didn't look like noise: it was a strikingly clean, regular oscillation.</p>
+      <p class="desc" style="margin-top:10px"><b>Second attempt (superseded): a local Savitzky-Golay smooth.</b>
+        A moving polynomial smooth of residual1 turned out to be the wrong kind of "local" — a least-squares
+        fit doesn't have to pass through any actual data point, so it blunted true peaks, while smoothing
+        blindly at every sample meant it still partly tracked noise instead of distinguishing it from real
+        extrema. Too smooth and still noisy at the same time.</p>
+      <p class="desc" style="margin-top:10px"><b>Corrected approach: a spline through the real extrema.</b>
+        <code>smooth_residual_envelope</code> instead interpolates a cubic spline THROUGH residual1's own
+        detected peaks and troughs (<code>scipy.signal.find_peaks</code>, prominence-filtered so only real
+        oscillation-scale extrema anchor it, not every noisy sample-to-sample wiggle) — the curve reaches
+        every genuine peak and minimum exactly, and doesn't chase anything smaller than the prominence
+        threshold. residual2 = residual1 &minus; curve is what a residual was always supposed to be: flat
+        lines with fine noise.</p>
+      
+      <p class="desc" style="margin-top:12px">Tested directly as a chew_count predictor (peak-counting this
+        residual2, same technique as the accelerometer heuristic) in
+        <code>machine_learning_/chew_count_v2/peak_count_ensemble_experiments_ppg.py</code> — see the
+        <code>/new</code> page for whether it adds anything once combined with the accelerometer-based
+        heuristic and the CNN. Note this residual2 is a genuinely different (noisier) signal than what was
+        originally tested, so its predictive value is a fresh empirical question, not assumed to carry
+        over.</p>
+    </div>
+
+    <div class="card">
+      <h2>Q4 — Does a longer window help?</h2>
+      <p class="desc">Random forest, same LOPO protocol, feature set rebuilt from raw arrays at each window
+        length.</p>
+      <table class="datatable">
+        <thead><tr><th>Window</th><th>Windows (n)</th><th>Food macro F1</th><th>Group macro F1</th></tr></thead>
+        <tbody>
+          <tr><td>3s</td><td>28,245</td><td>0.168</td><td>0.309</td></tr>
+          <tr><td>4s</td><td>30,958</td><td>0.180</td><td>0.308</td></tr>
+          <tr><td>5s</td><td>29,708</td><td>0.180</td><td>0.299</td></tr>
+          <tr><td>8s</td><td>29,746</td><td>0.184</td><td>0.316</td></tr>
+          <tr><td>12s</td><td>29,066</td><td>0.192</td><td>0.314</td></tr>
+          <tr class="winner"><td>16s</td><td>28,451</td><td>0.196</td><td>0.327</td></tr>
+        </tbody>
+      </table>
+      
+    </div>
+
+    <div class="card">
+      <h2>Practical takeaways</h2>
+      <ul class="takeaways">
+        <li><b>Exact food identity (6-way) is mostly a session-order confound, not physiological
+          signal.</b> A 2-feature timing-only classifier beats the full 242-feature model on both food and
+          group targets (Q1b) — because food order isn't randomized (broccoli first for 7/10 participants).
+          Treat the original macro F1 ~0.18–0.23 exact-food numbers as largely explained by this.</li>
+        <li><b>Food group (veg/carb/protein) survives detrending better than exact food does</b> (Q1b) —
+          its modest macro F1 ~0.35 signal is more likely to contain real physiology, though still far from
+          production-reliable and still partly confound-tainted.</li>
+        <li><b>The one clean, validated result: binary crunchy/irregular (cabbage) vs. soft/regular (rice)
+          texture reaches macro F1 0.570</b> and passes its own timing-only control (Q3c/Q3e) — not the same
+          confound. This is the most defensible finding here and the most promising direction to build on.
+          Deep-diving on it (Q3e) found adding the previously-unused temperature feature helped a little
+          (0.563&rarr;0.570, <code>temp_mean</code> is the single most important feature of 255); a tighter
+          accel filter, PPG envelope, and multi-headed CNN+GRU fusion architecture did not — the ceiling is
+          data-limited (~9-10k windows, 10 LOPO folds), not feature/architecture-limited.</li>
+        <li><b>Cabbage vs. rice isn't the only, or even the strongest, validated pair — and raw scores lie
+          without a confound check</b> (Q3f). All 15 food pairs through the same protocol found beef vs.
+          noodle (confound gap +0.355, macro F1 0.620) and chicken vs. noodle (+0.254, 0.666) at least as
+          trustworthy as cabbage vs. rice (+0.236, 0.570). The single <i>highest-looking</i> raw score in
+          the whole sweep (beef vs. broccoli, 0.698) is almost entirely confound (gap +0.017), and 5 of 15
+          pairs have zero/negative confound gap — fake separability despite good-looking raw numbers.
+          <b>Never trust a raw macro-F1 on this dataset without its timing-only control.</b></li>
+        <li><b>Same-group food pairs are essentially indistinguishable once confound-corrected; cross-group
+          pairs often aren't</b> (Q3f). Mean confound gap: ~0.000 within-group vs. +0.091 across-group — raw
+          macro F1 alone missed this entirely (0.622 vs. 0.635, a wash). More convincing, confound-checked
+          validation of the veg/carb/protein grouping than Q2 or the Q3 dendrogram.</li>
+        <li><b>Averaging away window-level noise doesn't raise the ceiling</b> (Q3b bout-level) and
+          <b>neither does a more expressive raw-signal model</b> (Q3d sequence model) — both land in the
+          same macro F1 ~0.2 band as the simple hand-crafted-feature models. The bottleneck is structural,
+          not fixable with more data-per-prediction or a fancier architecture.</li>
+        <li><b>Raw PPG amplitude level is consistently the top "important" raw feature</b> across every
+          experiment here but is a person/session nuisance, not signal — per-participant normalization
+          reliably helps (Q1, Q3c). <code>temp_mean</code> is also consistently top-ranked and a real
+          addition (Q3e/Q3f), though not fully ruled out as a subtler form of the same confound.</li>
+        <li><b>Any follow-up data collection should randomize/interleave food order within a session</b> —
+          that's the only way to fully separate real food-driven signal from the order confound quantified
+          in Q1b; everything here that corrects for it post-hoc (detrending, normalization) is a partial
+          fix at best.</li>
+      </ul>
+    </div>
+
+    <p class="subtitle" style="margin-top:24px">Reproduce via
+      <code>python -m food_classification.experiments.run_food_classification</code> (and the sibling
+      <code>run_group_classification</code> / <code>run_texture_analysis</code> / <code>run_window_sweep</code>
+      / <code>run_food_classification_normalized</code> scripts) from the repo root — see
+      <code>food_classification/README.md</code>.</p>
+{% endblock %}

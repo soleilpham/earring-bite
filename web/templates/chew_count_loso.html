@@ -1,0 +1,104 @@
+{% extends "_base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Chew counting — leak-free LOSO{% endblock %}
+{% block head %}
+<style>
+  table.dt td.num, table.dt th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width: 820px) { .two { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Chew counting — every leak-free LOSO run</h1>
+    <p class="subtitle">
+      The code in <code>chew_counting/</code> (formerly <code>machine_learning_/chew_count_v2</code>):
+      count the chews in an 8 s window, 10 participants, leave-one-participant-out. No feature reads
+      <code>eating_label</code> or <code>chew_times_ms</code> — the earlier heuristic number (0.089 MAE/s)
+      leaked the sign of the target and is not on this page.
+    </p>
+    {{ ui.status('live', 'loading…') }}
+    <div class="kpi" id="kpi"></div>
+
+    <div class="warn">
+      <b>The 0.104 MAE/s headline is not reproduced here.</b> No result file on disk carries it; the
+      best leak-free LOSO number in these ledgers is the top of the 28-07 sweep (section 3), with the
+      leaderboard's top row close behind. The packaged
+      <code>final_ensemble_push.py</code> (CNN + GBM + left/right averaging) never saved a full-LOSO result.
+    </div>
+
+    {{ ui.section(1, "Leaderboard") }}
+    <p>MAE is per 8 s window, rounded predictions; MAE/s divides by the window length so window sizes compare.</p>
+    <div class="tblscroll"><table class="dt" id="loso-tbl"></table></div>
+
+    {{ ui.section(2, "Where the error lives: per participant") }}
+    <p>
+      Per-fold MAE for the top three runs. The ranking of participants is the same for every model —
+      the bottleneck is between-participant heterogeneity, not model capacity. Seed-to-seed spread
+      alone (seed 0 vs seed 1, same architecture) is ~8%.
+    </p>
+    <div class="tblscroll"><table class="dt" id="fold-tbl"></table></div>
+
+    {{ ui.section(3, "The 28-07 sweep: which signal carries the count") }}
+    <p>CNN + attention trained on one derived channel at a time, and zero-training peak heuristics, all full LOSO.</p>
+    <div class="tblscroll"><table class="dt" id="sweep-tbl"></table></div>
+
+    {{ ui.section(4, "The 6,000-trial search converged") }}
+    <p id="mega-note"></p>
+    <div class="two">
+      <div class="card"><h2>Best proxy MAE so far</h2><div id="mega-trace"></div></div>
+      <div><div class="panel-title">Top 10 trials (proxy split)</div><div class="tblscroll"><table class="dt" id="mega-tbl"></table></div></div>
+    </div>
+
+    {{ ui.source('static/report_data/chew_count_clean.json', 'web/bake_archive_reports.py',
+                 'Code, caches and stored outputs: chew_counting/ (reference/ holds these exact files).') }}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const { el, fmt } = SR;
+  const $ = (id) => document.getElementById(id);
+  function table(id, cols, rows, bestFn) {
+    const t = $(id);
+    t.appendChild(el("thead", {}, el("tr", {}, ...cols.map(c => el("th", { class: c.num ? "num" : "", text: c.label })))));
+    const tb = el("tbody");
+    rows.forEach((r, i) => tb.appendChild(el("tr", { class: bestFn && bestFn(r, i) ? "best" : "" },
+      ...cols.map(c => el("td", { class: c.num ? "num" : "", text: c.fmt ? c.fmt(r[c.key], r) : (r[c.key] ?? "–") })))));
+    t.appendChild(tb);
+  }
+  SR.loadJSON("/static/report_data/chew_count_clean.json").then(d => {
+    SR.status("live", "done", `baked · ${d.loso.length} LOSO runs · ${d.sweep_28_07.length} sweep rows · ${d.mega.n_trials.toLocaleString()} search trials`);
+    const cands = d.loso.map(r => ({ ...r, name: r.run })).concat(d.sweep_28_07.map(r => ({ ...r, name: r.tag })));
+    const best = cands.reduce((a, b) => (b.mae_per_sec < a.mae_per_sec ? b : a));
+    [[fmt(best.mae_per_sec, 4), "best MAE / second"], [fmt(best.mae, 3), "best MAE / 8 s window"],
+     [fmt(best.r2, 3), "R² of that run"], [best.name, "best run (either table)"]].forEach(([v, l]) =>
+      $("kpi").appendChild(el("div", { class: "card" }, el("div", { class: "v", text: v, style: l.startsWith("best run") ? "font-size:14px" : "" }), el("div", { class: "l", text: l }))));
+
+    table("loso-tbl", [
+      { key: "run", label: "run" }, { key: "model", label: "model" }, { key: "features", label: "features" },
+      { key: "window_s", label: "window", num: 1, fmt: v => v + " s" },
+      { key: "mae", label: "MAE", num: 1, fmt: v => fmt(v, 4) }, { key: "mae_sd", label: "± sd (folds)", num: 1, fmt: v => fmt(v, 3) },
+      { key: "mae_per_sec", label: "MAE / s", num: 1, fmt: v => fmt(v, 4) }, { key: "r2", label: "R²", num: 1, fmt: v => fmt(v, 3) }],
+      d.loso, (r, i) => i === 0);
+
+    const top = d.loso.slice(0, 3);
+    const parts = Object.keys(top[0].per_fold).sort((a, b) => +a.slice(1) - +b.slice(1));
+    table("fold-tbl", [{ key: "p", label: "participant" }, ...top.map((r, i) => ({ key: "m" + i, label: r.run, num: 1, fmt: v => fmt(v, 3) }))],
+      parts.map(p => Object.assign({ p }, ...top.map((r, i) => ({ ["m" + i]: r.per_fold[p] })))));
+
+    table("sweep-tbl", [
+      { key: "category", label: "category" }, { key: "label", label: "channel" },
+      { key: "mae", label: "MAE", num: 1, fmt: v => fmt(v, 4) }, { key: "mae_per_sec", label: "MAE / s", num: 1, fmt: v => fmt(v, 4) },
+      { key: "r2", label: "R²", num: 1, fmt: v => fmt(v, 3) }], d.sweep_28_07, (r, i) => i === 0);
+
+    const m = d.mega;
+    $("mega-note").textContent = `${m.n_trials.toLocaleString()} randomized trials over feature subset × model family × hyperparameters × {direct, hurdle}, screened on a ${m.proxy.join("+")} proxy split with ${Math.round(m.subsample_frac * 100)}% subsampling (${m.hours} h). The best proxy score was found at trial ${m.trace[m.trace.length - 1].trial} and never improved after.`;
+    SR.lineChart($("mega-trace"), { series: [{ label: "best proxy MAE", color: "var(--series-1)",
+      points: m.trace.concat([{ trial: m.n_trials - 1, best: m.trace[m.trace.length - 1].best }]).map(t => ({ x: t.trial, y: t.best })) }],
+      xSuffix: "", xLabel: "trial", yFmt: v => fmt(v, 2) });
+    table("mega-tbl", [{ key: "trial", label: "trial", num: 1 }, { key: "model", label: "model" }, { key: "strategy", label: "strategy" },
+      { key: "n_features", label: "features", num: 1 }, { key: "proxy_mae", label: "proxy MAE", num: 1, fmt: v => fmt(v, 4) }], m.top.slice(0, 10));
+  }).catch(e => SR.status("live", "err", "failed to load payload: " + e.message));
+})();
+</script>
+{% endblock %}

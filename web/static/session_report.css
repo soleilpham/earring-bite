@@ -1,0 +1,195 @@
+/* Shared light-theme style for ML training-session report pages
+   (chew-sweep-results, iseating, ischewing, foodtexture). Extracted from
+   the original chew_sweep_results.html so every session report page draws
+   from one stylesheet instead of four copies of the same ~130 lines.
+   Committed to light mode only, per explicit prior request -- no dark-mode
+   overrides, so this ignores both system prefers-color-scheme and the
+   viewer's theme toggle. */
+.viz-root {
+  color-scheme: light;
+  --surface-1:      #fcfcfb;
+  --page:           #f9f9f7;
+  --text-primary:   #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted:     #898781;
+  --grid:           #e1e0d9;
+  --axis:           #c3c2b7;
+  --border:         rgba(11,11,11,0.10);
+  /* Categorical series colors, fixed order -- validated colorblind-safe via
+     dataviz skill's validate_palette.js (light mode, 6 slots, all checks
+     PASS, one contrast WARN on series-3/series-4 mitigated by always
+     pairing dots with a visible text label, never color alone). Extended
+     from the original validated 4 (blue/green/yellow/aqua) to 6 by
+     appending violet/orange and re-validating the full adjacent-pair set
+     -- do not reorder or these guarantees no longer hold. */
+  --series-1: #2a78d6;   /* blue */
+  --series-2: #008300;   /* green */
+  --series-3: #eda100;   /* yellow */
+  --series-4: #1baf7a;   /* aqua */
+  --series-5: #4a3aa7;   /* violet */
+  --series-6: #eb6834;   /* orange */
+  --good: #0ca30c;
+  --loss: #a8281c;
+}
+
+* { box-sizing: border-box; }
+.viz-root {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--page);
+  color: var(--text-primary);
+  padding: 32px 20px 64px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+h1 { font-size: 22px; font-weight: 650; margin: 0 0 4px; }
+.subtitle { color: var(--text-secondary); font-size: 14px; margin: 0 0 8px; line-height: 1.5; }
+.subtitle b { color: var(--text-primary); font-weight: 600; }
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin-bottom: 20px;
+}
+.card h2 { font-size: 15px; font-weight: 650; margin: 0 0 2px; }
+.card .desc { font-size: 12.5px; color: var(--text-muted); margin: 0 0 16px; }
+.card.issues { border-color: #eda10055; background: #fffaf0; }
+.card.issues h2 { color: #8a5a00; }
+
+.hero-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+@media (max-width: 720px) { .hero-row { grid-template-columns: 1fr; } }
+.hero-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; }
+.hero-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin-bottom: 10px; }
+.hero-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink:0; }
+.hero-label { font-size: 13px; color: var(--text-secondary); margin: 0 0 2px; }
+.hero-value { font-size: 38px; font-weight: 650; line-height: 1.05; margin: 0 0 4px; font-variant-numeric: proportional-nums; }
+.hero-value sup { font-size: 14px; font-weight: 600; color: var(--text-muted); margin-left: 6px; }
+.hero-combo { font-size: 12px; color: var(--text-muted); margin: 0 0 12px; }
+.stat-row { display: flex; gap: 22px; flex-wrap: wrap; }
+.stat .k { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+.stat .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.panel-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 780px) { .panel-row { grid-template-columns: 1fr; } }
+.metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .metric-grid { grid-template-columns: 1fr; } }
+/* SVG axis-tick text positioned near a chart's own edge (e.g. a wide
+   numeric label like "27629.000") can extend past that chart's own
+   coordinate box -- some browsers don't clip an <svg>'s own overflow by
+   default, so without this it bleeds into the neighboring grid cell's
+   chart. Contain it at both the grid-item and svg level as two lines of
+   defense (same fix applied previously to Plotly cards, see
+   project_ml_suite_v2 memory). */
+.panel-row > div, .metric-grid > div, .pie-grid > div { overflow: hidden; }
+.panel-row svg, .metric-grid svg, .pie-grid svg { overflow: hidden; }
+.pie-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; }
+.confusion-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.cm-cell-label { font-size: 9px; fill: var(--text-secondary); font-weight: 600; }
+.cm-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-primary); }
+
+.search-combo { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+.search-combo summary { cursor: pointer; font-size: 13.5px; font-weight: 650; color: var(--text-primary); user-select: none; list-style: none; display: flex; align-items: center; gap: 8px; }
+.search-combo summary::-webkit-details-marker { display: none; }
+.search-combo summary::before { content: "▸"; color: var(--text-muted); font-size: 11px; transition: transform .15s; }
+.search-combo[open] summary::before { transform: rotate(90deg); }
+.search-combo summary .n { font-size: 11.5px; font-weight: 500; color: var(--text-muted); margin-left: auto; }
+.search-body { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 14px; }
+@media (max-width: 820px) { .search-body { grid-template-columns: 1fr; } }
+.search-body h3 { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .03em; color: var(--text-muted); margin: 0 0 8px; }
+
+table.mini { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.mini th, table.mini td { text-align: right; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+table.mini th:first-child, table.mini td:first-child { text-align: left; font-variant-numeric: normal; }
+table.mini thead th { color: var(--text-muted); font-weight: 600; font-size: 10px; text-transform: uppercase; border-bottom: 1px solid var(--grid); }
+table.mini tbody td { border-bottom: 1px solid var(--grid); color: var(--text-secondary); }
+table.mini tbody td:first-child { color: var(--text-primary); }
+table.mini tbody tr:last-child td { border-bottom: none; }
+table.mini tbody tr.winner td { color: var(--good); font-weight: 600; }
+
+.barlabel { font-size: 12px; fill: var(--text-secondary); }
+.barvalue { font-size: 11.5px; fill: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.axistext { font-size: 10.5px; fill: var(--text-muted); }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.pielabel { font-size: 11px; fill: var(--text-secondary); }
+
+.tooltip {
+  position: absolute; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+  font-size: 11.5px; padding: 5px 9px; border-radius: 6px; white-space: nowrap; opacity: 0; transition: opacity .1s;
+  transform: translate(-50%, -100%); z-index: 5; font-variant-numeric: tabular-nums;
+}
+.tooltip.show { opacity: 1; }
+
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; color: var(--text-secondary); }
+
+/* Small multiples: a responsive grid of identical mini-panels sharing one y
+   scale. minmax() lets the row count reflow with the viewport instead of
+   being pinned to a column count that only works at one width. */
+.small-multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 8px; }
+.sm-cell { background: var(--surface-1); border: 1px solid var(--grid); border-radius: 8px; padding: 6px 4px 2px; }
+.sm-title { font-size: 12px; font-weight: 650; color: var(--text-primary); text-align: center; }
+.sm-sub { font-size: 10px; color: var(--text-muted); text-align: center; margin-top: 1px; }
+.sm-xlabel { font-size: 10.5px; color: var(--text-muted); text-align: center; margin-top: 8px; }
+.legend-item { display: flex; align-items: center; gap: 6px; }
+.legend-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+table.datatable { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+table.datatable th, table.datatable td { text-align: right; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+table.datatable th:first-child, table.datatable td:first-child,
+table.datatable th:nth-child(2), table.datatable td:nth-child(2) { text-align: left; font-variant-numeric: normal; }
+table.datatable thead th { color: var(--text-muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid var(--grid); }
+table.datatable tbody td { border-bottom: 1px solid var(--grid); color: var(--text-secondary); }
+table.datatable tbody td:first-child, table.datatable tbody td:nth-child(2) { color: var(--text-primary); font-weight: 500; }
+table.datatable tbody tr:last-child td { border-bottom: none; }
+table.datatable tbody tr.best td { color: var(--good); }
+.best-badge { font-size: 10px; color: var(--good); font-weight: 700; margin-left: 4px; }
+
+details.tablewrap summary { cursor: pointer; font-size: 12.5px; color: var(--text-secondary); font-weight: 600; margin-top: 4px; user-select: none; }
+details.tablewrap summary:hover { color: var(--text-primary); }
+
+.status-row { display: flex; gap: 24px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); }
+.status-row .k { color: var(--text-muted); }
+
+.progress-bar-outer { background: var(--grid); border-radius: 999px; height: 8px; overflow: hidden; margin: 6px 0 4px; }
+.progress-bar-inner { background: var(--series-1); height: 100%; border-radius: 999px; transition: width .2s; }
+.progress-label { font-size: 12px; color: var(--text-secondary); margin: 0 0 10px; }
+
+.hub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 720px) { .hub-grid { grid-template-columns: 1fr; } }
+.hub-card { display: block; text-decoration: none; color: inherit; }
+.hub-card:hover .card { border-color: var(--series-1); }
+.hub-card .card { transition: border-color .12s; }
+
+.footnote { font-size: 12px; color: var(--text-muted); margin-top: 24px; line-height: 1.6; }
+
+/* ---------------------------------------------------------------------------
+   Shared report components. These were duplicated verbatim in 04-08.html and
+   06-08.html; centralised here so every report (including the session pages,
+   which use ul.tight for their bulleted issue lists) draws from one definition.
+   Page-specific rules stay inline in the page that needs them.
+   --------------------------------------------------------------------------- */
+.callout { border: 1px solid #eda10055; background: #fffaf0; border-radius: 10px; padding: 14px 16px; margin: 14px 0; font-size: 13px; color: #6b4a00; line-height: 1.6; }
+.callout b { color: #8a5a00; }
+.callout.bad { border-color: #d13a3a44; background: #fff5f3; color: #7a2b1f; }
+.callout.bad b { color: #a8281c; }
+.callout.good { border-color: #0ca30c44; background: #f3fbf3; color: #14591b; }
+.callout.good b { color: #0a7a10; }
+
+table.dt { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+table.dt th { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 650; text-transform: uppercase; letter-spacing: .03em; font-size: 10.5px; }
+table.dt td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+table.dt td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.dt tr.best td { background: #f3fbf3; }
+table.dt tr.partial td { color: var(--text-muted); }
+
+.win { color: #0a7a10; font-weight: 650; }
+.loss { color: #a8281c; font-weight: 650; }
+
+ul.tight { margin: 8px 0 0; padding-left: 20px; font-size: 13px; color: var(--text-secondary); line-height: 1.65; }
+ul.tight li { margin-bottom: 6px; }
+ul.tight code, p code, td code { font-size: 11.5px; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0 4px; }
+.kpi { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.kpi .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin-bottom: 4px; }
+.kpi .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.kpi .s { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }

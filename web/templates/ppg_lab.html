@@ -1,0 +1,310 @@
+{% extends "_base.html" %}
+{% block title %}PPG spectrogram lab{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/analysis_panel.css">
+<style>
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px; }
+  select, button, input[type=range] { font: inherit; font-size:12px; }
+  select, button { padding:4px 8px; border:1px solid var(--border); border-radius:6px;
+                   background:var(--surface-1); color:var(--text-primary); cursor:pointer; }
+  button.primary { background:var(--series-1); color:#fff; border-color:transparent; }
+  button.on { background:var(--series-1); color:#fff; border-color:transparent; }
+  .picks { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+           gap:6px 14px; margin-top:6px; }
+  .picks label { font-size:12px; color:var(--text-secondary); cursor:pointer; line-height:1.7; }
+  .grid { display:grid; gap:10px; margin-top:10px; }
+  .cell { border:1px solid var(--border); border-radius:8px; overflow:hidden;
+          background:var(--surface-1); }
+  .cell h4 { margin:0; padding:5px 9px; font-size:11px; font-weight:600;
+             color:var(--text-secondary); border-bottom:1px solid var(--border);
+             background:var(--surface-2); display:flex; justify-content:space-between; }
+  .cell h4 span { color:var(--text-muted); font-weight:400; }
+  .cell canvas { height:240px; width:100%; display:block; }
+  .time { font-variant-numeric:tabular-nums; font-size:12px; color:var(--text-secondary); }
+  .desc small { color:var(--text-muted); }
+</style>
+{% endblock %}
+{% block body %}
+<h1>PPG spectrogram lab</h1>
+<p class="subtitle">Compare the <b>PPG-IR</b> and <b>PPG-green</b> spectrograms across participants
+  under the same STFT settings. Every panel is driven by one shared time control, expressed as an
+  offset from each recording's own start (or from a chosen food block), because the ten sessions do
+  not share an absolute clock.</p>
+
+<div class="card">
+  <div class="bar">
+    <button id="play" class="primary">▶ Play</button>
+    <label>Speed <select id="speed">
+      <option value="1">1&times;</option><option value="2">2&times;</option>
+      <option value="5" selected>5&times;</option><option value="20">20&times;</option></select></label>
+    <button id="zin">Zoom in</button><button id="zout">Zoom out</button>
+    <button id="back">&larr;</button><button id="fwd">&rarr;</button>
+    <label>Span <select id="span">
+      <option value="15">15 s</option><option value="30">30 s</option>
+      <option value="60" selected>60 s</option><option value="180">3 min</option>
+      <option value="600">10 min</option></select></label>
+    <label>Align to <select id="align">
+      <option value="start">recording start</option>
+      <option value="food" selected>first food block</option>
+      <option value="idle">longest idle span</option></select></label>
+    <button id="png">⬇ PNG</button>
+    <label>Export <select id="pngscale">
+      <option value="2">2&times;</option><option value="4" selected>4&times;</option>
+      <option value="6">6&times;</option><option value="8">8&times; (max)</option></select></label>
+    <span class="time" id="clock"></span>
+  </div>
+  <input type="range" id="scrub" min="0" max="1000" value="0" style="width:100%">
+</div>
+
+<div class="card">
+  <h2>Settings</h2>
+  <div class="bar">
+    <label>STFT window <select id="nperseg">
+      <option value="64">64 &middot; 1.3 s, 0.78 Hz bins</option>
+      <option value="128" selected>128 &middot; 2.6 s, 0.39 Hz bins</option>
+      <option value="256">256 &middot; 5.1 s, 0.20 Hz bins</option>
+      <option value="512">512 &middot; 10.2 s, 0.10 Hz bins</option></select></label>
+    <label>Max frequency <select id="fmax">
+      <option value="3">3 Hz</option><option value="5">5 Hz</option>
+      <option value="10" selected>10 Hz</option><option value="25">25 Hz</option></select></label>
+    <label>Colour scale <select id="scale">
+      <option value="shared" selected>shared across panels</option>
+      <option value="per">per panel</option></select></label>
+    <label>Dynamic range <select id="dbrange">
+      <option value="40">40 dB</option><option value="60" selected>60 dB</option>
+      <option value="80">80 dB</option></select></label>
+    <label>Time detail <select id="hop">
+      <option value="">coarse &middot; hop = window/4</option>
+      <option value="16">hop 16 &middot; 0.32 s</option>
+      <option value="8" selected>hop 8 &middot; 0.16 s</option>
+      <option value="4">hop 4 &middot; 0.08 s</option>
+      <option value="2">hop 2 &middot; 0.04 s</option>
+      <option value="1">hop 1 &middot; 0.02 s (max)</option></select></label>
+    <label>Freq detail <select id="fzoom">
+      <option value="1">1&times; &middot; no zero-pad</option>
+      <option value="2">2&times;</option>
+      <option value="4" selected>4&times;</option>
+      <option value="8">8&times;</option></select></label>
+    <label>Panel height <select id="ph">
+      <option value="150">150 px</option><option value="240" selected>240 px</option>
+      <option value="340">340 px</option><option value="480">480 px</option></select></label>
+    <label>Layout <select id="layout">
+      <option value="chan" selected>column per channel</option>
+      <option value="one">one column</option></select></label>
+  </div>
+  <p class="desc"><small>A shared colour scale is what makes two participants comparable — with
+    per-panel scaling each panel renders its own loudest cell yellow, so a quiet recording and a
+    loud one look the same.</small></p>
+
+  <h4 style="margin:12px 0 4px;font-size:10px;text-transform:uppercase;letter-spacing:.05em;
+             color:var(--text-muted)">Channels</h4>
+  <div class="picks" id="chans">
+    {% for c in spec_channels %}
+    <label><input type="checkbox" class="ch" value="{{ c }}"
+      {% if c in ['ppg_ir_spec','ppg_green_spec'] %}checked{% endif %}> {{ c }}</label>
+    {% endfor %}
+  </div>
+
+  <h4 style="margin:12px 0 4px;font-size:10px;text-transform:uppercase;letter-spacing:.05em;
+             color:var(--text-muted)">Participants <span id="side"></span></h4>
+  <div class="bar" style="margin:0 0 6px">
+    <button id="allp">All</button><button id="nonep">None</button>
+    <label>Ear <select id="ear"><option value="L" selected>left</option>
+      <option value="R">right</option></select></label>
+  </div>
+  <div class="picks" id="parts"></div>
+</div>
+
+<div class="card">
+  <h2>Spectrograms</h2>
+  <div class="grid" id="grid"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/analysis.js"></script>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  let SESS = [], BOUNDS = {}, OFF = 0, TIMER = null, CELLS = new Map();
+
+  const chans = () => Array.from(document.querySelectorAll('.ch:checked')).map(c => c.value);
+  const parts = () => Array.from(document.querySelectorAll('.pp:checked')).map(c => c.value);
+  const span  = () => Number($('#span').value) * 1000;
+
+  async function boot() {
+    const d = await AN.getJSON('/api/analysis/sessions');
+    SESS = d.sessions;
+    drawPicker();
+    await refresh(true);
+  }
+
+  function drawPicker() {
+    const ear = $('#ear').value;
+    const ps = SESS.filter(s => s.side === ear);
+    $('#parts').innerHTML = ps.map(s =>
+      `<label><input type="checkbox" class="pp" value="${s.id}" checked> ${s.participant}</label>`
+    ).join('');
+    document.querySelectorAll('.pp').forEach(c =>
+      c.addEventListener('change', () => refresh(false)));
+  }
+
+  // Each recording has its own clock, so the shared control is an OFFSET. The
+  // anchor is chosen per session: its start, its first food block, or its
+  // longest idle span — the last two are what make cross-participant
+  // comparison meaningful rather than incidental.
+  function anchor(meta) {
+    const mode = $('#align').value;
+    if (mode === 'start' || !meta.spans || !meta.spans.length) return meta.t_start;
+    if (mode === 'food') {
+      const f = meta.spans.find(s => s.food !== 'idle');
+      return f ? f.t0 : meta.t_start;
+    }
+    const idle = meta.spans.filter(s => s.food === 'idle')
+                           .sort((a, b) => (b.t1 - b.t0) - (a.t1 - a.t0))[0];
+    return idle ? idle.t0 : meta.t_start;
+  }
+
+  async function refresh(reset) {
+    const cs = chans(), ps = parts();
+    if (!cs.length || !ps.length) {
+      $('#grid').innerHTML = '<p class="desc">Pick at least one channel and one participant.</p>';
+      return;
+    }
+    $('#grid').style.opacity = .55;
+    const q = () => `&nperseg=${$('#nperseg').value}&fmax=${$('#fmax').value}`
+                  + `&freq_zoom=${$('#fzoom').value}&max_cols=6000`
+                  + ($('#hop').value ? `&hop=${$('#hop').value}` : '');
+    const got = await Promise.all(ps.map(async id => {
+      const meta = BOUNDS[id] || (BOUNDS[id] =
+        await AN.getJSON(`/api/analysis/series?session=${id}&channels=acc_mag&max_points=2`));
+      const a = anchor(meta);
+      const t0 = Math.max(meta.t_start, Math.min(meta.t_end - span(), a + OFF));
+      try {
+        const d = await AN.getJSON(
+          `/api/analysis/series?session=${id}&channels=${cs.join(',')}` +
+          `&t0=${t0}&t1=${t0 + span()}${q()}`);
+        return { id, meta, d };
+      } catch (e) { return { id, meta, err: e.message }; }
+    }));
+    $('#grid').style.opacity = 1;
+    render(got, cs);
+  }
+
+  function render(got, cs) {
+    const g = $('#grid');
+    g.style.gridTemplateColumns = $('#layout').value === 'one'
+      ? '1fr' : `repeat(${cs.length}, 1fr)`;
+    // one scale over every panel on screen, computed before anything is drawn
+    let zmin = null, zmax = null;
+    if ($('#scale').value === 'shared') {
+      let lo = Infinity, hi = -Infinity;
+      got.forEach(r => (r.d ? r.d.series : []).forEach(s => {
+        if (s.kind !== 'spec') return;
+        for (const row of s.z) for (const v of row) { if (v < lo) lo = v; if (v > hi) hi = v; }
+      }));
+      if (isFinite(hi)) { zmax = hi; zmin = Math.max(lo, hi - Number($('#dbrange').value)); }
+    }
+    g.innerHTML = '';
+    got.forEach(r => {
+      cs.forEach(c => {
+        const cell = document.createElement('div'); cell.className = 'cell';
+        const s = r.d && r.d.series.find(x => x.channel === c);
+        const part = (SESS.find(x => x.id === r.id) || {}).participant || r.id;
+        const nch = s && r.d ? (r.d.chews || []).length : 0;
+        cell.innerHTML = `<h4>${part} · ${c}<span>${r.err ? r.err : nch + ' chews'}</span></h4>`;
+        const cv = document.createElement('canvas');
+        cv.style.height = $('#ph').value + 'px';
+        cell.appendChild(cv);
+        g.appendChild(cell);
+        if (!s) return;
+        AN.drawSpecTrace(cv, s, {
+          t0: r.d.t0, t1: r.d.t1, chews: r.d.chews, spans: r.d.spans,
+          zmin, zmax, dbrange: Number($('#dbrange').value),
+          label: `${Math.round((r.d.t1 - r.d.t0) / 1000)} s · STFT ${s.nperseg}`
+               + ` · hop ${s.hop} · ${s.f.length} bins to ${s.fmax} Hz · ${s.t.length} cols`
+        });
+      });
+    });
+    const secs = Math.round(OFF / 1000);
+    $('#clock').textContent = `offset ${secs >= 0 ? '+' : ''}${secs} s from ${$('#align').value}`
+      + `  ·  span ${Math.round(span() / 1000)} s`;
+  }
+
+  ['#nperseg','#fmax','#scale','#dbrange','#layout','#hop','#fzoom','#ph'].forEach(id =>
+    $(id).addEventListener('change', () => refresh(false)));
+  $('#align').addEventListener('change', () => { OFF = 0; refresh(false); });
+  $('#span').addEventListener('change', () => refresh(false));
+  $('#ear').addEventListener('change', () => { drawPicker(); refresh(false); });
+  document.querySelectorAll('.ch').forEach(c =>
+    c.addEventListener('change', () => refresh(false)));
+  $('#allp').addEventListener('click', () => {
+    document.querySelectorAll('.pp').forEach(c => c.checked = true); refresh(false); });
+  $('#nonep').addEventListener('click', () => {
+    document.querySelectorAll('.pp').forEach(c => c.checked = false); refresh(false); });
+  $('#zin').addEventListener('click', () => {
+    const o = $('#span'), i = o.selectedIndex; if (i > 0) { o.selectedIndex = i - 1; refresh(false); } });
+  $('#zout').addEventListener('click', () => {
+    const o = $('#span'), i = o.selectedIndex;
+    if (i < o.length - 1) { o.selectedIndex = i + 1; refresh(false); } });
+  $('#back').addEventListener('click', () => { OFF -= span() / 2; refresh(false); });
+  $('#fwd').addEventListener('click',  () => { OFF += span() / 2; refresh(false); });
+  $('#scrub').addEventListener('change', e => {
+    OFF = (e.target.value / 1000) * 30 * 60000 - 5 * 60000; refresh(false); });
+  $('#play').addEventListener('click', () => {
+    if (TIMER) { clearInterval(TIMER); TIMER = null; $('#play').textContent = '▶ Play'; return; }
+    $('#play').textContent = '⏸ Pause';
+    TIMER = setInterval(() => {
+      OFF += span() * 0.25 * Number($('#speed').value) / 5;
+      refresh(false);
+    }, 1200);
+  });
+  // Same contract as /signals: re-fetch at maximum data detail, then redraw
+  // offscreen at high density. Every visible panel goes into one PNG, keeping
+  // the shared colour scale that makes the participants comparable.
+  $('#png').addEventListener('click', async () => {
+    const cs = chans(), ps = parts();
+    if (!cs.length || !ps.length) return;
+    const btn = $('#png'); btn.disabled = true; btn.textContent = '…rendering';
+    try {
+      const got = await Promise.all(ps.map(async id => {
+        const meta = BOUNDS[id];
+        const a = anchor(meta);
+        const t0 = Math.max(meta.t_start, Math.min(meta.t_end - span(), a + OFF));
+        const d = await AN.getJSON(
+          `/api/analysis/series?session=${id}&channels=${cs.join(',')}`
+          + `&t0=${t0}&t1=${t0 + span()}&nperseg=${$('#nperseg').value}`
+          + `&fmax=${$('#fmax').value}&freq_zoom=8&hop=1&max_cols=6000`);
+        return { id, d };
+      }));
+      let zmin = null, zmax = null;
+      if ($('#scale').value === 'shared') {
+        let lo = Infinity, hi = -Infinity;
+        got.forEach(r => r.d.series.forEach(s => {
+          for (const row of s.z) for (const v of row) { if (v<lo) lo=v; if (v>hi) hi=v; }
+        }));
+        if (isFinite(hi)) { zmax = hi; zmin = Math.max(lo, hi - Number($('#dbrange').value)); }
+      }
+      const panels = [];
+      got.forEach(r => cs.forEach(c => {
+        const s = r.d.series.find(x => x.channel === c);
+        if (!s) return;
+        const part = (SESS.find(x => x.id === r.id) || {}).participant || r.id;
+        panels.push({ height: 300, draw: (cv, render) => AN.drawSpecTrace(cv, s, {
+          t0: r.d.t0, t1: r.d.t1, chews: r.d.chews, spans: r.d.spans,
+          zmin, zmax, dbrange: Number($('#dbrange').value), render,
+          label: `${part} · ${c} · STFT ${s.nperseg} · hop ${s.hop} · `
+               + `${s.f.length} bins to ${s.fmax} Hz` }) });
+      }));
+      AN.exportPNG(panels, {
+        scale: Number($('#pngscale').value), width: 1600,
+        title: `PPG spectrogram lab · ${$('#align').value} +${Math.round(OFF/1000)} s `
+             + `· span ${Math.round(span()/1000)} s`,
+        filename: `ppg_lab_${$('#align').value}_${Math.round(OFF/1000)}s.png` });
+    } catch (e) { alert('export failed: ' + e.message); }
+    btn.disabled = false; btn.textContent = '⬇ PNG';
+  });
+  window.addEventListener('resize', () => refresh(false));
+  boot();
+})();
+</script>
+{% endblock %}
