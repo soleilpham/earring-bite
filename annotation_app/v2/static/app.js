@@ -322,7 +322,7 @@ function unmarkUnsure() {
   pushUndo();
   if (tg.chew) { delete tg.chew.unsure; delete tg.chew.note; delete tg.chew.unsure_by; delete tg.chew.unsure_at; }
   else delete flagNotes[tg.flag.id];
-  logU("unmark", tg); noteTg = null; $("#noteBox").hidden = true; changed();
+  logU("unmark", tg); noteTg = null; $("#noteBox").hidden = true; $("#noteIn").blur(); changed();
 }
 function nextUnsure() {     // Shift+U: next unsure chew / flag after the playhead (wraps)
   const ts = chews.filter((c) => c.unsure).map((c) => ({ t: c.t, c }))

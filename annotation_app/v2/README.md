@@ -24,10 +24,12 @@ cd annotation_app/v2
   The audio is kept in sync with the video: it is re-synced on play, seek and speed change.
 * **Graph** (one strip): the jaw wave the detector peaks on (`signals.csv` `jaw`, as drawn by
   `render_video.py`; up = mouth opening). Blue dots are video chews. White ticks along the bottom are key
-  presses. An orange ▼ is a flag (green once decided), and grey rings show where moved or deleted
-  chews were originally.
-* **Right panel:** the current flag (`5 / 18`, what is wrong in a few words), then the actions,
-  Prev / Next, Undo and Loop.
+  presses. An orange ▼ is a flag (green once decided); a faint orange bar along the top marks a run of
+  mismatches in a row. Grey rings show where moved or deleted chews were originally. A hollow purple ring
+  with "?" is a chew you marked unsure (hover = your note).
+* **Right panel:** the current flag (`5 / 40`, what is wrong in a few words), then the actions,
+  Prev / Next, Undo and Loop. For a flag that is part of a run, a small line ("part of 6 in a row
+  (8.1–16.2 s)") offers the bulk actions.
 
 ## Initials (required)
 You must enter your initials (2–4 letters) before you can edit; until then all edits are blocked. The
@@ -42,43 +44,68 @@ initials are kept per browser, and are recorded on the file, on every decision a
 | L | loop: 1st press = start here, 2nd = end here | I | add a chew at the playhead |
 | 1 2 3 | speed ¼× ½× 1× | Z | undo |
 | V | my videos (your assigned list; click one to open) | ? | help |
-| C | CHEW cue: Video · Key · Both · None | | |
+| C | CHEW cue: Video · Key · Both · None | U | mark the chew (or flag) unsure + note; again = edit note |
+| ⇧D ⇧S ⇧A | run: delete all its chews · add chews at all its key presses · keep all | ⇧U | jump to the next unsure chew / flag |
 
 Mouse:
 * Every action also has a button.
 * On the graph:
   * click = seek
-  * **double-click = add a chew.** It snaps to the jaw-closing dip within ±0.1 s, using the detector's
-    convention chew = dip − 80 ms. Hold Alt to place it exactly.
-  * drag a blue dot = move that chew
+  * **double-click = add a chew** (placed at the mouth-open peak, see below; Alt = exact)
+  * drag a blue dot = move that chew (it snaps to the peak on release; Alt = exact)
   * drag the loop's shaded edges = adjust the loop
   * drag empty space = pan; wheel / pinch = zoom
   * click an orange ▼ = open that flag
 * The **Loop [L]** button turns the loop on and off.
-* Opening a flag seeks 1.5 s before it and loops 3 s.
+* Opening a flag loops 1.2 s centred on it (a timing flag: centred between key press and chew) and starts at
+  the loop start. The length is set under ⚙ (0.6–4 s).
+
+## Placement: chews go at the mouth-open peak (+50 ms)
+Every chew you add, snap or move is placed at the **peak of the jaw wave (mouth most open)** nearest the
+target, within ±0.25 s, **+ 50 ms** (⚙ "chew after peak"). The target is the click, the playhead (I /
+"Add chew at playhead"), the drag release, or for S / ⇧S the key press − 0.16 s. A peak needs a prominence
+of ≥ 0.3. If there is none (face lost, flat wave) the chew goes exactly on the target. **Alt = exact.**
+Each placed chew records `anchor: "peak" | "exact"`. The detector's own chews stay where they are (its
+convention: jaw-closing dip − 80 ms) unless you touch them. (Measured on SP's P5_rice review: their chews
+sat a median +53 ms after the nearest peak.)
+
+## Unsure chews and notes
+**U** (or **? Unsure**) marks the selected chew, or the current flag's chew, or the flag itself when it has
+no chew, as unsure, and opens a one-line note (Enter saves, Esc skips). U again, or a click on the purple
+note line, edits the note; **Not unsure** removes the mark. Undo covers all of it. ⇧U jumps to the next
+unsure one. The on-video cue shows "CHEW?" for an unsure chew. My videos and the overview show the count
+("? 2"). Notes are your own: nobody else (and no other reviewer) ever sees them.
 
 ## What a flag is
 Key presses (wav time + sync offset = video time) are matched one-to-one to the original video chews:
 closest pair first, within ±0.25 s, only where both the video and the earring audio exist. For each matched
 pair, lag = key − chew. The session's typical lag is the median, and its spread is MAD × 1.4826. The flags are:
 * **video chew N ms early / late vs key**: the lag is outside median ± max(k × spread, floor). The defaults
-  are k = 3 and floor = 60 ms (change them under ⚙). This flag is also raised for an unmatched chew right
-  next to an unmatched key press.
-* **no video chew for this key press**: the video detector is in a chewing bout but found no chew there.
-* **video chew without key press**: an unmatched chew inside a run of key presses.
+  are k = 3 and floor = 60 ms (change them under ⚙). This flag is also raised for an unmatched key press with
+  an unmatched chew within 0.3 s ("far").
+* **no video chew for this key press**: every unmatched key press (a repeat < 0.2 s after a press is ignored).
+* **video chew without key press**: every unmatched video chew.
 
-Flags closer than 0.3 s are one item. Snap puts the chew at key − typical lag, so it keeps the video convention.
-Sessions with poor face tracking (e.g. P2) have few video chews and therefore few flags.
+Every mismatch inside the part where video and earring audio overlap is its own flag, and ← / → visit them
+in time order. Same-kind mismatches less than 1.5 s apart form a **run** (faint orange bar). For a run
+there are bulk actions: **⇧D** delete all its video chews, **⇧S** add chews at all its key presses, **⇧A**
+keep all. A bulk action decides every still-open flag of the run at once, as one decision per flag (tagged
+`bulk`), and undoes in one step. Over all 83 sessions there are 8324 flags (5083 key presses without a chew,
+2553 chews without a key press, 365 timing, 323 far) in 1141 runs. Sessions with poor face tracking (e.g. P2)
+have many key presses without a video chew. Flags are recomputed whenever `chews.csv` / `bouts.csv` / the
+labels / the offset change.
 
 ## Files (one per annotator, so nobody's edits mix)
 * `annotations/<sid>/<INITIALS>.json`: your corrected chews (video time, `by` on the ones you edited) and
-  your decision per flag (who and when). Each person writes only their own file. It is saved
+  your decision per flag (who and when), `flag_notes` (flags you marked unsure) and `log` (unsure mark /
+  note / unmark edits). Each person writes only their own file. It is saved
   automatically with an atomic write, and a save from an out-of-date tab of the same person is refused.
   Opening a session loads only your own file, or starts from the original predictions.
 * **Export** writes two files. `annotations/export/<sid>_<INITIALS>_chews.csv` has the `chews.csv` columns
   first and unchanged, so it is a drop-in replacement, followed by `edit` (original / moved / added),
   `t_original`, `key_t` (the matched key press, video clock), `lag_ms` (key_t − t), `match` (matched /
-  no_key / outside_audio) and `by`. `<sid>_<INITIALS>_keys.csv` lists every key press in the video:
+  no_key / outside_audio), `by`, `unsure` (0/1), `note` (CSV-quoted) and `anchor` (peak / exact; empty
+  = the detector's placement). `<sid>_<INITIALS>_keys.csv` lists every key press in the video:
   `key_t`, `key_t_wav` (the label file's clock), the matched `chew` number, `lag_ms` and `match` (matched /
   no_chew). Matching is the app's greedy ±0.25 s rule on the corrected chews. In the chews file, untouched
   chews keep their row; moved and added chews get frame, trough_t and burst_t derived from `t`.
@@ -88,8 +115,10 @@ Sessions with poor face tracking (e.g. P2) have few video chews and therefore fe
     each other; added chews within 50 ms of each other.
   * Every disagreement is listed under `conflicts`, with what each person did, and the original
     prediction is kept there.
+  * A chew or flag that anyone marked unsure goes to `conflicts` too (with everyone's notes under `unsure`)
+    and is not applied.
   * `flags` lists each annotator's decision per flag.
-* `annotations/_settings.json`: the k and floor values.
+* `annotations/_settings.json`: k, floor, loop length and the chew-after-peak offset.
 
 ## Two reviewers, blind overlap (FY, SP)
 * `../../.venv/bin/python make_assignments.py --reviewers FY SP` has been run once. It wrote
@@ -111,4 +140,6 @@ Sessions with poor face tracking (e.g. P2) have few video chews and therefore fe
   * FY vs SP corrected chews: F1, precision and recall at ±0.10 s and ±0.05 s, and the median time difference;
   * each reviewer's changes (moved / deleted / added) and their F1, lag and SD vs the key presses, next to
     the original predictions;
+  * unsure chews: how many each marked, how many the same chew (±0.10 s), and the chew F1 with and without
+    every chew either marked unsure;
   * a one-line verdict.
