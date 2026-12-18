@@ -52,6 +52,9 @@ const ms = (x) => (x == null ? "–" : `${x >= 0 ? "+" : ""}${Math.round(x)}`);
   const { a, b, overall: o } = R;
   $("#sub").textContent = `${a} vs ${b} · ${o.n_sessions} shared videos · completed by both ${o.status.both}, by one ${o.status.one}, by none ${o.status.none} · compared (both have a file): ${o.n_compared}`;
   $("#verdict").textContent = o.verdict;
+  const u = o.unsure;
+  if (u && (u.n[a] || u.n[b])) $("#verdict").textContent += ` Unsure chews: ${a} ${u.n[a]}, ${b} ${u.n[b]}, same chew by both ${u.both}` +
+    `${u.same_pct == null ? "" : ` (${u.same_pct}%)`}; chew F1 ±0.10 s ${u.f1_100ms_including} with them, ${u.f1_100ms_excluding} without.`;
   const t = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
   $("#tiles").innerHTML = t(o.decisions.kappa == null ? "–" : f(o.decisions.kappa), `Cohen's kappa (${o.decisions.band})`) +
     t(o.decisions.agree_pct == null ? "–" : o.decisions.agree_pct + "%", `same decision (${o.decisions.n_both} flags)`) +

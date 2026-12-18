@@ -8,6 +8,8 @@ On every overlap session (annotations/assignments.json `overlap`) where both rev
     both decided, plus the confusion table;
   * corrected chews A vs B: greedy one-to-one match within ±0.10 s (and ±0.05 s): precision (of A,
     with B as reference), recall, F1, median |time difference| of the ±0.10 s matches, count difference;
+  * unsure chews: how many each marked, how many both marked (same chew within ±0.10 s), and the
+    ±0.10 s chew F1 again with every chew either reviewer marked unsure left out;
   * each reviewer vs the original predictions (moved / deleted / added; F1 at ±0.05 s) and vs the key
     presses (F1, median lag key − chew, SD), next to the original predictions vs key presses.
 """
@@ -20,7 +22,6 @@ import core
 
 ANN = os.path.join(core.HERE, "annotations")
 CATS = ["accept", "snap/move", "delete", "add"]
-CAT_OF = {"accept": "accept", "snap": "snap/move", "move": "snap/move", "delete": "delete", "add": "add"}
 
 
 def _settings():
@@ -94,16 +95,15 @@ def compare(a, b, sessions=None):
         d = core.session_data(sid)
         _, items = core.compute_flags(d["keys"], d["chews"], d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"])
         fa, fb = _load(sid, a), _load(sid, b)
-        done = lambda f: f is not None and all(it["id"] in f.get("decisions", {}) for it in items)
+        done = lambda f: f is not None and all(core.item_done(it, f.get("decisions", {})) for it in items)
         status[["none", "one", "both"][done(fa) + done(fb)]] += 1
         orig = d["chews"]
         row = dict(sid=sid, n_flags=len(items), started={a: fa is not None, b: fb is not None},
                    completed={a: done(fa), b: done(fb)}, original_vs_keys=core.agreement(d["keys"], orig, d["span"])[0])
         if fa is None or fb is None:
             rows.append(row); continue
-        da, db = fa.get("decisions", {}), fb.get("decisions", {})
-        pairs = [(CAT_OF.get(da[it["id"]].get("a"), "accept"), CAT_OF.get(db[it["id"]].get("a"), "accept"))
-                 for it in items if it["id"] in da and it["id"] in db]
+        oa, ob = core.outcomes(items, fa.get("decisions", {})), core.outcomes(items, fb.get("decisions", {}))
+        pairs = [(oa[u], ob[u]) for u in oa if u in ob]
         pairs_all += pairs
         k = kappa(pairs)
         row["decisions"] = dict(n_both=len(pairs), agree_pct=round(100 * sum(x == y for x, y in pairs) / len(pairs), 1) if pairs else None,
@@ -113,6 +113,18 @@ def compare(a, b, sessions=None):
         c10, dt = chew_agreement(ta, tb, 0.10)
         c05, _ = chew_agreement(ta, tb, 0.05)
         dts += dt
+        # unsure chews: overlap of the two sets, and agreement with them left out
+        ua = np.sort(np.array([c["t"] for c in fa["chews"] if c.get("unsure")], float))
+        ub = np.sort(np.array([c["t"] for c in fb["chews"] if c.get("unsure")], float))
+        both_u = len(core.match_pairs(ua, ub, 0.10))
+        allu = np.sort(np.concatenate([ua, ub]))
+        near = lambda t: len(allu) > 0 and np.min(np.abs(allu - t)) <= 0.10
+        sa = np.array([t for t in ta if not near(t)], float); sb = np.array([t for t in tb if not near(t)], float)
+        c10s, _ = chew_agreement(sa, sb, 0.10)
+        row["unsure"] = dict(n={a: len(ua), b: len(ub)}, both=both_u, f1_100ms_sure_only=c10s["f1"],
+                             flags={a: len(fa.get("flag_notes") or {}), b: len(fb.get("flag_notes") or {}),
+                                    "both": len(set(fa.get("flag_notes") or {}) & set(fb.get("flag_notes") or {}))})
+        tot.update(ua=len(ua), ub=len(ub), uboth=both_u, sm10=c10s["matched"], sna=len(sa), snb=len(sb))
         row["chews"] = dict(n={a: len(ta), b: len(tb)}, count_diff=int(len(ta) - len(tb)), tol_100ms=c10, tol_50ms=c05)
         tot.update(m10=c10["matched"], m05=c05["matched"], na=len(ta), nb=len(tb))
         row["vs_original"] = {a: vs_original(fa, orig), b: vs_original(fb, orig)}
@@ -130,7 +142,11 @@ def compare(a, b, sessions=None):
         chews=dict(f1_100ms=None if f1_10 is None else round(f1_10, 4),
                    f1_50ms=round(2 * tot["m05"] / (na + nb), 4) if na + nb else None,
                    precision_100ms=round(tot["m10"] / na, 4) if na else None, recall_100ms=round(tot["m10"] / nb, 4) if nb else None,
-                   median_dt_ms=round(float(np.median(dts)) * 1000, 1) if dts else None, n={a: na, b: nb}))
+                   median_dt_ms=round(float(np.median(dts)) * 1000, 1) if dts else None, n={a: na, b: nb}),
+        unsure=dict(n={a: tot["ua"], b: tot["ub"]}, both=tot["uboth"],
+                    same_pct=round(100 * tot["uboth"] / (tot["ua"] + tot["ub"] - tot["uboth"]), 1) if tot["ua"] + tot["ub"] else None,
+                    f1_100ms_including=None if f1_10 is None else round(f1_10, 4),
+                    f1_100ms_excluding=round(2 * tot["sm10"] / (tot["sna"] + tot["snb"]), 4) if tot["sna"] + tot["snb"] else None))
     if not overall["n_compared"]:
         overall["verdict"] = "Nothing to compare yet: no overlap session has files from both reviewers."
     elif k is None:
@@ -166,4 +182,8 @@ if __name__ == "__main__":
     print(" " * 11 + "".join(f"{c:>11}" for c in CATS))
     for x in CATS:
         print(f"{x:>11}" + "".join(f"{o['decisions']['confusion'][x][y]:>11}" for y in CATS))
+    u = o["unsure"]
+    print(f"unsure chews: {a} {u['n'][a]}, {b} {u['n'][b]}, same chew marked by both {u['both']}"
+          f"{'' if u['same_pct'] is None else f' ({u["same_pct"]}% of the union)'}; chew F1 ±0.10 s including unsure "
+          f"{u['f1_100ms_including']}, excluding {u['f1_100ms_excluding']}")
     print(o["verdict"])

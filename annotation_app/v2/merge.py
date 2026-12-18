@@ -13,6 +13,8 @@ writes annotations/merged/<sid>.json:
 Rules: an original chew is `kept` (time unchanged within 1 ms), `moved` (new time) or `deleted`;
 moves agree when all new times are within 40 ms (their mean is used). Added chews are grouped
 across annotators within 50 ms; a group agrees only when every annotator added one there.
+A chew (or flag) that ANY annotator marked unsure goes to `conflicts` (with everyone's notes under
+`unsure`) and is not applied: the prediction is kept / the added chew left out until a person decides.
 """
 import argparse, glob, json, os, re, time
 
@@ -58,6 +60,12 @@ def merge(sid, write=False):
             c = next((c for c in anns[w]["chews"] if c["id"] == cid), None)
             st[w] = ("deleted", None) if c is None else ("kept", t0) if abs(c["t"] - t0) < SAME_TOL else ("moved", c["t"])
         kinds = {v[0] for v in st.values()}
+        un = {w: c.get("note", "") for w in who for c in anns[w]["chews"] if c["id"] == cid and c.get("unsure")}
+        if un:
+            chews.append(dict(id=cid, t=float(t0)))
+            conflicts.append(dict(id=cid, t=float(t0), unsure=un,
+                                  what={w: (v[0] if v[0] != "moved" else f"moved to {v[1]:.3f}") for w, v in st.items()}))
+            continue
         if not who or kinds == {"kept"}:
             chews.append(dict(id=cid, t=float(t0))); continue
         if len(kinds) == 1 and "deleted" in kinds:
@@ -70,16 +78,20 @@ def merge(sid, write=False):
         chews.append(dict(id=cid, t=float(t0)))          # disagreement: keep the prediction, list it
         conflicts.append(dict(id=cid, t=float(t0), what={w: (v[0] if v[0] != "moved" else f"moved to {v[1]:.3f}") for w, v in st.items()}))
     # added chews (ids not starting with "o"), grouped across annotators
-    adds = sorted(((c["t"], w) for w in who for c in anns[w]["chews"] if not str(c["id"]).startswith("o")))
+    adds = sorted(((c["t"], w, c.get("note", "") if c.get("unsure") else None)
+                   for w in who for c in anns[w]["chews"] if not str(c["id"]).startswith("o")), key=lambda x: (x[0], x[1]))
     groups = []
-    for t, w in adds:
+    for t, w, n in adds:
         if groups and t - groups[-1][0][0] <= ADD_TOL and w not in {x[1] for x in groups[-1]}:
-            groups[-1].append((t, w))
+            groups[-1].append((t, w, n))
         else:
-            groups.append([(t, w)])
+            groups.append([(t, w, n)])
     for g in groups:
-        ws = sorted({w for _, w in g}); t = float(np.mean([x[0] for x in g]))
-        if ws == who:
+        ws = sorted({x[1] for x in g}); t = float(np.mean([x[0] for x in g]))
+        un = {x[1]: x[2] for x in g if x[2] is not None}
+        if un:
+            conflicts.append(dict(t=t, unsure=un, what={w: ("added" if w in ws else "no chew") for w in who}))
+        elif ws == who:
             chews.append(dict(id=f"m{len(chews)}", t=t)); agreed.append(dict(t=t, action="added", by=who))
         else:
             conflicts.append(dict(t=t, what={w: ("added" if w in ws else "no chew") for w in who}))
@@ -94,10 +106,15 @@ def merge(sid, write=False):
     _, items = core.compute_flags(d["keys"], orig, d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"])
     flags = []
     for it in items:
-        dec = {w: (anns[w].get("decisions", {}).get(it["id"]) or {}).get("a") for w in who}
+        dec = {w: core.outcomes([it], anns[w].get("decisions", {})).get(it["id"]) for w in who}
+        fu = {w: anns[w]["flag_notes"][it["id"]].get("note", "") for w in who if it["id"] in (anns[w].get("flag_notes") or {})}
         done = [v for v in dec.values() if v]
-        flags.append(dict(id=it["id"], t=it["t"], text=it["text"], decisions=dec,
-                          agree=len(done) == len(who) and len(set(done)) == 1))
+        f = dict(id=it["id"], t=it["t"], text=it["text"], decisions=dec,
+                 agree=not fu and bool(who) and len(done) == len(who) and len(set(done)) == 1)
+        if fu:
+            f["unsure"] = fu
+            conflicts.append(dict(flag=it["id"], t=it["t"], text=it["text"], unsure=fu, what=dec))
+        flags.append(f)
     out = dict(sid=sid, annotators=who, merged_at=time.strftime("%Y-%m-%dT%H:%M:%S"), clock="video time (s)",
                chews=chews, agreed=agreed, conflicts=sorted(conflicts, key=lambda c: c["t"]), flags=flags)
     if write:

@@ -102,10 +102,17 @@ def load_ann(sid, who):
     return a
 
 
+_flag_cache = {}
+
+
 def flags_for(sid):
+    """compute_flags, memoised per session data (session_data is re-read when its files change) + settings."""
     d = core.session_data(sid)
     st = settings()
-    return core.compute_flags(d["keys"], d["chews"], d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"])
+    hit = _flag_cache.get(sid)
+    if hit is None or hit[0] is not d or hit[1] != (st["k"], st["floor_ms"]):
+        hit = _flag_cache[sid] = (d, (st["k"], st["floor_ms"]), core.compute_flags(d["keys"], d["chews"], d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"]))
+    return hit[2]
 
 
 # ----------------------------------------------------------------------------- blind assignments
@@ -140,7 +147,7 @@ def _not_reviewer(who):
 
 def _progress(items, a):
     dec = (a or {}).get("decisions", {})
-    return sum(1 for it in items if it["id"] not in dec)
+    return sum(1 for it in items if not core.item_done(it, dec))
 
 
 def summary(sid, who):
@@ -159,7 +166,8 @@ def summary(sid, who):
         if aw:
             lw = _progress(items, aw)
             people.append(dict(who=w, left=lw, total=len(items), done=lw == 0))
-    return dict(sid=sid, pid=sid.split("_")[0], total=len(items), left=left, done=left == 0, started=bool(a),
+    n_unsure = sum(1 for c in a["chews"] if c.get("unsure")) + len(a.get("flag_notes") or {}) if a else 0
+    return dict(sid=sid, pid=sid.split("_")[0], total=len(items), left=left, done=left == 0, started=bool(a), n_unsure=n_unsure,
                 warning=d["warning"], annotators=people,
                 n_chews_orig=int(np.sum((d["chews"] >= d["span"][0]) & (d["chews"] <= d["span"][1]))),
                 **ag), lags
@@ -205,7 +213,7 @@ def api_overview():
                         median_lag_ms=round(med * 1000, 1),
                         sd_ms=round(float(np.std(lags, ddof=1)) * 1000, 1) if len(lags) > 1 else 0.0,
                         total=sum(r["total"] for r in rows), left=sum(r["left"] for r in rows),
-                        done=sum(r["done"] for r in rows)))
+                        done=sum(r["done"] for r in rows), n_unsure=sum(r["n_unsure"] for r in rows)))
     out.sort(key=lambda g: int(g["pid"][1:]))
     return jsonify(dict(blind=q is not None, groups=out))
 
@@ -268,7 +276,18 @@ def put_annotation(sid):
         e = dict(id=str(c["id"]), t=round(t, 5))
         if c.get("by"):
             e["by"] = _who(c["by"]) or who
+        if c.get("anchor") in ("peak", "exact"):    # how a new / moved chew was placed
+            e["anchor"] = c["anchor"]
+        if c.get("unsure"):        # reviewer not sure about this chew (+ optional short note)
+            e.update(unsure=True, note=str(c.get("note") or "")[:300], unsure_by=who, unsure_at=str(c.get("unsure_at") or "")[:32])
         chews.append(e)
+    flag_notes = {}               # flags / stretches marked unsure: id -> {unsure, note, by, at}
+    for k, v in (body.get("flag_notes") or {}).items():
+        if isinstance(v, dict) and v.get("unsure"):
+            flag_notes[str(k)[:40]] = dict(unsure=True, note=str(v.get("note") or "")[:300], by=who, at=str(v.get("at") or "")[:32])
+    log = [dict(a=str(x.get("a", ""))[:12], target=str(x.get("target", ""))[:40], note=str(x.get("note") or "")[:300],
+                at=str(x.get("at", ""))[:32], by=who)
+           for x in (body.get("log") or [])[-5000:] if isinstance(x, dict)]
     chews.sort(key=lambda c: c["t"])
     p = ann_path(sid, who)
     with _lock:
@@ -279,7 +298,7 @@ def put_annotation(sid):
                    created=(cur or {}).get("created") or time.strftime("%Y-%m-%dT%H:%M:%S"),
                    updated=time.strftime("%Y-%m-%dT%H:%M:%S"), clock="video time (s)",
                    source="chew_detection/video/outputs/%s/chews.csv" % sid, settings=settings(),
-                   chews=chews, decisions=body["decisions"])
+                   chews=chews, decisions=body["decisions"], flag_notes=flag_notes, log=log)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         _atomic_write(p, json.dumps(out, indent=1))
     return jsonify(ok=True, rev=out["rev"], summary=summary(sid, who)[0])

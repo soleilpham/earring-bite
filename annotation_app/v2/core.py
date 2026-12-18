@@ -19,13 +19,10 @@ OVERRIDES = os.path.join(ROOT, "chew_detection", "video", "offset_overrides.json
 SID_RE = re.compile(r"^P\d+_[a-z]+$")
 
 MATCH_TOL = 0.25      # s, greedy one-to-one key press <-> video chew (= common.py match rule)
-MERGE_GAP = 0.30      # s, flags closer than this become one item
 DOUBLE_GAP = 0.20     # s, a key press this soon after the previous one is a key repeat (ignored)
-BOUT_PAD = 0.30       # s, video bouts are padded by this when deciding "inside chewing"
-RUN_GAP = 2.0         # s, key presses closer than this form one key-press run
 CHEW_SHIFT = 0.08     # s, chew time = jaw-closing trough - 0.08 s (detect_chews.CHEW_SHIFT_S)
 BURST_SHIFT = 0.12    # s, burst_t = trough_t - 0.12 s (detect_chews.BURST_SHIFT_S)
-DEFAULTS = dict(k=3.0, floor_ms=60.0)
+DEFAULTS = dict(k=3.0, floor_ms=60.0, peak_offset_ms=50.0, loop_s=1.2)   # loop_s: auto-loop length around a flag   # peak_offset_ms: new/moved chew = mouth-open peak + this
 WARN_SYNC = {
     "ambiguous": "Sync between video and earring audio is uncertain for this session.",
     "corrected_video": "Sync was recovered from the video chews; timing may be optimistic.",
@@ -102,8 +99,21 @@ def _csv(path):
         return list(csv.DictReader(f))
 
 
-@lru_cache(maxsize=128)
+def _mtimes(*paths):
+    return tuple(os.path.getmtime(p) if os.path.exists(p) else 0.0 for p in paths)
+
+
 def session_data(sid):
+    """Cached per session, re-read whenever chews.csv / bouts.csv / the labels / the offset file change
+    (e.g. after the detector is re-run)."""
+    s = sessions()[sid]
+    return _session_data(sid, _mtimes(os.path.join(s["fdir"], "chews.csv"), os.path.join(s["fdir"], "bouts.csv"),
+                                      s["txt"], os.path.join(s["fdir"], "audio_offset.json"), OVERRIDES,
+                                      os.path.join(s["fdir"], "frame_times.npy")))
+
+
+@lru_cache(maxsize=128)
+def _session_data(sid, _mt):
     s = sessions()[sid]
     off, sync = sync_info(sid)
     keys_w = read_keys(s["txt"])
@@ -124,8 +134,12 @@ def session_data(sid):
                 span=span, video_end=vend, wav_dur=wav_dur)
 
 
-@lru_cache(maxsize=16)
 def jaw_data(sid):
+    return _jaw_data(sid, _mtimes(os.path.join(sessions()[sid]["fdir"], "signals.csv")))
+
+
+@lru_cache(maxsize=16)
+def _jaw_data(sid, _mt):
     """The detector's jaw wave (signals.csv `jaw`: fused band-passed chin-nasion + jawOpen, the
     signal render_video.py draws; up = mouth opening), resampled to an exact uniform grid."""
     sig = os.path.join(sessions()[sid]["fdir"], "signals.csv")
@@ -140,8 +154,12 @@ def jaw_data(sid):
                 lo=float(np.percentile(v, 1)), hi=float(np.percentile(v, 99)))
 
 
-@lru_cache(maxsize=16)
 def face_track(sid, hz=10.0):
+    return _face_track(sid, hz, _mtimes(os.path.join(sessions()[sid]["fdir"], "landmarks.npz")))
+
+
+@lru_cache(maxsize=16)
+def _face_track(sid, hz, _mt):
     """Face position for the on-video CHEW cue, from chew_detection/video/outputs/<sid>/landmarks.npz
     (MediaPipe key landmarks, x/y normalised to the video frame). Averaged in 1/hz s bins:
     chin x/y and the face box (min/max x of all key points, forehead y). None where no face was found."""
@@ -173,11 +191,12 @@ def match_pairs(keys, chews, tol=MATCH_TOL):
     keys, chews = np.asarray(keys, float), np.asarray(chews, float)
     if not len(keys) or not len(chews):
         return []
-    order = np.argsort(chews); cs = chews[order]
+    order = np.argsort(chews, kind="stable"); cs = chews[order]
+    los, his = np.searchsorted(cs, keys - tol), np.searchsorted(cs, keys + tol, "right")   # vectorised
+    cs_l, order_l = cs.tolist(), order.tolist()
     cand = []
-    for i, k in enumerate(keys):
-        lo, hi = np.searchsorted(cs, k - tol), np.searchsorted(cs, k + tol, "right")
-        cand += [(abs(cs[j] - k), i, int(order[j])) for j in range(lo, hi)]
+    for i, (k, lo, hi) in enumerate(zip(keys.tolist(), los.tolist(), his.tolist())):
+        cand += [(abs(cs_l[j] - k), i, order_l[j]) for j in range(lo, hi)]
     cand.sort()
     uk, uc, out = set(), set(), []
     for _, i, j in cand:
@@ -203,31 +222,20 @@ def agreement(keys, chews, span):
                 robust_sd_ms=round(float(np.median(np.abs(lags - med))) * 1482.6, 1) if n else 0.0), lags
 
 
-def _inside(t, ivs, pad=0.0):
-    return any(a - pad <= t <= b + pad for a, b in ivs)
-
-
-def _runs(times, gap=RUN_GAP):
-    """Key-press runs: [start, end] of key presses closer than `gap`, at least 3 presses."""
-    t = np.sort(np.asarray(times, float))
-    out, i = [], 0
-    while i < len(t):
-        j = i
-        while j + 1 < len(t) and t[j + 1] - t[j] <= gap:
-            j += 1
-        if j - i >= 2:
-            out.append((t[i], t[j]))
-        i = j + 1
-    return out
+RUN_GAP_S = 1.5      # s, same-kind mismatches closer than this form one stretch item
+PAIR_GAP = 0.30      # s, an unmatched key press this close to an unmatched chew = one "far" item
 
 
 def compute_flags(keys_v, chews, bouts, span, k=DEFAULTS["k"], floor_ms=DEFAULTS["floor_ms"]):
     """Flags on the ORIGINAL video chews, key presses as reference (both video time, sorted).
-    Returns (stats, items). Item: id, kind, t, key (index|None), key_t, chew (index|None), chew_t, lag_ms.
-    kinds: lag   - matched, but the chew is far from its key press compared with the session's typical lag
-           far   - unmatched key press next to an unmatched chew (the chew is > 0.25 s off)
-           nochew- key press with no video chew while the video sees chewing (chew probably missed)
-           nokey - video chew with no key press inside a key-press run (chew probably spurious)"""
+    Every mismatch inside the video/audio span is flagged:
+      lag      - matched, but the chew is far from its key press compared with the session's typical lag
+      far      - unmatched key press with an unmatched chew within 0.3 s (the chew is > 0.25 s off)
+      nochew   - key press with no video chew            (key repeats < 0.2 s after a press are ignored)
+      nokey    - video chew with no key press
+    Every mismatch is its own item. Same-kind nochew / nokey closer than 1.5 s to each other are a
+    run: their items carry run (stable id from the first/last index, e.g. "rc8-13"), run_kind, run_n,
+    run_t, run_t_end, for the bulk actions. Returns (stats, items)."""
     keys_v, chews = np.asarray(keys_v, float), np.asarray(chews, float)
     a, b = span
     kidx = np.flatnonzero((keys_v >= a) & (keys_v <= b))
@@ -239,48 +247,73 @@ def compute_flags(keys_v, chews, bouts, span, k=DEFAULTS["k"], floor_ms=DEFAULTS
     thr = max(k * mad, floor_ms / 1000.0)
     stats = dict(median_lag_ms=round(med * 1000, 1), spread_ms=round(mad * 1000, 1), threshold_ms=round(thr * 1000, 1))
 
-    raw = []   # (t, kind, key, chew)
     mk = {i for i, _ in pairs}; mc = {j for _, j in pairs}
+    singles = []      # (t, kind, key, chew)
     for (i, j), lag in zip(pairs, lags):
         if abs(lag - med) > thr:
-            raw.append((chews[j], "lag", i, j))
-    vb = [(s - BOUT_PAD, e + BOUT_PAD) for s, e in bouts]
-    runs = _runs(keys_v[kidx])
-    for i in kidx:
-        if i in mk:
-            continue
-        if i > 0 and keys_v[i] - keys_v[i - 1] < DOUBLE_GAP:
-            continue          # key repeat: a label error, not a chew question
-        if _inside(keys_v[i], vb):
-            raw.append((keys_v[i], "nochew", int(i), None))
-    for j in cidx:
-        if j not in mc and _inside(chews[j], vb) and _inside(chews[j], runs, pad=0.3):
-            raw.append((chews[j], "nokey", None, int(j)))
-    raw.sort(key=lambda r: r[0])
+            singles.append((chews[j], "lag", i, j))
+    uk = [int(i) for i in kidx if i not in mk and not (i > 0 and keys_v[i] - keys_v[i - 1] < DOUBLE_GAP)]
+    uc = [int(j) for j in cidx if j not in mc]
+    # pair an unmatched key press with an unmatched chew right next to it -> "far"
+    used_c = set()
+    rest_k = []
+    for i in uk:
+        cand = [j for j in uc if j not in used_c and abs(chews[j] - keys_v[i]) < PAIR_GAP]
+        if cand:
+            j = min(cand, key=lambda j: abs(chews[j] - keys_v[i])); used_c.add(j)
+            singles.append((chews[j], "far", i, j))
+        else:
+            rest_k.append(i)
+    rest_c = [j for j in uc if j not in used_c]
 
-    groups = []
-    for r in raw:
-        if groups and r[0] - groups[-1][-1][0] < MERGE_GAP:
-            groups[-1].append(r)
-        else:
-            groups.append([r])
+    def runs(members, times):
+        grp = []
+        for m in members:
+            if grp and times[m] - times[grp[-1]] >= RUN_GAP_S:
+                yield grp; grp = []
+            grp.append(m)
+        if grp:
+            yield grp
+    run_of = {}       # ("k"|"c", index) -> run info, for runs of >= 2 same-kind mismatches
+    for pre, grp_list, times, kind in (("k", runs(rest_k, keys_v), keys_v, "nochew"), ("c", runs(rest_c, chews), chews, "nokey")):
+        for grp in grp_list:
+            if len(grp) < 2:
+                continue
+            info = dict(run=f"r{pre}{grp[0]}-{grp[-1]}", run_kind=kind, run_n=len(grp),
+                        run_t=float(times[grp[0]]), run_t_end=float(times[grp[-1]]))
+            for m in grp:
+                run_of[(pre, m)] = info
+    for i in rest_k:
+        singles.append((keys_v[i], "nochew", i, None))
+    for j in rest_c:
+        singles.append((chews[j], "nokey", None, j))
     items = []
-    for g in groups:
-        kinds = [r[1] for r in g]
-        if "nochew" in kinds and "nokey" in kinds:      # key press and chew just too far apart
-            ki, cj = g[kinds.index("nochew")][2], g[kinds.index("nokey")][3]
-            it = dict(kind="far", key=ki, chew=cj)
-        else:
-            it = dict(kind=g[0][1], key=g[0][2], chew=g[0][3])
-        it["key_t"] = float(keys_v[it["key"]]) if it["key"] is not None else None
-        it["chew_t"] = float(chews[it["chew"]]) if it["chew"] is not None else None
-        it["lag_ms"] = round((it["key_t"] - it["chew_t"]) * 1000) if it["key"] is not None and it["chew"] is not None else None
-        it["t"] = it["chew_t"] if it["chew_t"] is not None else it["key_t"]
-        it["n"] = len(g)
-        it["id"] = f"c{it['chew']}" if it["chew"] is not None else f"k{it['key']}"
+    for t, kind, ki, cj in singles:
+        it = dict(kind=kind, key=ki, chew=cj)
+        it["key_t"] = float(keys_v[ki]) if ki is not None else None
+        it["chew_t"] = float(chews[cj]) if cj is not None else None
+        it["lag_ms"] = round((it["key_t"] - it["chew_t"]) * 1000) if ki is not None and cj is not None else None
+        it["t"] = it["chew_t"] if cj is not None else it["key_t"]
+        it["id"] = f"c{cj}" if cj is not None else f"k{ki}"
+        r = run_of.get(("k", ki)) if kind == "nochew" else run_of.get(("c", cj)) if kind == "nokey" else None
+        if r:
+            it.update(r)
         it["text"] = describe(it, stats["median_lag_ms"])
         items.append(it)
+    items.sort(key=lambda it: it["t"])
     return stats, items
+
+
+CATEGORY = {"accept": "accept", "snap": "snap/move", "move": "snap/move", "delete": "delete", "add": "add"}
+
+
+def item_done(it, dec):
+    return it["id"] in dec
+
+
+def outcomes(items, dec):
+    """flag id -> decision category, for the decided flags (every flag is one individual mismatch)."""
+    return {it["id"]: CATEGORY.get(dec[it["id"]].get("a"), "accept") for it in items if it["id"] in dec}
 
 
 def describe(it, med_ms):
@@ -295,7 +328,7 @@ def _f4(x):
     return f"{x:.4f}"
 
 
-EXTRA_COLS = ["edit", "t_original", "key_t", "lag_ms", "match", "by"]
+EXTRA_COLS = ["edit", "t_original", "key_t", "lag_ms", "match", "by", "unsure", "note", "anchor"]
 KEY_COLS = ["key_t", "key_t_wav", "chew", "lag_ms", "match"]
 
 
@@ -310,11 +343,13 @@ def _export_rows(sid, corrected):
         t = float(c["t"])
         i = int(c["id"][1:]) if str(c["id"]).startswith("o") and str(c["id"])[1:].isdigit() else None
         r = dict(rows[i]) if i is not None and i < len(rows) else None
+        un = dict(unsure="1" if c.get("unsure") else "0", note=_csv_cell(c.get("note", "") if c.get("unsure") else ""),
+                  anchor=c.get("anchor", "") if c.get("anchor") in ("peak", "exact") else "")
         if r is not None and abs(float(r["t"]) - t) < 5e-5:
-            r.update(_t=t, edit="original", t_original=r["t"], by=c.get("by", "")); out.append(r); continue
+            r.update(_t=t, edit="original", t_original=r["t"], by=c.get("by", ""), **un); out.append(r); continue
         tr = t + CHEW_SHIFT
         nr = dict(frame=str(int(round((tr - t0) / dtf))), t=_f4(t), trough_t=_f4(tr), burst_t=_f4(tr - BURST_SHIFT),
-                  open_t="", prominence="", rate_hz="", _t=t, edit="added", t_original="", by=c.get("by", ""))
+                  open_t="", prominence="", rate_hz="", _t=t, edit="added", t_original="", by=c.get("by", ""), **un)
         if r is not None:      # moved original chew
             dt_ = t - float(r["t"])
             nr.update(open_t=_f4(float(r["open_t"]) + dt_) if r.get("open_t") else "",
@@ -342,12 +377,18 @@ def _export_rows(sid, corrected):
     return out, keys
 
 
+def _csv_cell(s):
+    s = str(s or "").replace("\r", " ").replace("\n", " ")
+    return '"' + s.replace('"', '""') + '"' if any(ch in s for ch in ',"') else s
+
+
 def chews_csv(sid, corrected, extra=False):
     """corrected: list of dicts {id, t, by?} (video time). The chews.csv columns come first, unchanged:
     untouched original chews keep their row (renumbered); moved/added chews get frame / trough_t /
     burst_t derived from t, open_t moved by the same shift, prominence/rate_hz kept for moved and empty
     for added. extra=True appends: edit, t_original, key_t (matched key press, video clock), lag_ms
-    (key_t - t), match (matched / no_key / outside_audio), by."""
+    (key_t - t), match (matched / no_key / outside_audio), by, unsure (0/1), note (reviewer's note, CSV-quoted), anchor (peak = placed at the mouth-open peak
+    + peak_offset_ms, exact = placed exactly; empty = the detector's own placement)."""
     out, _ = _export_rows(sid, corrected)
     cols = CHEW_COLS + (EXTRA_COLS if extra else [])
     return "\n".join([",".join(cols)] + [",".join(str(r.get(c, "")) for c in cols) for r in out]) + "\n"

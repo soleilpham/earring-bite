@@ -23,7 +23,6 @@
     <div id="transport">
       <button id="btnPlay" title="Play / pause (Space)">▶</button>
       <span id="time">0:00.00</span>
-      <button id="btnAddHere" title="Add a video chew exactly at the red line (I)">＋ Chew at red line <kbd>I</kbd></button>
       <div class="seg" id="rate" title="Playback speed (1 2 3)">
         <button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button>
       </div>
@@ -47,10 +46,18 @@
     <div id="state">&nbsp;</div>
 
     <div class="actions">
-      <button id="bAccept"><b>A</b>Accept chew</button>
+      <button id="bAccept"><b>A</b><span>Accept chew</span></button>
       <button id="bSnap"><b>S</b><span>Snap chew to key</span></button>
-      <button id="bDelete"><b>D</b>Delete chew</button>
+      <button id="bDelete"><b>D</b><span>Delete chew</span></button>
       <button id="bInsert"><b>I</b>Add chew at playhead</button>
+      <button id="bUnsure"><b>U</b><span>? Unsure</span></button>
+    </div>
+    <div id="runLine" hidden><div id="runTxt"></div>
+      <div class="bulk"><button id="bBulkDel">Delete all <kbd>⇧D</kbd></button><button id="bBulkAdd">Add at all <kbd>⇧S</kbd></button><button id="bBulkKeep">Keep all <kbd>⇧A</kbd></button></div></div>
+    <div id="unsureLine" hidden title="Click to edit the note"></div>
+    <div id="noteBox" hidden>
+      <input id="noteIn" maxlength="300" placeholder="Note (optional) — Enter saves, Esc skips">
+      <button id="bUnmark" title="Remove the unsure mark">Not unsure</button>
     </div>
     <div id="needWho" class="needWho" hidden>Enter your initials to edit</div>
     <div class="nav">
@@ -103,9 +110,12 @@
     <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>previous · next flag</td></tr>
     <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>1 frame back · forward (<kbd>Shift</kbd> 0.1 s)</td></tr>
     <tr><td><kbd>A</kbd></td><td>accept — the video chew is right as it is</td></tr>
-    <tr><td><kbd>S</kbd></td><td>snap the chew to the key press (or add one there)</td></tr>
+    <tr><td><kbd>S</kbd></td><td>snap the chew to the key press (or add one there): the mouth-open peak nearest key − 0.16 s</td></tr>
     <tr><td><kbd>D</kbd></td><td>delete the chew</td></tr>
     <tr><td><kbd>I</kbd></td><td>add a chew at the playhead</td></tr>
+    <tr><td><kbd>⇧D</kbd> <kbd>⇧S</kbd> <kbd>⇧A</kbd></td><td>for a run of mismatches in a row (faint orange bar): delete all its video chews · add chews at all its key presses · keep all</td></tr>
+    <tr><td><kbd>U</kbd></td><td>mark the selected chew (or this flag) unsure, with a short note · U again edits the note</td></tr>
+    <tr><td><kbd>⇧U</kbd></td><td>jump to the next unsure chew / flag</td></tr>
     <tr><td><kbd>Z</kbd></td><td>undo</td></tr>
     <tr><td><kbd>L</kbd></td><td>set a loop: 1st press = start here, 2nd press = end here (loop on). The Loop button turns it on/off; <kbd>Esc</kbd> cancels a started loop</td></tr>
     <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>speed ¼× · ½× · 1×</td></tr>
@@ -113,14 +123,19 @@
     <tr><td><kbd>V</kbd></td><td>my videos: every video assigned to you, click one to open it</td></tr>
   </table>
   <h3>Mouse</h3>
-  <p>Graph: click = seek · <b>double-click = add a chew</b> (snaps to the jaw-closing dip the detector
-    uses; hold <kbd>Alt</kbd> to place it exactly) · drag a blue dot = move a chew · drag the shaded
+  <p><b>Placement:</b> chews you add, snap or move are placed at the mouth-open peak of the jaw wave
+    (+50 ms, ⚙) nearest the click / playhead / key press, within ±0.25 s; no peak (face lost) = exactly
+    there. Hold <kbd>Alt</kbd> = exact placement.</p>
+  <p>Graph: click = seek · <b>double-click = add a chew</b> · drag a blue dot = move a chew (snaps to the
+    peak on release; Alt = exact) · drag the shaded
     loop edges = change the loop · drag empty space = pan · wheel = zoom · click an orange ▼ = open that flag.</p>
   <h3>What is a flag?</h3>
   <p>The video chews are matched to the key presses (closest first, within ±0.25 s). A flag is a video chew
     whose distance to its key press is far from this session's typical lag (outside median ± max(k × spread, floor)),
-    a key press with no video chew while the video sees chewing, or a video chew with no key press inside a run of
-    key presses. Flags closer than 0.3 s are one item. Key presses are the reference and are never changed.</p>
+    a key press with no video chew, or a video chew with no key press — every mismatch where video and earring audio
+    overlap is its own flag; ← / → visit them in time order, each in a short loop (1.2 s, ⚙) centred on the mismatch
+    (between key and chew for a timing flag). A key press with a video chew &gt; 0.25 s away is one "far" flag.
+    Key presses are the reference and are never changed.</p>
   <p id="statsLine"></p>
   <p>Corrected chews are saved to <code>annotation_app/v2/annotations/&lt;session&gt;.json</code>; the detector's
     <code>chews.csv</code> is never changed. Export writes <code>annotations/export/&lt;session&gt;_chews.csv</code>.</p>
@@ -136,8 +151,11 @@
   <h3>Flag sensitivity</h3>
   <label>k (× spread) <input id="sK" type="number" min="1" max="10" step="0.5"></label>
   <label>floor (ms) <input id="sF" type="number" min="0" max="500" step="10"></label>
+  <label>loop length (s) <input id="sL" type="number" min="0.6" max="4" step="0.1"></label>
+  <label>chew after peak (ms) <input id="sP" type="number" min="0" max="300" step="5"></label>
   <div class="row"><button id="sApply">Apply</button></div>
-  <p class="muted">Changing k / floor recomputes the flags for all sessions; decisions already made stay.</p>
+  <p class="muted">Changing k / floor recomputes the flags for all sessions; decisions already made stay.
+    "Chew after peak" sets where new / moved chews go (mouth-open peak + this).</p>
 </template>
 
 <script src="/static/app.js"></script>
