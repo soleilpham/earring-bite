@@ -505,18 +505,16 @@ function updateCue() {
   V.classList.toggle("off", cueMode === "key"); K.classList.toggle("off", cueMode === "video");
   const vOn = cueMode !== "key" && recent(chewTimes(), t), kOn = cueMode !== "video" && recent(S.keys, t);
   V.classList.toggle("on", vOn); K.classList.toggle("on", kOn);
-  V.classList.toggle("ph", both && !vOn); K.classList.toggle("ph", both && !kOn);
-  // position: right of the jaw (left if there is no room), vertically centred on the chin, smoothed
+  V.classList.toggle("ph", !vOn); K.classList.toggle("ph", !kOn);   // always a faint placeholder: the word brightens in place, never pops in
+  // position: hugging the right edge of the jaw (left edge if no room), top line at chin height; no easing
   const r = videoRect(), w = el.offsetWidth, h = el.offsetHeight, fb = faceBoxPx(t);
-  let want;
   if (fb) {
-    const fw = fb.r - fb.l, gap = Math.max(12, 0.1 * fw);
-    let x = Math.max(fb.r, fb.cx + 0.6 * fw) + gap;
-    if (x + w > r.x + r.w - 4) x = Math.min(fb.l, fb.cx - 0.6 * fw) - gap - w;   // not enough room on the right
-    want = { x: clamp(x, r.x + 4, r.x + r.w - w - 4), y: clamp(fb.cy - h / 2, r.y + 4, r.y + r.h - h - 4) };
-  } else want = cuePos || { x: r.x + r.w - w - 24, y: r.y + r.h * 0.7 - h / 2 };
-  if (!cuePos || Math.hypot(want.x - cuePos.x, want.y - cuePos.y) > 150) cuePos = want;   // jump after a seek
-  else cuePos = { x: cuePos.x + (want.x - cuePos.x) * 0.25, y: cuePos.y + (want.y - cuePos.y) * 0.25 };
+    const gap = 6;
+    let x = fb.r + gap;
+    if (x + w > r.x + r.w - 4) x = fb.l - gap - w;   // not enough room on the right
+    const y = both ? fb.cy - h / 2 : fb.cy - h * 0.6;
+    cuePos = { x: clamp(x, r.x + 4, r.x + r.w - w - 4), y: clamp(y, r.y + 4, r.y + r.h - h - 4) };
+  } else if (!cuePos) cuePos = { x: r.x + r.w - w - 24, y: r.y + r.h * 0.7 - h / 2 };
   el.style.transform = `translate(${Math.round(cuePos.x)}px, ${Math.round(cuePos.y)}px)`;
 }
 let _ct = null, _cv = -1, chewVer = 0;   // chewVer: bumped on every chew edit
