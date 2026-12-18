@@ -10,6 +10,14 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
 
+// last playback position per reviewer + video (this browser), so reopening a video resumes where you left off
+const posKey = (sid) => `v2.pos.${WHO || "anon"}.${sid}`;
+let _posSaved = 0;
+function savePos(force = false) {
+  if (!S || !vid || !isFinite(vid.currentTime) || vid.readyState < 1) return;
+  const now = Date.now(); if (!force && now - _posSaved < 1000) return;
+  _posSaved = now; store.set(posKey(S.sid), vid.currentTime.toFixed(3));
+}
 let WHO = (store.get("v2.who") || "").toUpperCase();
 if (!/^[A-Z]{2,4}$/.test(WHO)) WHO = "";
 let S = null;            // session payload
@@ -90,6 +98,7 @@ function updateOption(sum) {
 }
 
 async function openSession(sid) {
+  savePos(true);
   await flushSave();
   S = await api("GET", `/api/session/${sid}` + q());
   store.set("v2.sid", sid); history.replaceState(null, "", "#" + sid);
@@ -106,10 +115,19 @@ async function openSession(sid) {
   FACE = null; cuePos = null; api("GET", `/api/session/${sid}/face`).then((f) => { if (S && S.sid === sid) FACE = f; }).catch(() => {});
   applyRate(parseFloat(store.get("v2.rate") || "1"));
   await new Promise((res) => { if (vid.readyState >= 1) res(); else vid.addEventListener("loadedmetadata", res, { once: true }); setTimeout(res, 4000); });
-  const first = nextUndecided(-1);
-  if (first >= 0) goto(first, false); else { view.t0 = Math.max(0, S.span[0]); seek(S.span[0]); }
+  const saved = parseFloat(store.get(posKey(sid)));
+  if (isFinite(saved) && saved > 0) {           // resume where this reviewer last was in this video
+    const its = items(); fi = -1;
+    for (let i = 0; i < its.length; i++) { if (centreOf(its[i]) < saved - 0.01) fi = i; else break; }   // → goes to the next flag after here
+    view.span = Math.min(view.span, 12); view.t0 = saved - view.span * 0.3;
+    seek(saved); toast(`Resumed at ${fmtT(saved)}`);
+  } else {
+    const first = nextUndecided(-1);
+    if (first >= 0) goto(first, false); else { view.t0 = Math.max(0, S.span[0]); seek(S.span[0]); }
+  }
   refresh();
 }
+function fmtT(t) { const m = Math.floor(t / 60), x = t - m * 60; return `${m}:${x < 10 ? "0" : ""}${x.toFixed(1)}`; }
 
 // ------------------------------------------------------------------ live key-vs-video stats (same rule as core.agreement)
 function matchPairs(keys, ch, tol) {
@@ -843,3 +861,10 @@ document.addEventListener("keydown", (e) => {
   if (sid) await openSession(sid);
   if (!WHO) askWho();
 })();
+
+// remember position: while playing (≤1/s), on pause/seek, and when leaving the page
+vid.addEventListener("timeupdate", () => savePos(false));
+vid.addEventListener("pause", () => savePos(true));
+vid.addEventListener("seeked", () => savePos(true));
+window.addEventListener("pagehide", () => savePos(true));
+window.addEventListener("beforeunload", () => savePos(true));

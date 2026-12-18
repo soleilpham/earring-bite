@@ -31,6 +31,8 @@ cd annotation_app/v2
   Prev / Next, Undo and Loop. For a flag that is part of a run, a small line ("part of 6 in a row
   (8.1–16.2 s)") offers the bulk actions.
 
+**Resume:** each video reopens where you last were (per reviewer initials, saved in this browser); → then goes to the next flag after that point.
+
 ## Initials (required)
 You must enter your initials (2–4 letters) before you can edit; until then all edits are blocked. The
 initials are kept per browser, and are recorded on the file, on every decision and on every chew you edit.
