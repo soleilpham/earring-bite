@@ -1,0 +1,105 @@
+Candidate moments = peaks of the 30-250 Hz envelope >= 2 dB above its 2 s background. AUC: pooled; pidmed/pidmin: within-participant AUC; LOPO BA: balanced accuracy of a threshold chosen on the other 13 participants.
+
+=== target: labels  (30103 chew / 81969 non-chew moments)
+feature meaning                                             AUC pidmed pidmin  LOPO BA   min  threshold [10-90% over folds]
+dec     fall within next 250 ms (dB)                      0.803  0.786  0.606    0.733 0.563  >= 9.98 [9.91, 10.05]
+dom     hL minus highest other peak 80-300 ms away (dB)   0.774  0.744  0.647    0.716 0.624  >= 0.00 [-0.04, 0.07]
+rel     hL / recording's typical burst level              0.773  0.739  0.537    0.718 0.530  >= 0.57 [0.56, 0.57]
+promL   30-250 Hz peak prominence (dB)                    0.772  0.746  0.685    0.717 0.613  >= 7.71 [7.47, 8.05]
+hL      30-250 Hz peak above 2 s background (dB)          0.767  0.737  0.535    0.707 0.522  >= 7.76 [7.72, 7.82]
+att     rise from previous 250 ms (dB)                    0.741  0.708  0.575    0.679 0.544  >= 9.16 [9.09, 9.26]
+w6      -6 dB width (s)                                   0.727  0.699  0.526    0.702 0.607  < 0.29 [0.29, 0.29]
+lvl     30-250 Hz re recording 10th pct (dB)              0.722  0.711  0.407    0.671 0.443  >= 10.67 [10.06, 10.75]
+dip     min 30-250 Hz 100-300 ms after, re background (dB)  0.694  0.693  0.579    0.642 0.559  < -1.75 [-1.81, -1.62]
+phres   phase residual to previous strong burst           0.671  0.639  0.500    0.621 0.520  < 0.26 [0.26, 0.27]
+nnb     strong bursts at t +- local period (0-2)          0.666  0.626  0.444    0.607 0.449  >= 1.00 [1.00, 1.00]
+crise   1-8 kHz onset contrast (dB)                       0.628  0.611  0.474    0.584 0.460  >= 10.01 [9.94, 12.12]
+hM      250-1000 Hz above background (dB)                 0.605  0.607  0.490    0.584 0.486  >= 7.11 [7.04, 7.18]
+crack   1-8 kHz above background (dB)                     0.604  0.586  0.464    0.571 0.475  >= 10.97 [10.87, 11.01]
+loud    sample peak re recording median (dB)              0.573  0.561  0.382    0.554 0.439  >= 6.78 [6.09, 6.90]
+pre     30-250 Hz level 150-300 ms before (dB)            0.569  0.562  0.445    0.562 0.496  < 5.19 [5.14, 5.27]
+
+--- hand rules (labels): TPR / FPR / balanced acc pooled; balanced acc per participant (median, min)
+   hL>=8                                      TPR 0.788 FPR 0.341 BA 0.724  pid median 0.713 min 0.520
+   hL>=8 & w6<0.3                             TPR 0.760 FPR 0.280 BA 0.740  pid median 0.720 min 0.563
+   hL>=8 & w6<0.3 & dom>=0                    TPR 0.625 FPR 0.152 BA 0.736  pid median 0.716 min 0.575
+   rel>=0.6 & w6<0.3 & dom>=0                 TPR 0.619 FPR 0.148 BA 0.736  pid median 0.713 min 0.574
+   rel>=0.6 & w6<0.3 & dom>=0 & loud<40       TPR 0.611 FPR 0.135 BA 0.738  pid median 0.714 min 0.577
+   ... & nnb>=1 (rhythm)                      TPR 0.497 FPR 0.083 BA 0.707  pid median 0.676 min 0.534
+   rel>=0.4 & w6<0.3 & dom>=-3 & nnb>=1       TPR 0.594 FPR 0.146 BA 0.724  pid median 0.701 min 0.546
+   depth-3 tree (7 pair folds, held out)        AUC 0.810  BA 0.747  pid median 0.734 min 0.576
+   tree of the last fold (test P7+P14):
+      |--- dec <= 9.94
+      |   |--- dec <= 7.18
+      |   |   |--- rel <= 0.33
+      |   |   |   |--- class: 0
+      |   |   |--- rel >  0.33
+      |   |   |   |--- class: 0
+      |   |--- dec >  7.18
+      |   |   |--- pre <= 5.65
+      |   |   |   |--- class: 0
+      |   |   |--- pre >  5.65
+      |   |   |   |--- class: 0
+      |--- dec >  9.94
+      |   |--- dom <= -0.97
+      |   |   |--- pre <= 10.25
+      |   |   |   |--- class: 1
+      |   |   |--- pre >  10.25
+      |   |   |   |--- class: 0
+      |   |--- dom >  -0.97
+      |   |   |--- w6 <= 0.06
+      |   |   |   |--- class: 1
+      |   |   |--- w6 >  0.06
+      |   |   |   |--- class: 1
+
+=== target: video (well-synced)  (39785 chew / 59746 non-chew moments)
+feature meaning                                             AUC pidmed pidmin  LOPO BA   min  threshold [10-90% over folds]
+dec     fall within next 250 ms (dB)                      0.736  0.689  0.540    0.660 0.513  >= 9.63 [9.21, 9.72]
+dip     min 30-250 Hz 100-300 ms after, re background (dB)  0.700  0.659  0.604    0.645 0.580  < -1.49 [-1.51, -1.47]
+rel     hL / recording's typical burst level              0.688  0.650  0.433    0.626 0.447  >= 0.51 [0.50, 0.52]
+hL      30-250 Hz peak above 2 s background (dB)          0.681  0.654  0.432    0.620 0.444  >= 7.16 [7.06, 7.53]
+dom     hL minus highest other peak 80-300 ms away (dB)   0.677  0.643  0.448    0.612 0.481  >= 0.24 [0.19, 0.58]
+nnb     strong bursts at t +- local period (0-2)          0.654  0.593  0.420    0.580 0.421  >= 2.00 [1.00, 2.00]
+phres   phase residual to previous strong burst           0.651  0.600  0.485    0.599 0.506  < 0.26 [0.25, 0.27]
+w6      -6 dB width (s)                                   0.645  0.598  0.482    0.625 0.503  < 0.35 [0.35, 0.37]
+att     rise from previous 250 ms (dB)                    0.644  0.570  0.449    0.591 0.459  >= 9.06 [8.84, 9.11]
+lvl     30-250 Hz re recording 10th pct (dB)              0.639  0.622  0.323    0.595 0.382  >= 9.66 [9.62, 10.14]
+crise   1-8 kHz onset contrast (dB)                       0.593  0.580  0.440    0.554 0.434  >= 8.65 [7.34, 8.77]
+promL   30-250 Hz peak prominence (dB)                    0.583  0.550  0.491    0.588 0.498  >= 9.10 [9.05, 9.27]
+crack   1-8 kHz above background (dB)                     0.578  0.578  0.411    0.540 0.432  >= 6.89 [5.87, 6.98]
+hM      250-1000 Hz above background (dB)                 0.551  0.560  0.424    0.528 0.432  >= 5.13 [2.26, 5.38]
+loud    sample peak re recording median (dB)              0.537  0.541  0.347    0.534 0.421  >= 5.58 [4.40, 5.75]
+pre     30-250 Hz level 150-300 ms before (dB)            0.525  0.500  0.375    0.530 0.477  < 6.16 [5.59, 6.30]
+
+--- hand rules (video): TPR / FPR / balanced acc pooled; balanced acc per participant (median, min)
+   hL>=8                                      TPR 0.671 FPR 0.368 BA 0.651  pid median 0.614 min 0.441
+   hL>=8 & w6<0.3                             TPR 0.626 FPR 0.302 BA 0.662  pid median 0.616 min 0.482
+   hL>=8 & w6<0.3 & dom>=0                    TPR 0.464 FPR 0.166 BA 0.649  pid median 0.609 min 0.494
+   rel>=0.6 & w6<0.3 & dom>=0                 TPR 0.456 FPR 0.158 BA 0.649  pid median 0.608 min 0.491
+   rel>=0.6 & w6<0.3 & dom>=0 & loud<40       TPR 0.450 FPR 0.145 BA 0.652  pid median 0.610 min 0.496
+   ... & nnb>=1 (rhythm)                      TPR 0.376 FPR 0.092 BA 0.642  pid median 0.597 min 0.494
+   rel>=0.4 & w6<0.3 & dom>=-3 & nnb>=1       TPR 0.483 FPR 0.160 BA 0.661  pid median 0.623 min 0.486
+   depth-3 tree (7 pair folds, held out)        AUC 0.747  BA 0.712  pid median 0.679 min 0.558
+   tree of the last fold (test P7+P14):
+      |--- dec <= 9.63
+      |   |--- dec <= 6.81
+      |   |   |--- dip <= -0.16
+      |   |   |   |--- class: 0
+      |   |   |--- dip >  -0.16
+      |   |   |   |--- class: 0
+      |   |--- dec >  6.81
+      |   |   |--- promL <= 3.59
+      |   |   |   |--- class: 1
+      |   |   |--- promL >  3.59
+      |   |   |   |--- class: 0
+      |--- dec >  9.63
+      |   |--- dip <= -0.06
+      |   |   |--- w6 <= 0.06
+      |   |   |   |--- class: 0
+      |   |   |--- w6 >  0.06
+      |   |   |   |--- class: 1
+      |   |--- dip >  -0.06
+      |   |   |--- phres <= 0.15
+      |   |   |   |--- class: 1
+      |   |   |--- phres >  0.15
+      |   |   |   |--- class: 0

@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": 7.86,
+ "xcorr_z": 3.8656632045019497,
+ "gcc_offset_s": -11.39,
+ "gcc_z": 4.294826716104487,
+ "reliable": false,
+ "offset_s": 0.578,
+ "offset_decoded_audio_s": 7.86,
+ "audio_start_s": 0.063583,
+ "drift": null,
+ "offset_auto_s": 7.923583000000001,
+ "sync": "corrected_tap",
+ "sync_note": "taps: contact frames at all 3 taps; old value ~0.16 s late",
+ "tap": "tap_corrected"
+}

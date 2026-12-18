@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": -0.48,
+ "xcorr_z": 3.651367230881993,
+ "gcc_offset_s": -2.692,
+ "gcc_z": 3.798272154107729,
+ "reliable": false,
+ "offset_s": -0.4178,
+ "offset_decoded_audio_s": -0.48,
+ "audio_start_s": 0.0622,
+ "drift": null,
+ "offset_auto_s": -0.4178,
+ "sync": "supported",
+ "sync_note": "round 3: audio envelope peak -0.418 (local z 4.2) and the current video chew train (-0.45) agree; round-1 0.434 was a one-chew alias",
+ "tap": "tap_consistent"
+}

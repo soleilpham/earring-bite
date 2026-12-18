@@ -1,0 +1,17 @@
+sample (345431, 281)  pos(<=3)=0.311  [0s]
+  short+long_w3: 281 features
+fold P1 done [265s]
+fold P2 done [530s]
+fold P3 done [724s]
+fold P4 done [790s]
+fold P5 done [898s]
+fold P6 done [999s]
+fold P7 done [1098s]
+fold P8 done [1215s]
+fold P9 done [1301s]
+fold P10 done [1420s]
+fold P11 done [1506s]
+fold P12 done [1599s]
+fold P13 done [1694s]
+fold P14 done [1779s]
+total 1780s

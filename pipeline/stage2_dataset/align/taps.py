@@ -1,6 +1,6 @@
 """Link A: audio -> RIGHT earring, from the three calibration taps.
 
-The chew ground truth lives in the contact-mic AUDIO clock: `data/Study_data_P#/
+The chew ground truth lives in the contact-mic AUDIO clock: `data/raw_data/Study_data_P#/
 P#_<food>.txt` gives one chew per line as a time in seconds within that food's
 own recording. The sensor data lives in each earring's clock. Something has to
 join them, and that something is the calibration taps.
@@ -12,7 +12,7 @@ WHY THE RIGHT EARRING, ALWAYS
 -----------------------------
 The participant struck the right earring and the contact mic at the same
 instant, so each tap is both an audio event and a large right-accelerometer
-transient. The left earring is never struck. `web/tap_annotations.json` reflects
+transient. The left earring is never struck. `web_app/tap_annotations.json` reflects
 that: all 60 entries are keyed `<session>/<food>` and carry
 `{tap_times_s, audio_offset_s}` with NO device field — one offset per food,
 measured against the right earring in the /get-tap-data web UI. There is no
@@ -52,7 +52,7 @@ from . import tap_refine
 
 
 def load_annotations(path: str | None = None) -> dict:
-    """web/tap_annotations.json, or {} when it hasn't been created yet."""
+    """web_app/tap_annotations.json, or {} when it hasn't been created yet."""
     path = path or C.stage2.tap_annotations
     if not os.path.isfile(path):
         return {}

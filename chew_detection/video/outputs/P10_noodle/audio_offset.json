@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": 0.28,
+ "xcorr_z": 5.199083277229795,
+ "gcc_offset_s": -0.027,
+ "gcc_z": 4.099313772081285,
+ "reliable": false,
+ "offset_s": 0.3595,
+ "offset_decoded_audio_s": 0.28,
+ "audio_start_s": 0.079501,
+ "drift": null,
+ "offset_auto_s": 0.359501,
+ "sync": "supported",
+ "sync_note": "automatic estimators disagree (gcc -0.027, env 0.28); 0.3595 confirmed by the 3 calibration taps and by audio bursts vs video troughs (-0.0 ms); labels prefer +0.34 s (a label problem, round 5)",
+ "tap": "tap_confirmed"
+}

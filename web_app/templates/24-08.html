@@ -1,0 +1,171 @@
+{% extends "_base.html" %}
+{% block title %}Model index — every configuration in the ledger{% endblock %}
+{% block head %}
+<style>
+  .kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin:14px 0 18px; }
+  .live-status.done::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%;
+    background:#0a7a10; margin-right:7px; vertical-align:1px; }
+  .live-status.err::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%;
+    background:#a8281c; margin-right:7px; vertical-align:1px; }
+  .tblscroll { overflow-x:auto; max-height:70vh; overflow-y:auto; }
+  table.dt { font-size:12px; }
+  table.dt th { position:sticky; top:0; background:var(--surface-1); z-index:2; cursor:pointer;
+    white-space:nowrap; user-select:none; }
+  table.dt th.sorted::after { content:" \25BC"; font-size:9px; }
+  table.dt th.sorted.asc::after { content:" \25B2"; }
+  table.dt tr.band td.acc { background:#f3f7fd; }
+  table.dt td.lab { max-width:430px; }
+  table.dt td.lab .sub { color:var(--text-muted); font-size:10.5px; display:block; }
+  .filters { display:flex; flex-wrap:wrap; gap:9px; align-items:center; margin:10px 0 6px; }
+  .filters label { font-size:11px; color:var(--text-muted); display:flex; flex-direction:column; gap:2px; }
+  .filters select, .filters input { font-size:12px; padding:3px 6px; border:1px solid var(--border);
+    border-radius:5px; background:var(--surface-1); color:var(--text-primary); }
+  .filters input[type=search] { min-width:220px; }
+  .cnt { font-size:11.5px; color:var(--text-muted); margin:4px 0 10px; }
+  code.cmd { display:block; white-space:pre-wrap; word-break:break-all; font-size:11px;
+    padding:8px 10px; border:1px solid var(--grid); border-radius:7px; background:var(--surface-2);
+    color:var(--text-secondary); margin:6px 0; }
+  .pill { display:inline-block; font-size:10px; padding:1px 6px; border-radius:9px;
+    border:1px solid var(--border); color:var(--text-muted); margin-left:5px; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>24-08 - All experimented models for 6-way food classification</h1>
+
+    <div class="filters" id="filters"></div>
+    <div class="cnt" id="cnt"></div>
+    <div class="tblscroll"><table class="dt" id="tbl"></table></div>
+    <div class="warn" id="partial"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const FMT = (v, d=4) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : v.toFixed(d);
+let D = null, SORT = {col: "block_acc", asc: false};
+
+const COLS = [
+  {k:"label",     t:"configuration", cls:"lab"},
+  {k:"stages",    t:"stage"},
+  {k:"n_seeds",   t:"n",   num:true, d:0},
+  {k:"block_acc", t:"block acc", num:true},
+  {k:"block_f1",  t:"block F1",  num:true},
+  {k:"ctrl_acc",  t:"ctrl acc",  num:true},
+  {k:"margin",    t:"margin (F1)", num:true, sign:true},
+  {k:"max_chews", t:"chews", num:true, d:0},
+  {k:"gap_ms",    t:"gap", num:true, d:0},
+  {k:"seg_ms",    t:"seg", num:true, d:0},
+  {k:"burst_split", t:"split"},
+  {k:"readout",   t:"readout"},
+  {k:"front",     t:"front"},
+  {k:"mode",      t:"mode"},
+  {k:"channels",  t:"channels"},
+];
+
+function filtered() {
+  const rows = D.rows;
+  const q = (document.getElementById("q")?.value || "").toLowerCase().trim();
+  const sel = {};
+  document.querySelectorAll("select[data-facet]").forEach(s => {
+    if (s.value !== "") sel[s.dataset.facet] = s.value;
+  });
+  const minSeeds = +(document.getElementById("minseeds")?.value || 1);
+  return rows.filter(r => {
+    if (r.n_seeds < minSeeds) return false;
+    for (const [f, v] of Object.entries(sel)) {
+      // `stages` is a LIST on each row -- a design run by three stages must
+      // match a filter for any one of them, not only for the whole tuple.
+      if (f === "stages") { if (!r.stages.includes(v)) return false; }
+      else if (String(r[f]) !== v) return false;
+    }
+    if (q && !r.label.toLowerCase().includes(q) && !r.cmd.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function render() {
+  const rows = filtered();
+  rows.sort((a, b) => {
+    const x = a[SORT.col], y = b[SORT.col];
+    const c = (typeof x === "number" && typeof y === "number") ? x - y : String(x).localeCompare(String(y));
+    return SORT.asc ? c : -c;
+  });
+  // The band is measured on the whole ledger: stage 8 ran every arm at one seed
+  // and so has no spread of its own to quote.
+  const band = D.global_seed_sd;
+  const best = rows.length ? Math.max(...rows.map(r => r.block_acc)) : 0;
+
+  const head = "<thead><tr>" + COLS.map(c =>
+    `<th data-col="${c.k}" class="${SORT.col===c.k?'sorted'+(SORT.asc?' asc':''):''}">${c.t}</th>`
+  ).join("") + "</tr></thead>";
+  const body = "<tbody>" + rows.map(r => "<tr class='" +
+      (r.block_acc >= best - band ? "band" : "") + "'>" + COLS.map(c => {
+    let v = r[c.k], cls = c.num ? "num " : "";
+    if (c.k === "block_acc") cls += "acc ";
+    if (c.sign) cls += (v > 0 ? "pos " : v < 0 ? "neg " : "");
+    if (c.k === "label") {
+      const sd = r.block_acc_sd !== null ? ` ±${FMT(r.block_acc_sd,4)} over ${r.n_seeds} seeds` : "";
+      return `<td class="lab">${esc(String(v))}<span class="sub">${esc(r.cmd)}${sd}</span></td>`;
+    }
+    if (c.k === "stages") v = v.join(" ");
+    if (typeof v === "number") v = FMT(v, c.d === undefined ? 4 : c.d);
+    if (typeof v === "boolean") v = v ? "yes" : "no";
+    return `<td class="${cls.trim()}">${esc(String(v ?? "—"))}</td>`;
+  }).join("") + "</tr>").join("") + "</tbody>";
+  document.getElementById("tbl").innerHTML = head + body;
+  document.querySelectorAll("#tbl th").forEach(th => th.onclick = () => {
+    const c = th.dataset.col;
+    SORT = {col: c, asc: SORT.col === c ? !SORT.asc : false};
+    render();
+  });
+
+  document.getElementById("cnt").textContent =
+    `${rows.length} of ${D.rows.length} designs` +
+    ` — ${rows.filter(r => r.n_seeds > 1).length} replicated at more than one seed.` +
+    ` Shading marks everything within one seed sd (${FMT(band)}) of ${FMT(best)}.`;
+
+  // The stage-10 share was hardcoded as "8 of them, still running". Both halves
+  // were claims the payload cannot support: the count drifts with every re-bake,
+  // and nothing in the payload records whether a run is still going.
+  const s10 = (D.scopes || []).find(s => s.page === "20-08");
+  document.getElementById("partial").innerHTML =
+    `<b>${D.partial_total}</b> configurations have some folds but not all ten and are ` +
+    `excluded — a confusion matrix pooled over nine participants is not comparable to one ` +
+    `pooled over ten.` + (s10 ? ` Stage 10 accounts for ${s10.partial} of them.` : "");
+}
+
+const esc = SR.esc;   // was a local copy escaping only & < > "
+
+function buildFilters() {
+  const f = document.getElementById("filters");
+  const facetsOf = k => k === "stages"
+    ? [...new Set(D.rows.flatMap(r => r.stages))].sort()
+    : [...new Set(D.rows.map(r => String(r[k])))].sort();
+  let h = "";
+  for (const k of ["stages","mode","front","readout","max_chews","gap_ms","burst_split","channels"]) {
+    const vals = facetsOf(k);
+    if (vals.length < 2) continue;
+    h += `<label>${k}<select data-facet="${k}"><option value="">all</option>` +
+         vals.map(v => `<option>${esc(v)}</option>`).join("") + `</select></label>`;
+  }
+  h += `<label>min seeds<select id="minseeds"><option>1</option><option>2</option><option>4</option></select></label>`;
+  h += `<label>search<input type="search" id="q" placeholder="label or flags"></label>`;
+  f.innerHTML = h;
+  f.querySelectorAll("select[data-facet],#minseeds").forEach(s => s.onchange = render);
+  document.getElementById("q").oninput = render;
+}
+
+fetch("/static/report_data/unified_2408.json?t=" + Date.now(), {cache: "no-store"})
+  .then(r => r.ok ? r.json() : Promise.reject(r.status))
+  .then(d => {
+    D = d;
+    buildFilters(); render();
+  })
+  .catch(e => {
+    // The status chip this used to write into was removed with the page header;
+    // put the failure where the row count goes so it cannot fail silently.
+    const c = document.getElementById("cnt");
+    if (c) c.textContent =
+      "could not load unified_2408.json (" + e + ") — run python3 web_app/bake_2408_results.py";
+  });
+</script>
+{% endblock %}

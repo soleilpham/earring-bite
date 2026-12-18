@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": 6.81,
+ "xcorr_z": 2.762601052692687,
+ "gcc_offset_s": -12.281,
+ "gcc_z": 4.196218937941699,
+ "reliable": false,
+ "offset_s": 0.6545,
+ "offset_decoded_audio_s": 6.81,
+ "audio_start_s": 0.067483,
+ "drift": null,
+ "offset_auto_s": 6.877483,
+ "sync": "supported",
+ "sync_note": "video-chew witness 0.51 (hit 0.81, z 10.0); local GCC 0.587 (z 2.6), env xcorr 0.59 (z 2.7); verified by the 3 calibration taps",
+ "tap": "tap_confirmed"
+}

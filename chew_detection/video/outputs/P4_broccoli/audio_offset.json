@@ -1,0 +1,19 @@
+{
+ "xcorr_lag_s": 1.02,
+ "xcorr_z": 15.054060417997116,
+ "gcc_offset_s": 1.02,
+ "gcc_z": 11.393153977063221,
+ "reliable": true,
+ "offset_s": 1.0885,
+ "offset_decoded_audio_s": 1.02,
+ "audio_start_s": 0.067732,
+ "drift": {
+  "intercept_s": 1.0211053548922437,
+  "drift_ppm": -2.169165143438479,
+  "n_windows": 12
+ },
+ "offset_auto_s": 1.087732,
+ "sync": "confirmed",
+ "sync_note": "tap label tap_ambiguous assigned by hand (tap_sync/report.md); tap_sync.py prints tap_consistent",
+ "tap": "tap_ambiguous"
+}

@@ -5,7 +5,7 @@ place that knows where one lives and which of the two variants wins. Stages 1
 and 2 both import from here rather than each re-deriving the path — that
 duplication is what let the old pipeline's three copies drift apart.
 
-Two variants sit in `processed_outputs/<session>/stage_0/`:
+Two variants sit in `data/processed_data/<session>/stage_0/`:
 
     P#_clean_activity_log.txt        generated, rewritten every run
     P#_clean_activity_log_edit.txt   hand-edited, carries the `outside` window

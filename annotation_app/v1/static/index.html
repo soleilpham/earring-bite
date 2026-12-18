@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chew Review</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <strong class="brand">Chew Review</strong>
+  <nav id="tabs" role="tablist" title="Switch view (T)">
+    <button data-tab="review" role="tab">Review</button>
+    <button data-tab="audio" role="tab" title="Compare the audio model's chews with the key presses">Audio ↔ Key press</button>
+    <button data-tab="video" role="tab" title="Compare the video (face) model's chews with the key presses">Video ↔ Key press</button>
+  </nav>
+  <button id="btnAnno" title="See this session's annotation as a table, as JSON, and its change log">Annotation data</button>
+  <button id="btnSessions" title="Browse all sessions">☰ Sessions</button>
+  <button id="btnPrevSess" title="Previous session">◀</button>
+  <select id="sessSelect"></select>
+  <button id="btnNextSess" title="Next session">▶</button>
+  <span id="sessInfo" class="muted"></span>
+  <span class="spacer"></span>
+  <button id="btnStartTop" class="primary" hidden title="Start reviewing this session (asks for your initials; starts from the track chosen in the Review panel, by default both models merged)">▶ Start review</button>
+  <label class="muted">Reviewer <input id="reviewer" size="10" placeholder="initials"></label>
+  <span id="saveState" class="pill">—</span>
+  <button id="btnHelp" title="Keyboard shortcuts (?)">? Keys</button>
+</header>
+
+<main>
+  <section id="left">
+    <div id="cmpBlock" class="cmpOnly cmpBlockMsg"></div>
+    <div id="videoWrap">
+      <video id="vid" preload="auto" playsinline></video>
+      <div id="chewTint"><span>CHEW</span></div>
+      <div id="flash"></div>
+      <div id="noVideo" hidden>No video for this session — audio + timeline only.</div>
+    </div>
+    <div id="audioPane" class="audioOnly"><div id="vizHome"></div></div>
+    <div id="transport">
+      <button id="btnPlay" title="Play / pause (Space)">▶</button>
+      <button id="btnBack" title="−1 s (Shift+←)">−1s</button>
+      <button id="btnFwd" title="+1 s (Shift+→)">+1s</button>
+      <span id="clock" class="mono" title="playhead (video time)">0:00.000</span>
+      <select id="rate" title="Speed (1–4)"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+      <span class="vol" title="Contact mic (.wav) volume, up to 20×">🎙 <span class="small muted">mic</span><input id="volMic" type="range" min="0" max="20" step="0.5" value="4"><span id="micGain" class="mono muted">4×</span></span>
+      <span class="vol notAudio" title="The video's own sound (camera microphone); off by default">🎥 <span class="small muted">video</span><input id="volVideo" type="range" min="0" max="1" step="0.05" value="0"></span>
+      <span class="vol" title="Waveform lane: amplification (auto = scaled to the typical loud level in view, not the single loudest bang, so zooming into a quiet stretch magnifies it; amber = goes past the lane) and a taller lane">〰 <span class="small muted">wave</span>
+        <select id="waveBand" title="Show only part of the sound: the waveform is band-pass filtered, then rescaled so that band fills the lane"><option value="full">all Hz</option><option value="low">30–250 Hz</option><option value="mid">250–1k Hz</option><option value="high">&gt; 1 kHz</option></select>
+        <select id="waveGain"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option><option value="auto">auto scale</option></select>
+        <label class="small"><input id="waveTall" type="checkbox"> tall</label></span>
+      <button id="btnLoopOff" hidden title="Stop looping (Esc or O)" style="background:#f5b942;color:#000">⟲ looping · stop</button>
+      <button id="vidKindBtn" class="notAudio" title="Video: annotated (face overlay) ⇄ original">◐</button>
+      <select id="vidKind" hidden><option value="annotated">annotated (face overlay)</option><option value="original">original</option></select>
+      <label class="iconChk" title="Follow the playhead while playing"><input id="follow" type="checkbox" checked>⇥</label>
+    </div>
+    <div id="timelineWrap">
+  <div id="tlBar">
+    <button id="btnTracks" title="Choose which tracks (lanes) to show in this tab" aria-haspopup="true">Tracks ▾</button>
+    <button id="btnGuide" title="What the symbols and tracks mean (guide)">(?)</button>
+    <span id="hearChip" hidden title="a hear filter is on (click ✕ to turn it off)"></span><span id="tlBarInfo" class="small muted"></span><span id="keyStrip" class="small muted mono"></span>
+    <div id="tlSplit" title="Drag up / down to resize the timeline (double-click = default size)"></div>
+    <button id="btnTlHide" title="Hide / show the timeline (B)">▾ Hide</button>
+    <div id="tracksMenu" hidden></div>
+  </div>
+  <div id="tlScroll"><canvas id="tl"></canvas></div>
+</div>
+  </section>
+
+  <div id="colSplit" title="Drag to resize the player / adjust panel (double-click = default)"></div>
+  <aside id="right">
+    <div id="decBar" class="cmpOnly" title="Verdict on the selected row (saved in the Review track)">
+      <span id="decBtns">
+        <button data-cmp="chew" class="okBtn" title="Chew: accept / add in Review, then next (Y)">✓ <kbd>Y</kbd></button>
+        <button data-cmp="not" class="noBtn" title="Not a chew: remove the nearest reviewed chew, then next (N)">✕ <kbd>N</kbd></button>
+        <button data-cmp="undo" title="Undo (⌘Z)">↶</button>
+      </span>
+      <span id="decStart" title="Start a review track to save verdicts">▶ <button data-start="union" title="from the video + audio models">Models</button><button data-start="labels" title="one reviewed chew per key press">Keys</button><button data-start="empty" title="empty track">Empty</button></span>
+      <span class="spacer"></span>
+      <button data-cmp="prev" title="Previous (K)">◀</button><button data-cmp="next" title="Next (J)">▶</button>
+      <button data-cmp="replay" title="Replay ±1 s (Space)">⟲</button>
+      <span id="decProg" class="mono small"></span>
+    </div>
+    <div class="card" id="methodsCard">
+      <h3>Methods <button class="qh" data-help="methods" title="What is this?">?</button></h3>
+      <div class="mrow"><label for="audioModel" title="audio chew detector">🎙 Audio</label><select id="audioModel" title="Audio method: drives the audio lane, Audio tab, Scores and review start"></select><span id="amF1" class="mono small" title="F1 vs key presses"></span></div>
+      <div class="mrow small"><label for="audio2" class="muted" title="compare with a second audio method (faint ticks)">⇄ compare</label><select id="audio2" title="Compare with a second audio method (faint ticks)"><option value="">none</option></select><span id="a2F1" class="mono small"></span></div>
+      <div class="mrow notAudio"><label for="videoMethod" title="video chew detector">🎥 Video</label><select id="videoMethod" title="Video method: drives the jaw lane, Video tab, Scores and review start"></select><span id="vmF1" class="mono small" title="F1 vs key presses"></span></div>
+    </div>
+    <div class="card reviewOnly" id="scoresCard">
+      <h3><span>Scores <button class="qh" data-help="scores" title="What is this?">?</button></span> <span class="muted small">vs <select id="refSel" title="reference"><option value="labels">key presses</option><option value="review">review</option></select>
+        ±<select id="tolSel" title="matching tolerance"><option>0.10</option><option selected>0.15</option><option>0.25</option></select> s</span></h3>
+      <table id="scoreTable" class="tbl"></table>
+      <div id="offsetNote" class="small muted"></div>
+      <div id="lagNote" style="margin-top:6px"></div>
+    </div>
+    <div class="card reviewOnly" id="reviewCard">
+      <h3><span>Review <button class="qh" data-help="review" title="What is this?">?</button></span> <span id="progress" class="muted small"></span></h3>
+      <div id="startReview">
+        <select id="baseSel" title="what the review track starts from">
+          <option value="union">Models (video + audio)</option>
+          <option value="video">Video chews</option>
+          <option value="audio">Audio chews</option>
+          <option value="labels">Key presses</option>
+          <option value="empty">Empty</option>
+        </select>
+        <label class="small" title="pre-accept chews another source confirms (merged start: video+audio agreements are always accepted)"><input id="autoAccept" type="checkbox" checked> pre-accept confirmed</label>
+        <button id="btnStart" class="primary" title="Start the review track">▶ Start review</button>
+      </div>
+      <div id="reviewTools" hidden>
+        <div id="selInfo" class="small mono">–</div>
+        <div class="btnrow">
+          <button data-act="accept" title="Accept, mark checked, go to the next in the Step-through set (Enter)">✓ Accept</button>
+          <button data-act="delete" title="Delete (Del)">✕ Delete</button>
+          <button data-act="add" title="Add chew at playhead (A)">＋ Add</button>
+          <button data-act="move" title="Move selected chew to the playhead (M)">⇥ Move</button>
+        </div>
+        <div class="btnrow">
+          <button data-act="snapA" title="Snap to nearest audio peak (S)">⇤ audio</button>
+          <button data-act="snapV" title="Snap to nearest video chew (V)">⇤ video</button>
+          <button data-act="snapL" title="Snap to nearest key press (K)">⇤ key</button>
+          <button data-act="loop" title="Loop ±0.75 s around selected (O)">⟲</button>
+        </div>
+        <div class="mrow small"><label for="stepSel" title="which chews N / Shift+N step through">Step through</label><select id="stepSel" title="Amber = only one model fired (pending). Green = both models agreed (accepted automatically, shown hollow until you press Enter on it).">
+          <option value="amber">🟠 amber: disagreed</option><option value="green">🟢 green: agreed, unchecked</option><option value="all">all unchecked</option></select></div>
+        <div class="btnrow">
+          <button data-act="prevPending" title="Previous in the Step-through set (Shift+N)">◀ prev</button>
+          <button data-act="nextPending" title="Next in the Step-through set (N)">next ▶</button>
+          <button data-act="nextMissed" title="Next gap: a key press or model fired with no reviewed chew near (G)">gap ▶</button>
+        </div>
+        <div class="btnrow">
+          <button data-act="undo" title="Undo (⌘Z)">↶</button>
+          <button data-act="redo" title="Redo (⇧⌘Z)">↷</button>
+          <button data-act="acceptAll" title="Mark every chew accepted (they stay unchecked: hollow green)">✓ all</button>
+          <button data-act="reset" title="Discard the review track (archived in reviews/history)">reset…</button>
+        </div>
+        <label class="small" title="Tick when this session is fully reviewed"><input id="doneChk" type="checkbox"> done</label>
+        <textarea id="notes" rows="2" placeholder="notes" title="Notes for this session"></textarea>
+        <div class="btnrow small">⤓ <a id="expCsv" href="#" title="all reviewed chews, video and wav time">CSV</a> · <a id="expTxt" href="#" title="Audacity labels in wav time, accepted chews only">Audacity</a></div>
+      </div>
+    </div>
+    <div class="card audioTabCard" id="hearCard">
+      <h3><span>🎧 Hear <button class="qh" data-help="hear" title="What is this?">?</button></span> <span><label class="small muted" title="turn the hear filter off when leaving the Audio tab"><input type="checkbox" id="hearOnlyAudio"> Audio only</label> <button id="hearAB" title="A = filtered / B = original (H)">A/B</button></span></h3>
+      <div class="btnrow" id="hearBtns">
+        <button data-hearmode="low" title="band-pass 30–250 Hz (live)">Rumble</button>
+        <button data-hearmode="crack" title="band-pass 1–8 kHz (live)">Crack</button>
+        <button data-hearmode="transient" title="short bursts that fall fast (dec / dom / w6)">Transients</button>
+        <button data-hearmode="bgsub" title="rumble minus its 2 s background (hL)">No background</button>
+      </div>
+    </div>
+    <div class="card cmpOnly cmpMain fold" id="pipeCard" data-fold="1">
+      <h3><span><span class="caret">▾</span>Pipeline <button class="qh" data-help="pipeline" title="What is this?">?</button></span></h3>
+      <div id="pipeBody"></div>
+    </div>
+    <div class="card audioTabCard cmpMain fold" id="cfCard" data-fold="1"><h3><span><span class="caret">▾</span>Filters <button class="qh" data-help="filters" title="What is this?">?</button></span></h3><div id="cfBody"></div></div>
+    <div class="card cmpOnly cmpMain fold" id="cmpSummary">
+      <h3><span><span class="caret">▾</span><span id="cmpTitle">Agreement</span> <button class="qh" data-help="summary" title="What is this?">?</button></span>
+        <span class="muted small">±<select id="cmpTol" title="matching tolerance"></select> s</span></h3>
+      <div id="cmpWarn" class="small" hidden></div>
+      <div id="cmpCounts" class="cmpCounts"></div>
+      <div id="cmpOffTxt" class="small"></div>
+      <canvas id="cmpHist" title="timing offsets of the matched pairs (key press − detection)"></canvas>
+      <canvas id="cmpStrip" title="agreement per 10 s (green ≥ 85 %, amber 65–85 %, red below) · click = jump"></canvas>
+    </div>
+    <div class="card cmpOnly cmpMain fold" id="cmpListCard">
+      <h3><span><span class="caret">▾</span>Disagreements <button class="qh" data-help="list" title="What is this?">?</button></span> <span class="small">
+        <select id="cmpFilter" title="which rows to list">
+          <option value="dis">Disagreements</option>
+          <option value="todo">To decide</option>
+          <option value="missed">Missed</option>
+          <option value="extra">Extra</option>
+          <option value="newmiss" title="key presses that lost their detection to a filter">Newly missed</option>
+          <option value="recheck" title="key presses the label analysis flags (weak off-rhythm, silent, non-chew sound, mistimed)">Re-check keys</option>
+          <option value="match">Matched</option>
+          <option value="all">All</option>
+        </select>
+        <button id="cmpPrev" title="Previous (K)">◀</button><button id="cmpNext" title="Next (J)">▶</button></span></h3>
+      <div id="cmpProgress" class="small"></div>
+      <div class="tblScroll cmpListBox"><table id="cmpList" class="tbl hover"></table></div>
+    </div>
+    <div class="card cmpOnly cmpMain fold" id="cmpSelCard">
+      <h3><span><span class="caret">▾</span>Selected <button class="qh" data-help="selected" title="What is this?">?</button></span></h3>
+      <div id="cmpSelHead" class="small"></div>
+      <canvas id="cmpSnip" title="±0.3 s: spectrogram (top) and waveform (bottom)"></canvas>
+      <table id="cmpFeatTbl" class="tbl small"></table>
+    </div>
+    <div class="card cmpOnly cmpMain fold" id="avgCard" data-fold="1">
+      <h3><span><span class="caret">▾</span>Average chew <button class="qh" data-help="avg" title="What is this?">?</button></span> <select id="avgFeat" class="small" title="feature"></select></h3>
+      <canvas id="avgCanvas" title="mean ±0.5 s around matched (green), missed (red), extra (orange)"></canvas>
+      <div id="avgNote" class="small muted"></div>
+    </div>
+    <div class="card fold notAudio" id="vizCard" data-fold="1">
+      <h3><span><span class="caret">▾</span>🎧 Visualizer <button class="qh" data-help="viz" title="What is this?">?</button></span></h3>
+      <div id="vizCardHome"></div>
+    </div>
+  </aside>
+</main>
+
+
+
+<div id="sessModal" class="modal" hidden>
+  <div class="modalBox wide">
+    <div class="modalHead"><h3>Sessions <button class="qh" data-help="sessions" title="What do the columns mean?">?</button></h3><input id="sessFilter" placeholder="filter (e.g. P3, rice, todo)"><button data-close>✕</button></div>
+    <div id="sessTabs" class="btnrow" style="margin:0 0 6px"><button data-sv="all" class="on">All sessions</button><button data-sv="lost" title="For each session: the chews that fall where the full-face model lost the face, and how many each tracker still finds">Face-lost coverage</button></div>
+    <div class="tblScroll"><table id="sessTable" class="tbl hover"></table></div>
+    <div id="sessLostNote" class="small muted" hidden style="margin-top:6px">“Key presses in lost stretches” = chews the annotator marked at moments when the full-face model had no face. The three right-hand columns are how many of those each detector finds within ±0.15 s. About a third would match by chance, so values near 33 % mean “no better than guessing”. – = the lower-face tracker has not been run on that session.</div>
+
+  </div>
+</div>
+
+<div id="annoModal" class="modal" hidden>
+  <div class="modalBox wide">
+    <div class="modalHead"><h3>Annotation data <span id="annoSid" class="muted small"></span></h3><span id="annoSum" class="small muted"></span><button data-close>✕</button></div>
+    <div id="annoTabs" class="btnrow" style="margin:0 0 6px"><button data-av="table" class="on">Formatted</button><button data-av="json" title="reviews/&lt;session&gt;.json as saved">JSON</button><button data-av="log" title="reviews/log/&lt;session&gt;__&lt;initials&gt;.jsonl: every change, by whom and when">Change log</button><button id="annoCopy" title="Copy what is shown">Copy</button></div>
+    <div class="tblScroll"><table id="annoTable" class="tbl"></table><pre id="annoPre" class="mono small" hidden style="margin:0;white-space:pre;user-select:text"></pre></div>
+  </div>
+</div>
+
+<div id="guideModal" class="modal" hidden>
+  <div class="modalBox">
+    <div class="modalHead"><h3 id="guideTitle">Timeline guide</h3><label class="small" id="guideAllWrap"><input id="guideAll" type="checkbox"> show everything</label><button id="guideToKeys">Keys…</button><button data-close>✕</button></div>
+    <div id="guideBody"></div>
+  </div>
+</div>
+
+<div id="helpModal" class="modal" hidden>
+  <div class="modalBox">
+    <div class="modalHead"><h3>Keys &amp; mouse</h3><button id="helpToGuide" title="Symbol guide for the timeline">Timeline symbols (?)</button><button data-close>✕</button></div>
+    <table class="tbl keys">
+      <tr><td colspan="2" class="keyHead">Everywhere</td></tr>
+      <tr><td>T</td><td>switch tab: Review → Audio ↔ Key press → Video ↔ Key press</td></tr>
+      <tr><td>B</td><td>hide / show the timeline (remembered per tab)</td></tr>
+      <tr><td>Space</td><td>play / pause (comparison tabs: replay the selected row's loop)</td></tr>
+      <tr><td>← / →</td><td>step one video frame (Shift: 1 s)</td></tr>
+      <tr><td>Z / Shift+Z</td><td>zoom in / out</td></tr>
+      <tr><td>1 2 3 4</td><td>speed 0.25 / 0.5 / 1 / 2</td></tr>
+      <tr><td>H</td><td>"hear it" A/B: switch between the filtered sound and the original (when a hear filter is on)</td></tr>
+      <tr><td>⌘Z / ⇧⌘Z</td><td>undo / redo (review edits and verdicts)</td></tr>
+      <tr><td>⌘S</td><td>save now (it also autosaves)</td></tr>
+      <tr><td>Esc</td><td>end the loop · close a dialog, menu or guide · leave a text field</td></tr>
+      <tr><td>?</td><td>this dialog</td></tr>
+      <tr><td colspan="2" class="keyHead">Review tab</td></tr>
+      <tr><td>N / Shift+N</td><td>next / previous chew in the <b>Step through</b> set: amber (one model only), green unchecked (both models), or all (seeks and loops around it)</td></tr>
+      <tr><td>, / .</td><td>previous / next reviewed chew</td></tr>
+      <tr><td>G</td><td>next gap: a label or model fired with no reviewed chew nearby</td></tr>
+      <tr><td>Enter or Y</td><td>accept selected and mark it checked by you, jump to the next</td></tr>
+      <tr><td>A</td><td>add chew at playhead</td></tr>
+      <tr><td>Del / Backspace / X</td><td>delete selected</td></tr>
+      <tr><td>M</td><td>move (replace) selected to playhead</td></tr>
+      <tr><td>[ / ]</td><td>nudge selected −/+ 10 ms (Shift: 50 ms)</td></tr>
+      <tr><td>S / V / K</td><td>snap selected to nearest audio peak / video chew / label</td></tr>
+      <tr><td>O</td><td>loop ±0.75 s around selected</td></tr>
+      <tr><td colspan="2" class="keyHead">Comparison tabs (Audio ↔ Key press, Video ↔ Key press); Review editing keys do nothing here</td></tr>
+      <tr><td>Y</td><td>it is a chew: accept the reviewed chew there (or add one) and go to the next undecided row</td></tr>
+      <tr><td>N</td><td><b>not a chew</b>: removes the one reviewed chew nearest the selected event (if within ±tolerance) and goes to the next undecided row</td></tr>
+      <tr><td>J / K</td><td>next / previous row of the Disagreements list (seeks and loops ±1 s around it)</td></tr>
+      <tr><td>O</td><td>loop the selected row again / stop the loop</td></tr>
+      <tr><td colspan="2" class="keyHead">Timeline mouse</td></tr>
+      <tr><td>wheel</td><td>zoom around the mouse · shift+wheel or trackpad sideways = pan</td></tr>
+      <tr><td>click</td><td>seek · in the comparison tabs a click on a marker or tick selects it and loops ±1 s</td></tr>
+      <tr><td>overview strip</td><td>click / drag = jump the view there</td></tr>
+      <tr><td>drag</td><td>drag on the timeline to move the playhead with the mouse (scrub); the video follows</td></tr>
+      <tr><td>Shift+drag on a lane</td><td>mark a stretch on the waveform, spectrogram, audio-model or jaw lane: the app finds that lane's peak inside it (white line) and puts a chew there. It <b>moves</b> the selected chew if that chew lies inside the stretch, otherwise it <b>adds</b> one. Jaw lane: the lowest point (jaw closed)</td></tr>
+      <tr><td>Review lane</td><td>drag a reviewed chew = move · double-click = add · shift+click a label / video / audio tick = copy it into Review</td></tr>
+      <tr><td>Tracks ▾</td><td>choose which lanes to show (per tab) · the bar's middle handle resizes · ▾ hides the timeline</td></tr>
+    </table>
+  </div>
+</div>
+
+<div id="viz">
+  <div class="vizHead"><b id="vizTitle">Contact mic: now 0:00.000</b><span class="spacer"></span><span id="vizHearTag" class="small" title="what you hear (H = A/B)">🎧 original</span> <button class="qh" data-help="viz" title="What is this?">?</button></div>
+  <canvas id="vizSpec" title="Spectrogram around the playhead (log frequency 20 Hz–8 kHz): past on the left, upcoming on the right of the white NOW line; click = jump there"></canvas>
+  <div class="vizRow"><canvas id="vizMeters" title="Live level per band of what you hear (dB)"></canvas><canvas id="vizScope" title="Oscilloscope: the last ~40 ms of what you hear"></canvas></div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

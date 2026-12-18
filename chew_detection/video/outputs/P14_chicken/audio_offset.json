@@ -1,0 +1,19 @@
+{
+ "xcorr_lag_s": 28.98,
+ "xcorr_z": 8.341967071360314,
+ "gcc_offset_s": 28.976,
+ "gcc_z": 8.978876426390075,
+ "reliable": true,
+ "offset_s": 29.0477,
+ "offset_decoded_audio_s": 28.976,
+ "audio_start_s": 0.071678,
+ "drift": {
+  "intercept_s": 28.976880978943406,
+  "drift_ppm": -4.589191498066496,
+  "n_windows": 7
+ },
+ "offset_auto_s": 29.047677999999998,
+ "sync": "corrected_audio",
+ "sync_note": "video-chew witness 28.94 (hit 0.52, z 9.4); local GCC 28.976 (z 9.5), env xcorr 28.98 (z 7.4)",
+ "tap": "tap_confirmed"
+}

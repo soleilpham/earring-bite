@@ -1,0 +1,22 @@
+pid   n     median_snr  frac_snr<0.5 (barely audible)  CNN F1
+P7    1657     0.56       42.6%                   0.57
+P3    1700     0.78       33.5%                   0.47
+P1    1434     0.85       22.9%                   0.62
+P12   4548     0.89       23.1%                   0.91
+P2    2121     0.94       25.5%                   0.64
+P9    1442     1.03       16.2%                   0.74
+P8    3011     1.06       13.1%                   0.81
+P5    1689     1.21       20.6%                   0.91
+P13   2085     1.23       12.9%                   0.87
+P10   1983     1.24       10.2%                   0.81
+P14   1523     1.27       16.7%                   0.67
+P6    2350     1.29       10.3%                   0.92
+P11   3369     1.45        7.1%                   0.96
+P4    1882     1.53        4.4%                   0.91
+corr(frac inaudible, CNN F1) = -0.77
+rice      median_snr 0.78  inaudible 28.5%
+beef      median_snr 0.87  inaudible 23.3%
+noodle    median_snr 0.93  inaudible 22.7%
+chicken   median_snr 0.97  inaudible 19.6%
+broccoli  median_snr 1.51  inaudible 6.5%
+cabbage   median_snr 1.71  inaudible 5.4%

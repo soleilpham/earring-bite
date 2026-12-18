@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": 1.77,
+ "xcorr_z": 5.049998220699057,
+ "gcc_offset_s": 1.765,
+ "gcc_z": 5.407405388790309,
+ "reliable": true,
+ "offset_s": 1.8179,
+ "offset_decoded_audio_s": 1.765,
+ "audio_start_s": 0.052857,
+ "drift": null,
+ "offset_auto_s": 1.8178569999999998,
+ "sync": "supported",
+ "sync_note": "round 3: both audio estimators agree (1.770/1.765 s, reliable); video chew train peaks at 1.84 (+0.85 s alias ties)",
+ "tap": "tap_confirmed"
+}

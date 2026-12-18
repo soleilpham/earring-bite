@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": -2.81,
+ "xcorr_z": 3.3184784450860945,
+ "gcc_offset_s": -11.681,
+ "gcc_z": 4.334827434027579,
+ "reliable": false,
+ "offset_s": 0.0617,
+ "offset_decoded_audio_s": -2.81,
+ "audio_start_s": 0.0,
+ "drift": null,
+ "offset_auto_s": -2.81,
+ "sync": "corrected_tap",
+ "sync_note": "video recovered 2026-12-01 with untrunc (original truncated, no moov; covers wav 0-137 s only). Taps at video 1.78/2.35/3.11 s fit +0.0617 (residuals <=22 ms); local GCC +0.005 agrees; label-free DSP-burst vs video-chew scan peaks at +0.13 (burst-before-trough convention); labels F1 0.868 vs <=0.48 for the whole-file xcorr/GCC candidates (-2.81 / -11.68).",
+ "tap": "tap_corrected"
+}

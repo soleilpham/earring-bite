@@ -1,0 +1,280 @@
+"""Chew annotation app v2: video + synced audio; the video chew detector's chews are checked against
+the key presses, disagreements are flagged, and a human corrects the CHEWS.
+
+Read-only inputs: data/raw_data/Study_data_P#/P#_<food>{_video.mov,.wav,.txt},
+                  chew_detection/video/outputs/<sid>/{chews.csv,bouts.csv,signals.csv,audio_offset.json}
+Written:          annotation_app/v2/annotations/<sid>/<INITIALS>.json   one file per annotator: corrected
+                                                                        chews + decisions (nobody else writes it)
+                  annotation_app/v2/annotations/export/<sid>_<INITIALS>_chews.csv
+                  annotation_app/v2/annotations/merged/<sid>.json        only on request (merge.py)
+                  annotation_app/v2/annotations/_settings.json          flag sensitivity
+
+Run: ../../.venv/bin/python server.py [--port 8770]  ->  http://127.0.0.1:8770
+"""
+import argparse, glob, json, os, re, threading, time, uuid
+
+import numpy as np
+from flask import Flask, abort, jsonify, request, send_file
+
+import core
+import merge as merge_mod
+
+HERE = core.HERE
+ANN = os.path.join(HERE, "annotations")
+EXPORT = os.path.join(ANN, "export")
+SETTINGS = os.path.join(ANN, "_settings.json")
+FORMAT = "v2-chews"
+WHO_RE = re.compile(r"^[A-Z]{2,4}$")
+os.makedirs(EXPORT, exist_ok=True)
+
+app = Flask(__name__, static_folder=os.path.join(HERE, "static"), static_url_path="/static")
+_lock = threading.Lock()
+
+
+@app.errorhandler(Exception)
+def _err(e):
+    from werkzeug.exceptions import HTTPException
+    code = e.code if isinstance(e, HTTPException) else 500
+    if code == 500:
+        import traceback; traceback.print_exc()
+    if not request.path.startswith("/api/"):
+        return e if isinstance(e, HTTPException) else ("server error", 500)
+    return jsonify(ok=False, error=getattr(e, "description", None) or str(e)), code
+
+
+# ----------------------------------------------------------------------------- storage
+def _atomic_write(path, text):
+    tmp = f"{path}.{uuid.uuid4().hex[:8]}.tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def settings():
+    s = dict(core.DEFAULTS)
+    if os.path.exists(SETTINGS):
+        try:
+            s.update({k: float(v) for k, v in json.load(open(SETTINGS)).items() if k in s})
+        except (ValueError, OSError, AttributeError):
+            pass
+    return s
+
+
+def _sid(sid):
+    if sid not in core.sessions():
+        abort(404, f"unknown session {sid}")
+    return sid
+
+
+def _who(w, required=False):
+    w = (w or "").strip().upper()
+    if WHO_RE.fullmatch(w):
+        return w
+    if required:
+        abort(400, "initials required (2-4 letters)")
+    return None
+
+
+def ann_path(sid, who):
+    return os.path.join(ANN, sid, f"{who}.json")
+
+
+def annotators(sid):
+    return sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(ANN, sid, "*.json"))
+                  if WHO_RE.fullmatch(os.path.basename(p)[:-5]))
+
+
+def load_ann(sid, who):
+    """This annotator's saved correction, or None. Files of another format or unreadable files are
+    ignored (never read as someone's work)."""
+    if not who:
+        return None
+    p = ann_path(sid, who)
+    if not os.path.exists(p):
+        return None
+    try:
+        a = json.load(open(p))
+    except (ValueError, OSError):
+        return None
+    if not isinstance(a, dict) or a.get("format") != FORMAT or not isinstance(a.get("chews"), list):
+        return None
+    return a
+
+
+def flags_for(sid):
+    d = core.session_data(sid)
+    st = settings()
+    return core.compute_flags(d["keys"], d["chews"], d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"])
+
+
+def _progress(items, a):
+    dec = (a or {}).get("decisions", {})
+    return sum(1 for it in items if it["id"] not in dec)
+
+
+def summary(sid, who):
+    """Session row for annotator `who` (stats on their corrected chews; original chews if none),
+    plus everybody's progress on this session."""
+    d = core.session_data(sid)
+    _, items = flags_for(sid)
+    a = load_ann(sid, who)
+    left = _progress(items, a)
+    chews = [c["t"] for c in a["chews"]] if a else d["chews"]
+    ag, lags = core.agreement(d["keys"], chews, d["span"])
+    people = []
+    for w in annotators(sid):
+        aw = load_ann(sid, w)
+        if aw:
+            lw = _progress(items, aw)
+            people.append(dict(who=w, left=lw, total=len(items), done=lw == 0))
+    return dict(sid=sid, pid=sid.split("_")[0], total=len(items), left=left, done=left == 0, started=bool(a),
+                warning=d["warning"], annotators=people,
+                n_chews_orig=int(np.sum((d["chews"] >= d["span"][0]) & (d["chews"] <= d["span"][1]))),
+                **ag), lags
+
+
+# ----------------------------------------------------------------------------- pages / api
+@app.get("/")
+def index():
+    return send_file(os.path.join(HERE, "static", "index.html"))
+
+
+@app.get("/api/sessions")
+def api_sessions():
+    who = _who(request.args.get("who"))
+    out = [summary(s, who)[0] for s in core.sessions()]
+    out.sort(key=lambda r: (-r["left"], r["sid"]))
+    return jsonify(out)
+
+
+@app.get("/api/overview")
+def api_overview():
+    """Per-session key-vs-video agreement on the corrected chews, grouped by participant."""
+    who = _who(request.args.get("who"))
+    groups = {}
+    for sid in core.sessions():
+        row, lags = summary(sid, who)
+        g = groups.setdefault(row["pid"], dict(pid=row["pid"], sessions=[], lags=[]))
+        g["sessions"].append(row); g["lags"].extend(lags.tolist())
+    out = []
+    for pid, g in groups.items():
+        rows, lags = g["sessions"], np.array(g["lags"])
+        nk, nc, m = (sum(r[k] for r in rows) for k in ("n_keys", "n_chews", "matched"))
+        med = float(np.median(lags)) if len(lags) else 0.0
+        out.append(dict(pid=pid, sessions=rows, n_keys=nk, n_chews=nc, matched=m,
+                        n_chews_orig=sum(r["n_chews_orig"] for r in rows),
+                        f1=round(2 * m / (nk + nc), 4) if nk + nc else 0.0,
+                        median_lag_ms=round(med * 1000, 1),
+                        sd_ms=round(float(np.std(lags, ddof=1)) * 1000, 1) if len(lags) > 1 else 0.0,
+                        total=sum(r["total"] for r in rows), left=sum(r["left"] for r in rows),
+                        done=sum(r["done"] for r in rows)))
+    out.sort(key=lambda g: int(g["pid"][1:]))
+    return jsonify(out)
+
+
+@app.get("/api/settings")
+def get_settings():
+    return jsonify(settings())
+
+
+@app.put("/api/settings")
+def put_settings():
+    body = request.get_json(force=True) or {}
+    s = settings()
+    for k in s:
+        if k in body:
+            v = float(body[k])
+            if not (0 <= v <= 1000):
+                abort(400, f"bad {k}")
+            s[k] = v
+    with _lock:
+        _atomic_write(SETTINGS, json.dumps(s, indent=1))
+    return jsonify(s)
+
+
+@app.get("/api/session/<sid>")
+def api_session(sid):
+    _sid(sid)
+    d = core.session_data(sid)
+    stats, items = flags_for(sid)
+    who = _who(request.args.get("who"))
+    a = load_ann(sid, who)
+    return jsonify(dict(
+        sid=sid, offset=d["offset"], sync=d["sync"], warning=d["warning"], span=d["span"],
+        video_end=d["video_end"], keys=d["keys"].tolist(),
+        chews=[dict(id=f"o{i}", t=float(t)) for i, t in enumerate(d["chews"])],
+        jaw=core.jaw_data(sid), stats=stats, items=items, settings=settings(),
+        annotation=a, who=who, annotators=summary(sid, who)[0]["annotators"], match_tol=core.MATCH_TOL, chew_shift=core.CHEW_SHIFT))
+
+
+@app.put("/api/annotation/<sid>")
+def put_annotation(sid):
+    _sid(sid)
+    body = request.get_json(force=True)
+    if not isinstance(body, dict) or not isinstance(body.get("chews"), list) or not isinstance(body.get("decisions"), dict):
+        abort(400, "bad body")
+    who = _who(body.get("by"), required=True)
+    chews = []
+    for c in body["chews"]:
+        t = float(c["t"])
+        if not (-1e4 < t < 1e5):
+            abort(400, "bad chew time")
+        e = dict(id=str(c["id"]), t=round(t, 5))
+        if c.get("by"):
+            e["by"] = _who(c["by"]) or who
+        chews.append(e)
+    chews.sort(key=lambda c: c["t"])
+    p = ann_path(sid, who)
+    with _lock:
+        cur = load_ann(sid, who)
+        if cur and body.get("rev") != cur.get("rev"):
+            return jsonify(ok=False, error="changed in another tab: reload the page", rev=cur.get("rev")), 409
+        out = dict(format=FORMAT, sid=sid, by=who, rev=uuid.uuid4().hex[:12],
+                   created=(cur or {}).get("created") or time.strftime("%Y-%m-%dT%H:%M:%S"),
+                   updated=time.strftime("%Y-%m-%dT%H:%M:%S"), clock="video time (s)",
+                   source="chew_detection/video/outputs/%s/chews.csv" % sid, settings=settings(),
+                   chews=chews, decisions=body["decisions"])
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        _atomic_write(p, json.dumps(out, indent=1))
+    return jsonify(ok=True, rev=out["rev"], summary=summary(sid, who)[0])
+
+
+@app.post("/api/export/<sid>")
+def api_export(sid):
+    _sid(sid)
+    who = _who(request.args.get("who"), required=True)
+    a = load_ann(sid, who)
+    chews = a["chews"] if a else [dict(id=f"o{i}", t=float(t)) for i, t in enumerate(core.session_data(sid)["chews"])]
+    txt = core.chews_csv(sid, chews)
+    p = os.path.join(EXPORT, f"{sid}_{who}_chews.csv")
+    with _lock:
+        _atomic_write(p, txt)
+    return jsonify(ok=True, path=os.path.relpath(p, core.ROOT), n=txt.count("\n") - 1)
+
+
+@app.post("/api/merge/<sid>")
+def api_merge(sid):
+    _sid(sid)
+    with _lock:
+        m = merge_mod.merge(sid, write=True)
+    return jsonify(ok=True, path=os.path.relpath(merge_mod.merged_path(sid), core.ROOT),
+                   annotators=m["annotators"], n_agree=len(m["agreed"]), n_conflicts=len(m["conflicts"]))
+
+
+@app.get("/media/video/<sid>")
+def media_video(sid):
+    return send_file(core.sessions()[_sid(sid)]["video"], mimetype="video/mp4", conditional=True)
+
+
+@app.get("/media/audio/<sid>")
+def media_audio(sid):
+    return send_file(core.sessions()[_sid(sid)]["wav"], mimetype="audio/wav", conditional=True)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8770)
+    ap.add_argument("--host", default="127.0.0.1")
+    a = ap.parse_args()
+    print(f"chew annotation v2 -> http://{a.host}:{a.port}  ({len(core.sessions())} sessions)")
+    app.run(host=a.host, port=a.port, threaded=True, debug=False)

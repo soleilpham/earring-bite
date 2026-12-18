@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": 5.92,
+ "xcorr_z": 3.375683270462006,
+ "gcc_offset_s": 1.672,
+ "gcc_z": 8.711915608255078,
+ "reliable": false,
+ "offset_s": 1.7382,
+ "offset_decoded_audio_s": 5.92,
+ "audio_start_s": 0.066417,
+ "drift": null,
+ "offset_auto_s": 5.986417,
+ "sync": "corrected_audio",
+ "sync_note": "3 audio methods agree (gcc/hist/windowed, 12 windows z>5); orig z 3.4",
+ "tap": "tap_confirmed"
+}

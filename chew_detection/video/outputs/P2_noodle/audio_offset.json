@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": 0.45,
+ "xcorr_z": 3.6132494459960354,
+ "gcc_offset_s": -1.215,
+ "gcc_z": 4.095164884552556,
+ "reliable": false,
+ "offset_s": 0.5259,
+ "offset_decoded_audio_s": 0.45,
+ "audio_start_s": 0.07585,
+ "drift": null,
+ "offset_auto_s": 0.52585,
+ "sync": "supported",
+ "sync_note": "local GCC + envelope peaks agree with orig",
+ "tap": "tap_confirmed"
+}

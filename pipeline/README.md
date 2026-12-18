@@ -17,7 +17,7 @@ others. Every stage has its own `README.md` with the step-by-step detail.
 
 ```mermaid
 flowchart TD
-    subgraph RAW["data/Study_data_P#/"]
+    subgraph RAW["data/raw_data/Study_data_P#/"]
         AL["activity_log.txt<br/><i>free text, typed on a phone</i>"]
         SENS["Earring*_data.txt<br/><i>both earrings, 50 Hz</i>"]
         WAV["P#_&lt;food&gt;.wav<br/><i>contact mic</i>"]
@@ -45,7 +45,7 @@ flowchart TD
         LAB["label<br/><i>0 / 1 / 2</i>"]
     end
 
-    subgraph OUT["processed_outputs/"]
+    subgraph OUT["data/processed_data/"]
         DS1["session_dataset_v2/<br/><i>continuous, per food bout</i>"]
         DS2["eating_or_not_windows_v2/<br/><i>windowed, whole meal session</i>"]
         DS3["outside_windows_v2/<br/><i>windowed, post-session tail</i>"]
@@ -119,7 +119,7 @@ builds one continuous dataset and two windowed ones.
 ```bash
 # 0. clean and validate the logs
 python -m pipeline.stage0_clean.main
-#    -> now EDIT processed_outputs/Study_data_P#/stage_0/P#_clean_activity_log_edit.txt
+#    -> now EDIT data/processed_data/Study_data_P#/stage_0/P#_clean_activity_log_edit.txt
 #       (pull `end outside` back; label post-session meals as start/end pairs)
 
 # 1. label the rows and give them wall-clock time
@@ -127,7 +127,7 @@ python -m pipeline.stage1_resample.main
 python -m pipeline.stage1_resample.main --filter      # + the 4 PPG filter columns
 
 # 1.5 MANUAL: align audio to the right earring in the /get-tap-data web UI
-#     -> web/tap_annotations.json
+#     -> web_app/tap_annotations.json
 
 # 2. align the chews and build the datasets (one window size per run)
 python -m pipeline.stage2_dataset.main --window-s 4
@@ -135,29 +135,37 @@ python -m pipeline.stage2_dataset.main --datasets outside --window-s 16 --max-gb
 ```
 
 Every command takes participant numbers (`3`, `Study_data_P3`) to limit the run,
-and omitting them processes every session under `data/`.
+and omitting them processes every session under `data/raw_data/`. Inputs are
+read from `data/raw_data/Study_data_P#/`; every output goes to `data/processed_data/`
+(both set in `pipeline/config.py:paths`). Stage 2 reads the tap offsets from
+`web_app/tap_annotations.json` (`config.stage2.tap_annotations`).
 
 ## Output layout
 
 ```
-processed_outputs/
+data/processed_data/
 ├── Study_data_P#/
 │   ├── stage_0/
 │   │   ├── P#_clean_activity_log.txt              # generated every run
 │   │   └── P#_clean_activity_log_edit.txt         # hand-edited, never overwritten
-│   └── stage_1/
-│       ├── P#_<device>_data_and_log.txt           # in-meal, labelled
-│       ├── P#_<device>_resampled.txt              # in-meal, wall-clock
-│       ├── P#_<device>_outside_data.txt           # tail, labelled
-│       ├── P#_<device>_outside_resampled.txt      # tail, wall-clock
-│       └── *_with_filter.txt                      # --filter only
+│   ├── stage_1/
+│   │   ├── P#_<device>_data_and_log.txt           # in-meal, labelled
+│   │   ├── P#_<device>_resampled.txt              # in-meal, wall-clock
+│   │   ├── P#_<device>_outside_data.txt           # tail, labelled
+│   │   ├── P#_<device>_outside_resampled.txt      # tail, wall-clock
+│   │   └── *_with_filter.txt                      # --filter only
+│   └── stage_2/                                   # legacy per-device txt (not written by the current stage 2)
 │
 ├── session_dataset_v2/            # continuous, one entry per (participant, food)
 ├── eating_or_not_windows_v2/      # windowed, one dir per window size
-│   └── w4s1/  Study_data_P#.npz + manifest.json
+│   └── w<L>s1{,_left,_right}/  Study_data_P#.npz + manifest.json
 └── outside_windows_v2/            # windowed, one dir per window size
-    └── w4s1/  Study_data_P#__outside.npz + manifest.json
+    └── w<L>s1{,_left,_right}/  Study_data_P#__outside.npz + manifest.json
 ```
+
+Only `w12s1_left` / `w12s1_right` (what `eating_detection/` consumes) are kept in
+`data/processed_data/`; the other window sizes from earlier runs, and the retired
+`eating_or_not_dataset_v2/` / `outside_dataset_v2/`, are in `data/archived/`.
 
 ## What the data looks like
 

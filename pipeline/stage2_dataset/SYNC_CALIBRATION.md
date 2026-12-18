@@ -17,7 +17,7 @@ audio (chew ground truth) --[3 calibration taps]--> RIGHT earring --[heartbeat]-
 
 - **Quality gate:** tap amplitude / background jerk (NOT the residual, which is bounded by the tolerance and so proves nothing) ≥ 10 (confirmed taps score 69-293; background jerk ~0.07)
 
-- **Original pipeline:** used audio_offset_s set BY EYE in web/get-tap-data.html; tap_times_s was stored but never used numerically
+- **Original pipeline:** used audio_offset_s set BY EYE in web_app/templates/get_tap_data.html; tap_times_s was stored but never used numerically
 
 - **Why not simple peak-picking:** the calibration taps are a median 544ms apart and the chew annotations have a pooled median inter-chew interval of 683ms (IQR 597-768ms), so 3 chews mimic 3 taps; picking the 3 strongest peaks locks onto chewing when taps are soft
 

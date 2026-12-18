@@ -20,8 +20,11 @@ _PROJECT_ROOT = os.path.abspath(os.path.join(_PIPELINE_DIR, ".."))
 
 paths = SimpleNamespace(
     project = _PROJECT_ROOT,
-    data    = os.path.join(_PROJECT_ROOT, "data"),
-    outputs = os.path.join(_PROJECT_ROOT, "processed_outputs"),
+    # data/raw_data/Study_data_P#/ -- the study recordings (read-only input).
+    data    = os.path.join(_PROJECT_ROOT, "data", "raw_data"),
+    # data/processed_data/ -- every pipeline output: Study_data_P#/stage_N/ and
+    # the session / windowed datasets.
+    outputs = os.path.join(_PROJECT_ROOT, "data", "processed_data"),
     # Per-session output subdirectories, one per stage.
     stage_0 = "stage_0",
     stage_1 = "stage_1",
@@ -132,9 +135,9 @@ stage1 = SimpleNamespace(
 
 # ── stage 2: align + build datasets ──────────────────────────────────────────
 # tap_annotations.json holds the manually-verified audio<->sensor offsets. The
-# web app writes it at web/tap_annotations.json (web/routes/api_taps.py).
+# web app writes it at web_app/tap_annotations.json (web_app/routes/api_taps.py).
 stage2 = SimpleNamespace(
-    tap_annotations = os.path.join(_PROJECT_ROOT, "web", "tap_annotations.json"),
+    tap_annotations = os.path.join(_PROJECT_ROOT, "web_app", "tap_annotations.json"),
 
     # The 50 Hz analysis grid every builder places both earrings on.
     fs = 50,
@@ -247,12 +250,12 @@ def session_name(number: int) -> str:
 
 
 def session_data_dir(number: int) -> str:
-    """The raw study recordings for one participant, under data/."""
+    """The raw study recordings for one participant, under data/raw_data/."""
     return os.path.join(paths.data, session_name(number))
 
 
 def session_out_dir(number: int, stage: str) -> str:
-    """processed_outputs/Study_data_P#/stage_N/ for `stage` in stage_0/1/2."""
+    """data/processed_data/Study_data_P#/stage_N/ for `stage` in stage_0/1/2."""
     return os.path.join(paths.outputs, session_name(number), stage)
 
 
@@ -282,7 +285,7 @@ def get_sessions(filters: list[str] | None = None) -> list[tuple[str, int]]:
 
 
 def get_processed_sessions(root: str | None = None) -> list[int]:
-    """Participant numbers that have a processed_outputs/ directory."""
+    """Participant numbers that have a data/processed_data/Study_data_P#/ directory."""
     root = root or paths.outputs
     if not os.path.isdir(root):
         return []

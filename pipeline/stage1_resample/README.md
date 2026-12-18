@@ -5,7 +5,7 @@ stage-0 log, then given wall-clock timestamps derived from the earring's own
 clock.
 
 ```
-data/Study_data_P#/Earring*_data.txt  ─┐
+data/raw_data/Study_data_P#/Earring*_data.txt  ─┐
 stage_0/P#_clean_activity_log_edit.txt ┴─► combine  ─►  resample  ─► [filter]
 ```
 
@@ -141,7 +141,7 @@ python -m pipeline.stage1_resample.add_filter 3 5 --family outside
 ## Output
 
 ```
-processed_outputs/Study_data_P#/stage_1/
+data/processed_data/Study_data_P#/stage_1/
 ├── P#_<device>_data_and_log.txt                     # in-meal, labelled
 ├── P#_<device>_resampled.txt                        # in-meal, wall-clock
 ├── P#_<device>_outside_data.txt                     # tail, labelled

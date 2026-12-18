@@ -1,8 +1,8 @@
 """
 Stage 0 — clean the activity log.
 
-Reads the raw study recordings under `data/Study_data_P#/` and produces, in
-`processed_outputs/Study_data_P#/stage_0/`:
+Reads the raw study recordings under `data/raw_data/Study_data_P#/` and produces, in
+`data/processed_data/Study_data_P#/stage_0/`:
 
   P#_clean_activity_log.txt       The session itself: every food normalised to
                                   "<action> <food>" and validated as exactly one

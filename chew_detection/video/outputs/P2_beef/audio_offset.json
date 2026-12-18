@@ -1,0 +1,19 @@
+{
+ "xcorr_lag_s": 1.05,
+ "xcorr_z": 4.20785763225171,
+ "gcc_offset_s": 1.052,
+ "gcc_z": 9.162920513628526,
+ "reliable": true,
+ "offset_s": 1.1213,
+ "offset_decoded_audio_s": 1.052,
+ "audio_start_s": 0.068707,
+ "drift": {
+  "intercept_s": 1.0529544897043799,
+  "drift_ppm": -1.6582112697619649,
+  "n_windows": 16
+ },
+ "offset_auto_s": 1.1207070000000001,
+ "sync": "confirmed",
+ "sync_note": "",
+ "tap": "tap_confirmed"
+}

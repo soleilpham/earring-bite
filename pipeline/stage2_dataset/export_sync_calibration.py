@@ -7,7 +7,7 @@ actually applied. Re-run this after any rebuild.
 
     python -m pipeline.stage2_dataset.export_sync_calibration
 
-Reads `processed_outputs/session_dataset_v2/manifest.json` by default; set
+Reads `data/processed_data/session_dataset_v2/manifest.json` by default; set
 `SESSION_DATASET` to point at another build.
 """
 from __future__ import annotations
@@ -134,7 +134,7 @@ def build(ds_dir: str):
                                "bounded by the tolerance and so proves nothing)",
                 quality_threshold=TAP_SNR_MIN,
                 reference_values="confirmed taps score 69-293; background jerk ~0.07",
-                original_pipeline="used audio_offset_s set BY EYE in web/get-tap-data.html; "
+                original_pipeline="used audio_offset_s set BY EYE in web_app/templates/get_tap_data.html; "
                                   "tap_times_s was stored but never used numerically",
                 limits="the 3 taps span ~1.4s at the recording start, so an OFFSET is "
                        "identifiable but not clock RATE; over 5 min a typical crystal "

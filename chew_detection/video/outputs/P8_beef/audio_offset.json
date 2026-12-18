@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": 1.01,
+ "xcorr_z": 3.9505175047655627,
+ "gcc_offset_s": -7.183,
+ "gcc_z": 4.16600106360093,
+ "reliable": false,
+ "offset_s": 1.0816,
+ "offset_decoded_audio_s": 1.01,
+ "audio_start_s": 0.071565,
+ "drift": null,
+ "offset_auto_s": 1.081565,
+ "sync": "supported",
+ "sync_note": "round 5: tap fit +0.752 was a one-slap alias (ratio 1.01, >=4 slaps); DSP chew train vs video troughs peaks at the env-xcorr auto value (hit 0.37 vs 0.10 at 0.752); labels F1 0.86 at 1.08 vs 0.30 at 0.752",
+ "tap": "tap_unusable"
+}

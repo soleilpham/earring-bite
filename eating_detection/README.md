@@ -12,7 +12,7 @@ Binary eating detection from the earring: ear-agnostic rows, two ExtraTrees over
 Leave-one-food-out (`train_v5_lofo.py`): see `reference/lofo_w12.json`.
 Full report: web app → **/eating-final**.
 
-Code copied byte-for-byte from `eating_or_not_final/` (now in `delete/`). Only the
+Code copied byte-for-byte from `eating_or_not_final/` (retired; no longer in the repo). Only the
 files the final model needs are here; the rest of that package's experiments are
 summarised in the web reports.
 
@@ -26,9 +26,11 @@ train_v5.py          LOSO + daily wear, sensor-split fusion, threshold/weight sw
 train_v5_lofo.py     leave-one-food-out at the released weight/threshold
 summarize_final.py   operating points, curve, single-sensor, disagreement -> final_model.json
 train_ear_agnostic.py, train_v4.py, crossval_windows.py, eon/   helpers imported by the above
+train_final.py       refit the released recipe on all participants -> results/eating_model_final.joblib
+predict_eating.py    score a recording's feature files with that model
 cache/               the exact w12 caches the reference run used (in-meal + daily wear)
 reference/           the stored outputs of that run (compare re-runs against these)
-results/             empty; re-runs write here
+results/             re-runs write here (holds eating_model_final.joblib once train_final.py has run)
 ```
 
 ## Reproduce
@@ -39,8 +41,8 @@ ExtraTrees uses `random_state=0`; results are deterministic.
 ```bash
 cd eating_detection
 PY=../.venv/bin/python
-W=../processed_outputs/eating_or_not_windows_v2
-O=../processed_outputs/outside_windows_v2
+W=../data/processed_data/eating_or_not_windows_v2
+O=../data/processed_data/outside_windows_v2
 
 # 1. caches (optional: cache/ already holds them)
 $PY build_cache_v2.py --windows $W/w12s1_left  --out cache/v2b_meal_w12_left.npz
@@ -70,14 +72,32 @@ probabilities file alone.
 `reference/v5_w12_v2b_bil_probs.npz` **bit for bit**: all 8 arrays
 (`key, y, n_ears, p_acc, p_ppg, w_acc, w_ppg, w_key`; 40,086 in-meal and 251,504
 daily-wear windows) are `np.array_equal`. The cache rebuild from
-`processed_outputs/` was not re-run.
+`data/processed_data/` was not re-run.
 
 ## Dead-code removal (2026-09-23)
 
 Every definition not reachable from the five entry scripts was removed (e.g. the
 old session loader, split and smoothing code in `eon/`, and the `main()`s of the
-helper modules); originals are in `delete/pre_prune_2026-09-23/`. Check: the pruned
+helper modules); the pre-prune originals were in `delete/` and are no longer in the repo. Check: the pruned
 `build_cache_v2.py` / `build_cache_v3.py`, run on P10's windows from
-`processed_outputs/`, produce features identical to the pre-prune code **and** to
+`data/processed_data/`, produce features identical to the pre-prune code **and** to
 P10's rows of the reference run's `cache/` (all arrays `np.array_equal`).
 `train_v5.py`, `train_v5_lofo.py` and `summarize_final.py` were not modified.
+
+## Deployable model (2026-11-22)
+
+`train_final.py` refits the released recipe (v2b + bilateral, 200-tree ExtraTrees per
+sensor, w = 0.65, threshold = 0.41) on **all 12 participants** from `cache/` and saves
+`results/eating_model_final.joblib` (66 MB, ~2.5 min). The LOSO numbers above are the
+estimate of how it does on a new person; the all-participant fit itself has no held-out score.
+
+`predict_eating.py` scores `build_cache_v2.py` feature files (one or both earrings, plus the
+optional `build_cache_v3.py` bilateral file) and writes one row per 12 s window
+(`p_acc, p_ppg, p_eating, eating`). Pass a whole recording: features are z-scored within it.
+
+```bash
+$PY train_final.py
+$PY predict_eating.py --left cache/v2b_out_w12_left/P5_outside_features.npz \
+    --right cache/v2b_out_w12_right/P5_outside_features.npz \
+    --bilateral cache/v3_out_w12/P5_outside_features.npz --out p5.csv   # 3.4% windows eating
+```

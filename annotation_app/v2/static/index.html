@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chew annotation v2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <select id="session" title="Session (flags left / total)"></select>
+  <div id="hstats" title=""></div>
+  <span id="warn" class="warn" hidden></span>
+  <span class="grow"></span>
+  <button id="bAll" title="Key vs video for every participant">All participants</button>
+  <button id="bWho" title="Your initials (click to change)">––</button>
+</header>
+
+<main>
+  <section id="player">
+    <div id="videoBox"><video id="vid" playsinline preload="auto"></video></div>
+    <div id="transport">
+      <button id="btnPlay" title="Play / pause (Space)">▶</button>
+      <span id="time">0:00.00</span>
+      <div class="seg" id="rate" title="Playback speed (1 2 3)">
+        <button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button>
+      </div>
+      <span class="grow"></span>
+      <div class="seg" id="audioSrc" title="What you hear">
+        <button data-v="video">Video</button><button data-v="earring" class="on">Earring</button><button data-v="both">Both</button>
+      </div>
+      <input id="vol" type="range" min="0" max="8" step="0.5" value="2" title="Earring volume">
+    </div>
+    <canvas id="tl"></canvas>
+    <div id="legend"><span><i class="lw"></i>jaw wave</span><span><i class="lc"></i>video chew</span><span><i class="lk"></i>key press</span><span><i class="lf"></i>flag</span>
+      <span class="grow"></span><span class="hint">double-click wave = add chew · drag dot = move · wheel = zoom</span></div>
+  </section>
+
+  <aside id="panel">
+    <div id="count"><span id="cur">–</span><small> / <span id="tot">–</span></small><span id="left"></span></div>
+    <div id="what">&nbsp;</div>
+    <div id="state">&nbsp;</div>
+
+    <div class="actions">
+      <button id="bAccept"><b>A</b>Accept chew</button>
+      <button id="bSnap"><b>S</b><span>Snap chew to key</span></button>
+      <button id="bDelete"><b>D</b>Delete chew</button>
+      <button id="bInsert"><b>I</b>Add chew at playhead</button>
+    </div>
+    <div id="needWho" class="needWho" hidden>Enter your initials to edit</div>
+    <div class="nav">
+      <button id="bPrev" title="Previous flag">[←] Prev</button>
+      <button id="bNext" title="Next flag">Next [→]</button>
+    </div>
+    <div class="nav small">
+      <button id="bUndo" title="Undo">↶ Undo [Z]</button>
+      <button id="bLoop" title="Click: loop on/off · L: set start, L again: set end · drag the shaded edges to adjust">⟲ Loop [L]</button>
+    </div>
+
+    <div class="spacer"></div>
+    <div id="done" hidden>✓ All flags in this session are checked</div>
+    <div class="foot">
+      <span id="save" title="Save status">saved</span>
+      <span class="grow"></span>
+      <button id="bExport" title="Write the corrected chews as CSV (same columns as chews.csv)">Export</button>
+      <button id="bSettings" class="icon" title="Settings">⚙</button>
+      <button id="bHelp" class="icon" title="Keys and help">?</button>
+    </div>
+  </aside>
+</main>
+
+<div id="pop" class="pop" hidden></div>
+
+<div id="overview" class="modal" hidden>
+  <div class="sheet">
+    <div class="sheetHead"><h2>Key presses vs video chews</h2><span class="muted" id="ovNote"></span><span class="grow"></span><button id="ovClose">Close [Esc]</button></div>
+    <div id="ovChart"></div>
+    <div id="ovTable"></div>
+  </div>
+</div>
+
+<div id="whoModal" class="modal" hidden>
+  <form class="sheet small" id="whoForm">
+    <h2>Your initials</h2>
+    <p class="muted">Every edit is saved with your initials.</p>
+    <input id="whoInput" maxlength="4" autocomplete="off" placeholder="e.g. AB" pattern="[A-Za-z]{2,4}">
+    <div class="row"><span id="whoErr" class="err"></span><span class="grow"></span><button type="button" id="whoCancel">Later</button><button type="submit" class="on">Start</button></div>
+  </form>
+</div>
+
+<template id="helpTpl">
+  <h3>Keys</h3>
+  <table>
+    <tr><td><kbd>Space</kbd></td><td>play / pause</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>previous · next flag</td></tr>
+    <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>1 frame back · forward (<kbd>Shift</kbd> 0.1 s)</td></tr>
+    <tr><td><kbd>A</kbd></td><td>accept — the video chew is right as it is</td></tr>
+    <tr><td><kbd>S</kbd></td><td>snap the chew to the key press (or add one there)</td></tr>
+    <tr><td><kbd>D</kbd></td><td>delete the chew</td></tr>
+    <tr><td><kbd>I</kbd></td><td>add a chew at the playhead</td></tr>
+    <tr><td><kbd>Z</kbd></td><td>undo</td></tr>
+    <tr><td><kbd>L</kbd></td><td>set a loop: 1st press = start here, 2nd press = end here (loop on). The Loop button turns it on/off; <kbd>Esc</kbd> cancels a started loop</td></tr>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>speed ¼× · ½× · 1×</td></tr>
+  </table>
+  <h3>Mouse</h3>
+  <p>Graph: click = seek · <b>double-click = add a chew</b> (snaps to the jaw-closing dip the detector
+    uses; hold <kbd>Alt</kbd> to place it exactly) · drag a blue dot = move a chew · drag the shaded
+    loop edges = change the loop · drag empty space = pan · wheel = zoom · click an orange ▼ = open that flag.</p>
+  <h3>What is a flag?</h3>
+  <p>The video chews are matched to the key presses (closest first, within ±0.25 s). A flag is a video chew
+    whose distance to its key press is far from this session's typical lag (outside median ± max(k × spread, floor)),
+    a key press with no video chew while the video sees chewing, or a video chew with no key press inside a run of
+    key presses. Flags closer than 0.3 s are one item. Key presses are the reference and are never changed.</p>
+  <p id="statsLine"></p>
+  <p>Corrected chews are saved to <code>annotation_app/v2/annotations/&lt;session&gt;.json</code>; the detector's
+    <code>chews.csv</code> is never changed. Export writes <code>annotations/export/&lt;session&gt;_chews.csv</code>.</p>
+</template>
+
+<template id="setTpl">
+  <h3>Flag sensitivity</h3>
+  <label>k (× spread) <input id="sK" type="number" min="1" max="10" step="0.5"></label>
+  <label>floor (ms) <input id="sF" type="number" min="0" max="500" step="10"></label>
+  <div class="row"><button id="sApply">Apply</button></div>
+  <p class="muted">Changing k / floor recomputes the flags for all sessions; decisions already made stay.</p>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

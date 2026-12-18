@@ -1,0 +1,5 @@
+.venv/
+outputs/**/*.mp4
+outputs/**/landmarks.npz
+outputs/**/signals.csv
+outputs/**/_render_tmp.mp4

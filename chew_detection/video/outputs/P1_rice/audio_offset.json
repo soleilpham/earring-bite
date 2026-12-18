@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": -3.1,
+ "xcorr_z": 4.046352917901881,
+ "gcc_offset_s": 10.806,
+ "gcc_z": 4.11780178062017,
+ "reliable": false,
+ "offset_s": -13.0,
+ "offset_decoded_audio_s": -3.1,
+ "audio_start_s": 0.063628,
+ "drift": null,
+ "offset_auto_s": -3.036372,
+ "sync": "ambiguous",
+ "sync_note": "tentative (cycle2/p1rice): experimenter's earring touch in video 8.9-10.75 s aligned to the wav's first handling-burst cluster at wav 22.3-23.4 s (touch->burst pattern calibrated on P1_beef); bracket -13.4..-12.65. No sample-rate error, drops or cuts (interference-line phase continuous). Chew-level and voice witnesses are uninformative for this session. -3.0364 rejected. Excluded from pooled scores until confirmed by eye and ear.",
+ "tap": null
+}

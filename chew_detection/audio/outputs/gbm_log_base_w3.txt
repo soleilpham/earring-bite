@@ -1,0 +1,17 @@
+sample (345431, 281)  pos(<=3)=0.311  [0s]
+  base_w3: 36 features
+fold P1 done [50s]
+fold P2 done [128s]
+fold P3 done [199s]
+fold P4 done [272s]
+fold P5 done [339s]
+fold P6 done [409s]
+fold P7 done [465s]
+fold P8 done [539s]
+fold P9 done [595s]
+fold P10 done [647s]
+fold P11 done [705s]
+fold P12 done [748s]
+fold P13 done [765s]
+fold P14 done [778s]
+total 778s

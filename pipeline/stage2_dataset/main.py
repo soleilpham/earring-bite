@@ -5,7 +5,7 @@ Alignment runs first and is shared by every dataset (see align/):
 
     audio --[3 calibration taps]--> RIGHT earring --[PPG heartbeat]--> LEFT earring
 
-The chew ticks live in the contact-mic audio clock. `web/tap_annotations.json`
+The chew ticks live in the contact-mic audio clock. `web_app/tap_annotations.json`
 carries one offset per (session, food), measured against the RIGHT earring — the
 taps are struck on that earring and there is no left-ear offset in the file at
 all. Once a chew has an absolute unix_ms it applies to both earrings, and the

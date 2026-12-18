@@ -1,0 +1,14 @@
+{
+ "xcorr_lag_s": -0.02,
+ "xcorr_z": 7.051616788959571,
+ "gcc_offset_s": 0.396,
+ "gcc_z": 3.7966915066028792,
+ "reliable": false,
+ "offset_s": 0.0491,
+ "offset_decoded_audio_s": -0.02,
+ "audio_start_s": 0.069093,
+ "drift": null,
+ "offset_auto_s": 0.049093,
+ "sync": "supported",
+ "sync_note": "audio weak; video chews agree with orig"
+}

@@ -1,0 +1,44 @@
+{
+ "fps": 100,
+ "t0_s": 0.0,
+ "time_base": "wav seconds",
+ "dtype": "float16",
+ "curves": {
+  "low_rumble_db": {
+   "unit": "dB",
+   "meaning": "30-250 Hz energy above its 2 s background (30th pct). Chew burst: >= 8 dB"
+  },
+  "crack_db": {
+   "unit": "dB",
+   "meaning": "1-8 kHz energy above its 2 s background. Food crack ~10 ms after the rumble"
+  },
+  "decay_db": {
+   "unit": "dB",
+   "meaning": "fall of the 30-250 Hz level within the next 250 ms. Chew: >= 10 dB (best single cue, AUC 0.80)"
+  },
+  "evidence": {
+   "unit": "ratio",
+   "meaning": "chew_rules evidence r at each candidate (0 elsewhere): min(smoothed rumble above 1 s median, decay - 4 dB) / recording's typical chew level; greedy seeds r >= 0.3-0.6, in-rhythm weak chews >= 0.15; DP threshold 0.18"
+  },
+  "longness": {
+   "unit": "s",
+   "meaning": "-6 dB width of the local 30-250 Hz event (only meaningful at peaks); >= 0.35 s = speech/handling"
+  }
+ },
+ "label_csv_columns": "t,burst_t,cat,reason,hL,crack,dip,w6,loud,in_rhythm,video,bout_pos",
+ "categories": {
+  "a_clear": "clear dominant burst",
+  "a_busy": "clear burst, comparable non-chew event in cycle",
+  "d_double": "two comparable clicks in the cycle",
+  "b_weak_rhy": "weak burst (3-8 dB), label in rhythm",
+  "b_weak_off": "weak burst, off rhythm",
+  "c_none_vid": "no burst, video chew",
+  "c_none_novid": "no burst, no video chew",
+  "c_none_unk": "no burst, no video",
+  "e_tap": "tap/handling (very loud)",
+  "e_long": "sustained non-chew sound",
+  "f_timing": "timing outlier / extra press"
+ },
+ "rule_preds": "held-out chew_rules.py detections (R1-R5 evidence + tempo DP, label F1 0.690), wav s, key-press convention (physical burst = t - 0.05 s)",
+ "rule_greedy_preds": "same evidence + greedy rhythm rules R6-R11 (label F1 0.665)"
+}

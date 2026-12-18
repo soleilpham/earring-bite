@@ -1,0 +1,17 @@
+sample (345431, 281)  pos(<=3)=0.311  [0s]
+  short_w3: 224 features
+fold P1 done [221s]
+fold P2 done [449s]
+fold P3 done [648s]
+fold P4 done [752s]
+fold P5 done [812s]
+fold P6 done [904s]
+fold P7 done [976s]
+fold P8 done [1063s]
+fold P9 done [1162s]
+fold P10 done [1248s]
+fold P11 done [1348s]
+fold P12 done [1435s]
+fold P13 done [1505s]
+fold P14 done [1582s]
+total 1582s

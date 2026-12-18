@@ -17,9 +17,9 @@ RIGHT earring
 LEFT earring   ← inherits the chew ground truth through the right
 ```
 
-**Link A: audio → right earring.** The chew ticks in `data/Study_data_P#/
+**Link A: audio → right earring.** The chew ticks in `data/raw_data/Study_data_P#/
 P#_<food>.txt` are seconds within that food's own audio recording.
-`web/tap_annotations.json` gives the offset that maps them onto sensor time.
+`web_app/tap_annotations.json` gives the offset that maps them onto sensor time.
 
 > **All 60 entries are keyed `<session>/<food>` and carry
 > `{tap_times_s, audio_offset_s}` with no device field.** There is exactly one

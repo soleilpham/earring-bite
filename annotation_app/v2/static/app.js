@@ -1,0 +1,613 @@
+// Chew annotation v2 — correct the VIDEO CHEWS against the key presses, with synced video + audio.
+// All times in the browser are VIDEO time (video_time = wav_time + offset). Key presses are read-only.
+"use strict";
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FRAME = 1 / 30, PRE = 1.5, WIN = 3.0, SNAP_WIN = 0.1;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+let WHO = (store.get("v2.who") || "").toUpperCase();
+if (!/^[A-Z]{2,4}$/.test(WHO)) WHO = "";
+let S = null;            // session payload
+let chews = [];          // corrected video chews [{id, t, by?}]
+let decisions = {};      // flag id -> {a, by, at, ...}
+let annotators = [];
+let rev = null, fi = -1, sel = null;
+let loop = null, loopOn = false, lastLoop = null, loopPending = null;
+let undoStack = [], saveTimer = null, saving = false, dirty = false;
+const view = { t0: 0, span: 8 };
+const vid = $("#vid");
+const mic = new Audio(); mic.preload = "auto";
+mic.preservesPitch = false; vid.preservesPitch = false;   // pitch-preserving stretch delays audio (v1 round 13)
+let actx = null, gain = null;
+let audioMode = store.get("v2.audio") || "earring";
+
+// ------------------------------------------------------------------ api
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || r.statusText); e.status = r.status; throw e; }
+  return j;
+}
+const q = () => (WHO ? `?who=${WHO}` : "");
+function toast(msg, ms = 2200) {
+  const d = document.createElement("div"); d.className = "toast"; d.textContent = msg; document.body.appendChild(d);
+  setTimeout(() => d.remove(), ms);
+}
+
+// ------------------------------------------------------------------ initials
+function showWho() {
+  const b = $("#bWho"); b.textContent = WHO || "Initials?"; b.classList.toggle("missing", !WHO);
+  $("#needWho").hidden = !!WHO;
+}
+function askWho() {
+  $("#whoModal").hidden = false; $("#whoErr").textContent = ""; const i = $("#whoInput"); i.value = WHO; setTimeout(() => i.focus(), 0);
+}
+function needWho() { if (WHO) return true; toast("Enter your initials first"); askWho(); return false; }
+$("#whoForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = $("#whoInput").value.trim().toUpperCase();
+  if (!/^[A-Z]{2,4}$/.test(v)) { $("#whoErr").textContent = "2–4 letters"; return; }
+  $("#whoModal").hidden = true;
+  if (v === WHO) return;
+  await flushSave();
+  WHO = v; store.set("v2.who", v); showWho();
+  const sid = S && S.sid; await loadSessionList(sid); if (sid) await openSession(sid);   // your own state
+});
+$("#whoCancel").addEventListener("click", () => { $("#whoModal").hidden = true; });
+
+// ------------------------------------------------------------------ sessions
+let SESS = [];
+async function loadSessionList(keep) {
+  SESS = await api("GET", "/api/sessions" + q());
+  const s_ = $("#session"); s_.innerHTML = "";
+  for (const s of SESS) { const o = document.createElement("option"); o.value = s.sid; o.textContent = optText(s); s_.appendChild(o); }
+  if (keep) s_.value = keep;
+}
+function optText(s) {
+  return `${s.done && s.started ? "✓" : "  "} ${s.sid}   ${s.total ? `${s.left} left / ${s.total}` : "no flags"}${s.warning ? "  ⚠" : ""}`;
+}
+function updateOption(sum) {
+  const i = SESS.findIndex((s) => s.sid === sum.sid); if (i < 0) return;
+  SESS[i] = sum; const o = [...$("#session").options].find((o) => o.value === sum.sid); if (o) o.textContent = optText(sum);
+  annotators = sum.annotators || annotators; headerStats();
+}
+
+async function openSession(sid) {
+  await flushSave();
+  S = await api("GET", `/api/session/${sid}` + q());
+  store.set("v2.sid", sid); history.replaceState(null, "", "#" + sid);
+  $("#session").value = sid;
+  const a = S.annotation;
+  chews = (a ? a.chews : S.chews).map((c) => ({ ...c }));
+  decisions = a ? a.decisions || {} : {};
+  annotators = S.annotators || [];
+  rev = a ? a.rev : null; undoStack = []; sel = null; loop = null; loopOn = false; loopPending = null; fi = -1; dirty = false; setSave("saved");
+  const w = $("#warn"); w.hidden = !S.warning; w.textContent = "⚠ sync uncertain"; w.title = S.warning;
+  vid.src = `/media/video/${sid}`; mic.src = `/media/audio/${sid}`;
+  applyRate(parseFloat(store.get("v2.rate") || "1"));
+  await new Promise((res) => { if (vid.readyState >= 1) res(); else vid.addEventListener("loadedmetadata", res, { once: true }); setTimeout(res, 4000); });
+  const first = nextUndecided(-1);
+  if (first >= 0) goto(first, false); else { view.t0 = Math.max(0, S.span[0]); seek(S.span[0]); }
+  refresh();
+}
+
+// ------------------------------------------------------------------ live key-vs-video stats (same rule as core.agreement)
+function matchPairs(keys, ch, tol) {
+  const cs = ch.slice().sort((a, b) => a - b), cand = [];
+  const lb = (x) => { let lo = 0, hi = cs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (cs[m] < x) lo = m + 1; else hi = m; } return lo; };
+  keys.forEach((k, i) => { for (let j = lb(k - tol); j < cs.length && cs[j] <= k + tol; j++) cand.push([Math.abs(cs[j] - k), i, j]); });
+  cand.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  const uk = new Set(), uc = new Set(), out = [];
+  for (const [, i, j] of cand) if (!uk.has(i) && !uc.has(j)) { uk.add(i); uc.add(j); out.push(keys[i] - cs[j]); }
+  return out;
+}
+function agreement() {
+  const [a, b] = S.span, k = S.keys.filter((t) => t >= a && t <= b), c = chews.map((x) => x.t).filter((t) => t >= a && t <= b);
+  const lags = matchPairs(k, c, S.match_tol), n = lags.length;
+  const med = n ? median(lags) : 0, mean = n ? lags.reduce((s, x) => s + x, 0) / n : 0;
+  const sd = n > 1 ? Math.sqrt(lags.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : 0;
+  const rsd = n ? median(lags.map((x) => Math.abs(x - med))) * 1.4826 : 0;
+  return { nk: k.length, nc: c.length, n, f1: k.length + c.length ? 2 * n / (k.length + c.length) : 0, med, sd, rsd };
+}
+function median(v) { const s = v.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+function headerStats() {
+  if (!S) return;
+  const g = agreement(), ms = (x) => Math.round(x * 1000);
+  const ppl = annotators.map((p) => `${p.who} ${p.done ? "✓" : `${p.total - p.left}/${p.total}`}`).join(" · ");
+  $("#hstats").innerHTML = `<span><b>${g.n}</b>/${g.nk} keys matched</span><span>F1 <b>${g.f1.toFixed(2)}</b></span>` +
+    `<span>lag <b>${ms(g.med) >= 0 ? "+" : ""}${ms(g.med)}</b> ms</span><span>SD <b>${ms(g.sd)}</b> ms</span>` +
+    (ppl ? `<span class="who">${ppl}</span>` : "");
+  $("#hstats").title = `Key press − video chew, matched within ±${S.match_tol} s, on ${WHO ? WHO + "'s corrected" : "the original"} chews.\n` +
+    `${g.nc} video chews, ${g.nk} key presses in the video. Robust SD (MAD×1.4826): ${ms(g.rsd)} ms.` + (ppl ? `\nAnnotators (flags checked): ${ppl}` : "");
+}
+
+// ------------------------------------------------------------------ audio sync (from v1: re-sync on play/seek/rate, settle, 200 ms check)
+function ensureAudio() {
+  if (actx) return;
+  try { actx = new AudioContext(); const src = actx.createMediaElementSource(mic); gain = actx.createGain(); src.connect(gain).connect(actx.destination); mic.volume = 1; }
+  catch (e) { console.warn(e); }
+  applyVolumes();
+}
+function applyVolumes() {
+  const v = parseFloat($("#vol").value), ear = audioMode !== "video" ? v : 0;
+  if (gain) gain.gain.value = ear; else mic.volume = Math.min(1, ear / 4);
+  vid.muted = audioMode === "earring"; vid.volume = 1;
+  document.querySelectorAll("#audioSrc button").forEach((b) => b.classList.toggle("on", b.dataset.v === audioMode));
+  $("#vol").disabled = audioMode === "video";
+}
+function syncMic(tol = 0.03) {
+  if (!S) return;
+  const want = vid.currentTime - S.offset;
+  mic.playbackRate = vid.playbackRate;
+  if (want < 0 || (mic.duration && want > mic.duration)) { if (!mic.paused) mic.pause(); return; }
+  if (!vid.paused) {
+    if (mic.paused) { mic.currentTime = want; mic.play().catch(() => {}); }
+    else if (Math.abs(mic.currentTime - want) > tol) mic.currentTime = want;
+  } else { if (!mic.paused) mic.pause(); if (Math.abs(mic.currentTime - want) > 0.02) mic.currentTime = want; }
+}
+let settle = [];
+function settleSync() { settle.forEach(clearTimeout); settle = [350, 900].map((ms) => setTimeout(() => syncMic(0.012), ms)); }
+["play", "playing", "pause", "seeked", "ratechange"].forEach((ev) => vid.addEventListener(ev, () => { syncMic(); updatePlayBtn(); if (ev !== "pause") settleSync(); }));
+setInterval(() => { if (!vid.paused) syncMic(0.03); }, 200);
+function play() { ensureAudio(); if (actx && actx.state === "suspended") actx.resume(); vid.play().catch(() => {}); }
+function togglePlay() { if (vid.paused) play(); else vid.pause(); }
+function seek(t) {
+  if (!S) return;
+  vid.currentTime = clamp(t, 0, isFinite(vid.duration) ? vid.duration : S.video_end);
+  syncMic(); ensureVisible(vid.currentTime); draw();
+}
+function applyRate(r) {
+  vid.defaultPlaybackRate = mic.defaultPlaybackRate = r; vid.playbackRate = mic.playbackRate = r; store.set("v2.rate", r);
+  document.querySelectorAll("#rate button").forEach((b) => b.classList.toggle("on", parseFloat(b.dataset.v) === r));
+}
+function updatePlayBtn() { $("#btnPlay").textContent = vid.paused ? "▶" : "❚❚"; }
+
+// ------------------------------------------------------------------ flags
+const items = () => (S ? S.items : []);
+const lagS = () => (S ? S.stats.median_lag_ms / 1000 : 0);
+const curItem = () => items()[fi] || null;
+const chewOf = (it) => (it && it.chew != null ? chews.find((c) => c.id === "o" + it.chew) : null);
+const itemForChew = (id) => (id && id[0] === "o" ? items().find((it) => it.chew === +id.slice(1)) : null);
+function nextUndecided(from) {
+  const n = items().length;
+  for (let s = 1; s <= n; s++) { const i = (from + s + n) % n; if (!decisions[items()[i].id]) return i; }
+  return -1;
+}
+function setLoop(a, b) { loop = { a: Math.min(a, b), b: Math.max(a, b) }; lastLoop = loop; loopOn = true; loopPending = null; }
+function goto(i, autoplay = true) {
+  if (!items().length) return;
+  fi = clamp(i, 0, items().length - 1);
+  const it = curItem(), c = chewOf(it); sel = c ? c.id : null;
+  setLoop(it.t - PRE, it.t - PRE + WIN);
+  view.span = Math.min(view.span, 12); view.t0 = it.t - view.span / 2;
+  seek(it.t - PRE);
+  if (autoplay) play();
+  refresh();
+}
+function advance() { const n = nextUndecided(fi); if (n >= 0) goto(n); else { vid.pause(); refresh(); } }
+function decide(it, d) { if (it) decisions[it.id] = { ...d, by: WHO, at: new Date().toISOString() }; }
+
+// ------------------------------------------------------------------ edits (all need initials)
+function snapState() { return JSON.stringify([chews, decisions, fi, sel]); }
+function pushUndo() { undoStack.push(snapState()); if (undoStack.length > 300) undoStack.shift(); }
+function undo() {
+  if (!undoStack.length || !needWho()) return;
+  const [c, d, f, s] = JSON.parse(undoStack.pop()); chews = c; decisions = d; sel = s;
+  changed(); if (f !== fi && f >= 0) goto(f, false); else refresh();
+  toast("Undone", 900);
+}
+function changed() { chews.sort((a, b) => a.t - b.t); dirty = true; setSave("dirty"); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700); refresh(); }
+let newId = 0;
+const mkChew = (t) => ({ id: `n${Date.now().toString(36)}${(newId++).toString(36)}`, t, by: WHO });
+
+function actAccept() {
+  const it = curItem(); if (!it || !needWho()) return;
+  pushUndo(); decide(it, { a: "accept" }); changed(); advance();
+}
+function actSnap() {
+  const it = curItem(); if (!it || it.key_t == null || !needWho()) return;
+  pushUndo();
+  const to = it.key_t - lagS(), c = chewOf(it);
+  if (c) { decide(it, { a: "snap", from: c.t, to }); c.t = to; c.by = WHO; sel = c.id; }
+  else { const n = mkChew(to); chews.push(n); sel = n.id; decide(it, { a: "add", to }); }
+  changed(); advance();
+}
+function actDelete() {
+  if (!needWho()) return;
+  const it = curItem(), target = chews.find((c) => c.id === sel) || chewOf(it); if (!target) return;
+  pushUndo();
+  chews = chews.filter((c) => c !== target); sel = null;
+  const owner = itemForChew(target.id) || (it && it.t != null && Math.abs(target.t - it.t) < 0.3 ? it : null);
+  if (owner) decide(owner, { a: "delete", from: target.t });
+  changed();
+  if (owner && owner === it) advance();
+}
+function addChewAt(t, how) {
+  if (!S || !needWho()) return;
+  pushUndo();
+  const n = mkChew(t); chews.push(n); sel = n.id;
+  const it = curItem();
+  if (it && Math.abs(t - it.t) <= PRE && !decisions[it.id]) decide(it, { a: "add", to: t, how });
+  changed();
+}
+const actInsert = () => addChewAt(vid.currentTime, "playhead");
+
+// loop: L = start here (any current loop stops), L again = end here (loop on). Button = loop on/off, Esc = cancel a started loop.
+function keyLoop() {
+  const t = vid.currentTime;
+  if (loopPending != null) { const a = Math.min(loopPending, t), b = Math.max(loopPending, t); setLoop(a, b - a < 0.2 ? a + 0.2 : b); toast(`Loop ${fmtT(loop.a)} – ${fmtT(loop.b)}`); }
+  else { loop = null; loopOn = false; loopPending = t; toast("Loop start set — press L again at the end"); }
+  refresh();
+}
+function buttonLoop() {
+  loopPending = null;
+  if (loop && loopOn) { loopOn = false; loop = null; }
+  else { const t = vid.currentTime; const l = lastLoop && t >= lastLoop.a - 0.05 && t <= lastLoop.b ? lastLoop : { a: t - PRE, b: t - PRE + WIN }; setLoop(l.a, l.b); }
+  refresh();
+}
+
+// ------------------------------------------------------------------ saving
+function setSave(s, msg) { const e = $("#save"); e.className = s === "saved" ? "" : s; e.textContent = msg || (s === "dirty" ? "saving…" : s === "err" ? "not saved" : WHO ? `saved · ${WHO}` : "saved"); }
+async function saveNow() {
+  if (!S || !dirty || saving || !WHO) return;
+  saving = true; dirty = false; clearTimeout(saveTimer);
+  const sid = S.sid;
+  try {
+    const r = await api("PUT", `/api/annotation/${sid}`, { rev, by: WHO, chews, decisions });
+    if (S && S.sid === sid) { rev = r.rev; } updateOption(r.summary); setSave(dirty ? "dirty" : "saved");
+  } catch (e) {
+    dirty = true; setSave("err", e.status === 409 ? "changed in another tab — reload" : "not saved");
+    if (e.status !== 409) saveTimer = setTimeout(saveNow, 3000);
+  } finally { saving = false; if (dirty && $("#save").className !== "err") saveTimer = setTimeout(saveNow, 300); }
+}
+async function flushSave() { if (dirty) await saveNow(); while (saving) await new Promise((r) => setTimeout(r, 50)); }
+window.addEventListener("beforeunload", (e) => { if (dirty) { saveNow(); e.preventDefault(); } });
+
+async function exportCsv() {
+  if (!S || !needWho()) return;
+  await flushSave();
+  try { const r = await api("POST", `/api/export/${S.sid}` + q()); toast(`Exported ${r.n} chews → ${r.path}`, 4000); }
+  catch (e) { toast("Export failed: " + e.message); }
+}
+
+// ------------------------------------------------------------------ panel
+function fmtT(t) { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(2).padStart(5, "0")}`; }
+const VERB = { accept: "accepted", snap: "snapped to key", delete: "chew deleted", add: "chew added", move: "chew moved" };
+function refresh() {
+  const it = curItem(), n = items().length;
+  $("#cur").textContent = n ? fi + 1 : 0; $("#tot").textContent = n;
+  const nLeft = items().filter((x) => !decisions[x.id]).length;
+  $("#left").textContent = n ? `${nLeft} left` : "";
+  $("#what").textContent = !n ? "No flags in this session" : it ? it.text + (it.n > 1 ? `  (+${it.n - 1})` : "") : "";
+  const d = it && decisions[it.id];
+  $("#state").textContent = d ? `✓ ${VERB[d.a] || d.a}${d.by ? " · " + d.by : ""}` : "";
+  const c = chewOf(it), selC = chews.find((x) => x.id === sel);
+  $("#bAccept").disabled = !it || !WHO;
+  $("#bSnap").disabled = !it || it.key_t == null || !WHO;
+  $("#bSnap").querySelector("span").textContent = it && !c && it.key_t != null ? "Add chew at key press" : "Snap chew to key";
+  $("#bDelete").disabled = !(selC || c) || !WHO;
+  $("#bInsert").disabled = !S || !WHO;
+  $("#bPrev").disabled = $("#bNext").disabled = !n;
+  $("#bUndo").disabled = !undoStack.length || !WHO;
+  $("#bLoop").classList.toggle("on", !!(loop && loopOn));
+  $("#done").hidden = !(n && nLeft === 0);
+  showWho(); headerStats(); draw();
+}
+
+// ------------------------------------------------------------------ graph: jaw wave + chews + key presses
+const cv = $("#tl"), g = cv.getContext("2d");
+let W = 0, H = 0;
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+}
+window.addEventListener("resize", resize);
+const X = (t) => (t - view.t0) / view.span * W;
+const T = (x) => view.t0 + x / W * view.span;
+const WAVE = [16, 92], KEYS = [106, 126];
+function ensureVisible(t) { if (t < view.t0 || t > view.t0 + view.span) view.t0 = t - view.span * 0.3; }
+function jawAt(t) {
+  const j = S && S.jaw; if (!j) return null;
+  const x = (t - j.t0) / j.dt, i = Math.floor(x);
+  if (i < 0 || i + 1 >= j.v.length) return null;
+  return j.v[i] + (j.v[i + 1] - j.v[i]) * (x - i);
+}
+function yJ(v) {
+  const j = S.jaw; if (v == null || !j) return (WAVE[0] + WAVE[1]) / 2;
+  return clamp(WAVE[1] - (v - j.lo) / (j.hi - j.lo || 1) * (WAVE[1] - WAVE[0]), WAVE[0] - 2, WAVE[1] + 2);
+}
+const dotY = (t) => yJ(jawAt(t));
+// chew = jaw-closing dip (local minimum) - 0.08 s; snap a click to the dip nearest (t + 0.08) within ±0.1 s
+function snapToDip(t) {
+  const j = S.jaw; if (!j) return t;
+  const target = t + S.chew_shift, i0 = Math.max(1, Math.floor((target - SNAP_WIN - j.t0) / j.dt)), i1 = Math.min(j.v.length - 2, Math.ceil((target + SNAP_WIN - j.t0) / j.dt));
+  let best = null, bd = Infinity;
+  for (let i = i0; i <= i1; i++) if (j.v[i] < j.v[i - 1] && j.v[i] <= j.v[i + 1]) { const ti = j.t0 + i * j.dt, d = Math.abs(ti - target); if (d < bd) { bd = d; best = ti; } }
+  return best == null ? t : best - S.chew_shift;
+}
+
+function draw() {
+  if (!W) return;
+  g.clearRect(0, 0, W, H);
+  if (!S) return;
+  g.fillStyle = "rgba(0,0,0,.35)";   // outside the part where video and earring audio overlap
+  if (S.span[0] > view.t0) g.fillRect(0, 0, X(S.span[0]), H);
+  if (S.span[1] < view.t0 + view.span) g.fillRect(X(S.span[1]), 0, W - X(S.span[1]), H);
+  const step = view.span > 40 ? 10 : view.span > 15 ? 5 : 1;
+  g.font = "10px -apple-system, sans-serif";
+  for (let s = Math.ceil(view.t0 / step) * step; s < view.t0 + view.span; s += step) {
+    const x = X(s); g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(x, WAVE[0], 1, WAVE[1] - WAVE[0]);
+    g.fillStyle = "rgba(255,255,255,.4)"; g.fillText(fmtT(s).replace(/\.00$/, ""), x + 3, 102);
+  }
+  if (loop && loopOn) {
+    const a = X(loop.a), b = X(loop.b);
+    g.fillStyle = "rgba(255,154,46,.13)"; g.fillRect(a, 0, b - a, H);
+    g.fillStyle = "rgba(255,154,46,.85)"; g.fillRect(a - 1, 0, 2, H); g.fillRect(b - 1, 0, 2, H);
+    g.fillRect(a - 4, H / 2 - 8, 3, 16); g.fillRect(b + 1, H / 2 - 8, 3, 16);   // grab handles
+  }
+  if (loopPending != null) { g.setLineDash([3, 3]); g.strokeStyle = "#ff9a2e"; g.beginPath(); g.moveTo(X(loopPending), 0); g.lineTo(X(loopPending), H); g.stroke(); g.setLineDash([]); }
+  // jaw wave
+  const j = S.jaw;
+  if (j) {
+    const i0 = Math.max(0, Math.floor((view.t0 - j.t0) / j.dt)), i1 = Math.min(j.v.length - 1, Math.ceil((view.t0 + view.span - j.t0) / j.dt));
+    const st = Math.max(1, Math.floor((i1 - i0) / (W * 1.5)));
+    g.strokeStyle = "#aab3c5"; g.lineWidth = 1.5; g.beginPath();
+    for (let i = i0; i <= i1; i += st) { const x = X(j.t0 + i * j.dt), y = yJ(j.v[i]); i === i0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.stroke(); g.lineWidth = 1;
+  }
+  // ghosts of original chews that were moved or deleted
+  const now = new Map(chews.map((c) => [c.id, c.t]));
+  g.strokeStyle = "rgba(170,179,197,.7)";
+  for (const o of S.chews) {
+    const t = now.get(o.id); if (t != null && Math.abs(t - o.t) < 1e-4) continue;
+    const x = X(o.t); if (x < -5 || x > W + 5) continue;
+    g.beginPath(); g.arc(x, dotY(o.t), 3, 0, 7); g.stroke();
+  }
+  // flags
+  const it0 = curItem();
+  for (const it of items()) {
+    const x = X(it.t); if (x < -10 || x > W + 10) continue;
+    const cur = it === it0;
+    g.fillStyle = decisions[it.id] ? "rgba(140,200,140,.95)" : "#ff9a2e";
+    g.beginPath(); g.moveTo(x - (cur ? 7 : 5), 0); g.lineTo(x + (cur ? 7 : 5), 0); g.lineTo(x, cur ? 10 : 8); g.fill();
+    if (cur) { g.fillStyle = "rgba(255,154,46,.22)"; g.fillRect(x - 1, 10, 2, H - 10); }
+  }
+  // key presses (reference) along the bottom
+  g.fillStyle = "#fff";
+  for (const k of S.keys) { const x = X(k); if (x >= -2 && x <= W + 2) g.fillRect(x - 1, KEYS[0], 2, KEYS[1] - KEYS[0]); }
+  // video chews as dots on the wave
+  for (const c of chews) {
+    const x = X(c.t); if (x < -6 || x > W + 6) continue;
+    const s = c.id === sel || (drag && c.id === drag.id);
+    g.beginPath(); g.arc(x, dotY(c.t), s ? 6 : 4.5, 0, 7);
+    g.fillStyle = s ? "#ffd84a" : "#4c9bff"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#262b36"; g.stroke(); g.lineWidth = 1;
+  }
+  const px = X(vid.currentTime); g.fillStyle = "#ff4d4d"; g.fillRect(px - 1, 0, 2, H);
+  $("#time").textContent = fmtT(vid.currentTime);
+}
+
+let drag = null, pan = null, loopDrag = null;
+function hitChew(x, y) {
+  let best = null, bd = 8;
+  for (const c of chews) { const dx = Math.abs(X(c.t) - x); if (dx < bd && Math.abs(dotY(c.t) - y) < 14) { bd = dx; best = c; } }
+  return best;
+}
+function hitFlag(x, y) {
+  if (y > 13) return -1;
+  let best = -1, bd = 8;
+  items().forEach((it, i) => { const d = Math.abs(X(it.t) - x); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+function hitLoop(x) {
+  if (!loop || !loopOn) return null;
+  if (Math.abs(x - X(loop.a)) < 6) return "a";
+  if (Math.abs(x - X(loop.b)) < 6) return "b";
+  return null;
+}
+const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+cv.addEventListener("pointerdown", (e) => {
+  if (!S || e.button !== 0) return; const [x, y] = pos(e); cv.setPointerCapture(e.pointerId);
+  const f = hitFlag(x, y); if (f >= 0) { goto(f); return; }
+  const le = hitLoop(x); if (le) { loopDrag = le; return; }
+  const c = hitChew(x, y);
+  if (c) { drag = { id: c.id, x0: x, t0: c.t, moved: false, snap: snapState() }; sel = c.id; refresh(); return; }
+  pan = { x0: x, v0: view.t0, moved: false };
+});
+cv.addEventListener("pointermove", (e) => {
+  const [x, y] = pos(e);
+  if (loopDrag) { loop[loopDrag] = T(x); if (loop.a > loop.b) { [loop.a, loop.b] = [loop.b, loop.a]; loopDrag = loopDrag === "a" ? "b" : "a"; } lastLoop = loop; draw(); return; }
+  if (drag) {
+    if (Math.abs(x - drag.x0) > 2) {
+      if (!drag.moved && !needWho()) { drag = null; return; }
+      drag.moved = true;
+    }
+    if (drag.moved) { const c = chews.find((c) => c.id === drag.id); if (c) { c.t = drag.t0 + (x - drag.x0) / W * view.span; draw(); } }
+    return;
+  }
+  if (pan) { if (Math.abs(x - pan.x0) > 3) pan.moved = true; if (pan.moved) { view.t0 = pan.v0 - (x - pan.x0) / W * view.span; draw(); } return; }
+  cv.style.cursor = hitFlag(x, y) >= 0 ? "pointer" : hitLoop(x) ? "col-resize" : hitChew(x, y) ? "ew-resize" : "crosshair";
+});
+cv.addEventListener("pointerup", (e) => {
+  const [x] = pos(e);
+  if (loopDrag) { loopDrag = null; refresh(); return; }
+  if (drag) {
+    const d = drag; drag = null;
+    const c = chews.find((c) => c.id === d.id);
+    if (d.moved && c) {
+      undoStack.push(d.snap); c.by = WHO;
+      const owner = itemForChew(d.id) || (curItem() && chewOf(curItem()) === c ? curItem() : null);
+      if (owner) decide(owner, { a: "move", from: d.t0, to: c.t });
+      changed();
+    } else if (c) { seek(c.t); refresh(); }
+    return;
+  }
+  if (pan) { const p = pan; pan = null; if (!p.moved) { sel = null; seek(T(x)); refresh(); } }
+});
+cv.addEventListener("dblclick", (e) => {
+  if (!S) return; const [x, y] = pos(e);
+  if (y < 14 || hitChew(x, y)) return;
+  const t = e.altKey ? T(x) : snapToDip(T(x));
+  addChewAt(t, e.altKey ? "graph-exact" : "graph");
+});
+cv.addEventListener("wheel", (e) => {
+  e.preventDefault(); if (!S) return;
+  const [x] = pos(e);
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) view.t0 += e.deltaX / W * view.span;
+  else {
+    const tm = T(x), f = Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.002));
+    view.span = clamp(view.span * f, 1, Math.max(30, (S.video_end || 600) + 10)); view.t0 = tm - x / W * view.span;
+  }
+  draw();
+}, { passive: false });
+
+function tick() {
+  if (S && !vid.paused) {
+    const t = vid.currentTime;
+    if (loop && loopOn && t >= loop.b && t < loop.b + 0.3) vid.currentTime = loop.a;   // only wraps when it ran into the end
+    if (!drag && !pan && !loopDrag && (t > view.t0 + view.span * 0.9 || t < view.t0)) view.t0 = t - view.span * 0.2;
+    draw();
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// ------------------------------------------------------------------ popovers
+function popover(tplId, onOpen) {
+  const p = $("#pop");
+  if (!p.hidden && p.dataset.tpl === tplId) { p.hidden = true; return; }
+  p.innerHTML = ""; p.appendChild($(tplId).content.cloneNode(true)); p.dataset.tpl = tplId; p.hidden = false;
+  if (onOpen) onOpen(p);
+}
+function openHelp() {
+  popover("#helpTpl", () => {
+    if (!S) return; const s = S.stats;
+    $("#statsLine").textContent = `This session's flags: typical lag (key − video) ${s.median_lag_ms} ms, spread ${s.spread_ms} ms → flagged beyond ±${s.threshold_ms} ms from it.`;
+  });
+}
+function openSettings() {
+  popover("#setTpl", async () => {
+    const st = await api("GET", "/api/settings");
+    $("#sK").value = st.k; $("#sF").value = st.floor_ms;
+    $("#sApply").onclick = async () => {
+      await api("PUT", "/api/settings", { k: parseFloat($("#sK").value), floor_ms: parseFloat($("#sF").value) });
+      $("#pop").hidden = true;
+      const sid = S && S.sid; await loadSessionList(sid); if (sid) await openSession(sid);
+      toast("Flags recomputed");
+    };
+  });
+}
+document.addEventListener("pointerdown", (e) => {
+  const p = $("#pop"); if (!p.hidden && !p.contains(e.target) && !e.target.closest("#bHelp,#bSettings")) p.hidden = true;
+});
+
+// ------------------------------------------------------------------ overview: all participants
+let OV = null, ovOpen = new Set();
+async function openOverview() {
+  await flushSave();
+  $("#overview").hidden = false; $("#ovTable").innerHTML = '<p class="muted">Loading…</p>';
+  OV = await api("GET", "/api/overview" + q());
+  if (S) ovOpen.add(S.sid.split("_")[0]);
+  $("#ovNote").textContent = WHO ? `stats on ${WHO}'s corrected chews (original where not started)` : "stats on the original video chews";
+  drawOvChart(); drawOvTable();
+}
+const fms = (x) => `${x >= 0 ? "+" : ""}${Math.round(x)}`;
+function drawOvChart() {
+  const w = 940, h = 150, l = 44, r = 10, t = 12, b = 24, n = OV.length;
+  const lo = Math.min(-150, ...OV.map((p) => p.median_lag_ms - p.sd_ms)), hi = Math.max(150, ...OV.map((p) => p.median_lag_ms + p.sd_ms));
+  const y = (v) => t + (hi - v) / (hi - lo) * (h - t - b), x = (i) => l + (i + 0.5) * (w - l - r) / n;
+  let s = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Median lag key minus video per participant, with ± 1 SD">`;
+  for (const v of [-200, -100, 0, 100, 200]) if (v >= lo && v <= hi)
+    s += `<line x1="${l}" x2="${w - r}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? "#eef0f4" : "#c9ced8"}"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#6b7385">${v}</text>`;
+  s += `<text x="${l}" y="9" font-size="10" fill="#6b7385">median lag key − video (ms), bar = ±1 SD</text>`;
+  OV.forEach((p, i) => {
+    const cx = x(i);
+    s += `<g class="ovdot" data-i="${i}"><rect x="${cx - 16}" y="${t}" width="32" height="${h - t - b}" fill="transparent"/>` +
+      `<line x1="${cx}" x2="${cx}" y1="${y(p.median_lag_ms + p.sd_ms)}" y2="${y(p.median_lag_ms - p.sd_ms)}" stroke="#4c9bff" stroke-width="2" stroke-linecap="round"/>` +
+      `<circle cx="${cx}" cy="${y(p.median_lag_ms)}" r="5" fill="#2a78e4" stroke="#fff" stroke-width="2"/>` +
+      `<text x="${cx}" y="${h - 8}" text-anchor="middle" font-size="11" fill="#4a5162">${p.pid}</text></g>`;
+  });
+  $("#ovChart").innerHTML = s + "</svg>";
+  const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; $("#ovChart").appendChild(tip);
+  $("#ovChart").querySelectorAll(".ovdot").forEach((el) => {
+    el.addEventListener("mousemove", (e) => { const p = OV[+el.dataset.i]; tip.hidden = false; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px";
+      tip.textContent = `${p.pid}: lag ${fms(p.median_lag_ms)} ms, SD ${Math.round(p.sd_ms)} ms, F1 ${p.f1.toFixed(2)}, ${p.matched}/${p.n_keys} matched`; });
+    el.addEventListener("mouseleave", () => { tip.hidden = true; });
+  });
+}
+function ppl(list) { return (list || []).map((p) => `${p.who} ${p.done ? "✓" : `${p.total - p.left}/${p.total}`}`).join(", "); }
+function drawOvTable() {
+  let h = `<table><thead><tr><th class="l">Participant / session</th><th class="l">Annotators</th><th>Key presses</th><th>Video chews (orig → corr.)</th>` +
+    `<th>Matched</th><th>F1</th><th>Median lag</th><th>SD</th><th>Flags left${WHO ? " (" + WHO + ")" : ""}</th><th></th></tr></thead><tbody>`;
+  for (const p of OV) {
+    const open = ovOpen.has(p.pid);
+    h += `<tr class="p" data-pid="${p.pid}"><td>${open ? "▾" : "▸"} ${p.pid}</td><td class="l muted">${p.sessions.length} sessions</td><td>${p.n_keys}</td>` +
+      `<td>${p.n_chews_orig} → ${p.n_chews}</td><td>${p.matched}</td><td>${p.f1.toFixed(2)}</td><td>${fms(p.median_lag_ms)} ms</td><td>${Math.round(p.sd_ms)} ms</td>` +
+      `<td>${p.left} / ${p.total}</td><td></td></tr>`;
+    if (!open) continue;
+    for (const s of p.sessions) {
+      h += `<tr class="s${S && s.sid === S.sid ? " cur" : ""}" data-sid="${s.sid}"><td>${s.sid.split("_")[1]}${s.warning ? " ⚠" : ""}</td><td class="l">${ppl(s.annotators) || '<span class="muted">–</span>'}</td>` +
+        `<td>${s.n_keys}</td><td>${s.n_chews_orig} → ${s.n_chews}</td><td>${s.matched}</td><td>${s.f1.toFixed(2)}</td>` +
+        `<td>${fms(s.median_lag_ms)} ms</td><td>${Math.round(s.sd_ms)} ms</td><td>${s.total ? (s.left ? `${s.left} / ${s.total}` : "✓") : "–"}</td>` +
+        `<td>${(s.annotators || []).length > 1 ? `<button class="mbtn" data-merge="${s.sid}" title="Combine annotators (agreements applied, conflicts listed)">Merge</button>` : ""}</td></tr>`;
+    }
+  }
+  $("#ovTable").innerHTML = h + "</tbody></table>";
+}
+$("#ovTable").addEventListener("click", async (e) => {
+  const m = e.target.closest("[data-merge]");
+  if (m) { e.stopPropagation(); const r = await api("POST", `/api/merge/${m.dataset.merge}`); toast(`Merged ${r.annotators.join(", ")}: ${r.n_agree} agreed, ${r.n_conflicts} conflicts → ${r.path}`, 5000); return; }
+  const p = e.target.closest("tr.p"); if (p) { const id = p.dataset.pid; ovOpen.has(id) ? ovOpen.delete(id) : ovOpen.add(id); drawOvTable(); return; }
+  const s = e.target.closest("tr.s"); if (s) { $("#overview").hidden = true; await openSession(s.dataset.sid); }
+});
+$("#ovClose").addEventListener("click", () => { $("#overview").hidden = true; });
+$("#overview").addEventListener("pointerdown", (e) => { if (e.target.id === "overview") $("#overview").hidden = true; });
+
+// ------------------------------------------------------------------ wiring
+const on = (id, f) => $(id).addEventListener("click", (e) => { e.currentTarget.blur(); f(); });
+on("#btnPlay", togglePlay);
+on("#bAccept", actAccept); on("#bSnap", actSnap); on("#bDelete", actDelete); on("#bInsert", actInsert);
+const nextF = () => items().length && goto((fi + 1) % items().length), prevF = () => items().length && goto((fi - 1 + items().length) % items().length);
+on("#bNext", nextF); on("#bPrev", prevF);
+on("#bUndo", undo); on("#bLoop", buttonLoop); on("#bExport", exportCsv);
+on("#bHelp", openHelp); on("#bSettings", openSettings); on("#bAll", openOverview); on("#bWho", askWho);
+$("#needWho").addEventListener("click", askWho);
+document.querySelectorAll("#rate button").forEach((b) => b.addEventListener("click", () => { b.blur(); applyRate(parseFloat(b.dataset.v)); }));
+document.querySelectorAll("#audioSrc button").forEach((b) => b.addEventListener("click", () => {
+  b.blur(); ensureAudio(); audioMode = b.dataset.v; store.set("v2.audio", audioMode); applyVolumes();
+}));
+$("#vol").addEventListener("input", applyVolumes);
+$("#session").addEventListener("change", (e) => { e.target.blur(); openSession(e.target.value); });
+vid.addEventListener("click", togglePlay);
+
+document.addEventListener("keydown", (e) => {
+  if (!$("#whoModal").hidden) { if (e.key === "Escape") $("#whoModal").hidden = true; return; }
+  if (!$("#overview").hidden) { if (e.key === "Escape") $("#overview").hidden = true; return; }
+  if (e.target.matches("input, select, textarea") || e.metaKey || e.ctrlKey || e.altKey) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.target.matches("input")) { e.preventDefault(); undo(); }
+    return;
+  }
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const step = (d) => { vid.pause(); seek(vid.currentTime + d); };
+  const map = {
+    " ": togglePlay, ArrowRight: nextF, ArrowLeft: prevF,
+    ",": () => step(-FRAME), ".": () => step(FRAME), "<": () => step(-0.1), ">": () => step(0.1),
+    a: actAccept, s: actSnap, d: actDelete, Delete: actDelete, Backspace: actDelete, i: actInsert, z: undo, l: keyLoop,
+    "1": () => applyRate(0.25), "2": () => applyRate(0.5), "3": () => applyRate(1),
+    "?": openHelp, Escape: () => { $("#pop").hidden = true; loopPending = null; draw(); },
+  };
+  const f = map[k]; if (!f) return;
+  e.preventDefault(); f();
+});
+
+(async function init() {
+  resize(); applyVolumes(); showWho();
+  await loadSessionList();
+  const want = location.hash.slice(1) || store.get("v2.sid");
+  const sid = SESS.some((s) => s.sid === want) ? want : SESS[0] && SESS[0].sid;
+  if (sid) await openSession(sid);
+  if (!WHO) askWho();
+})();

@@ -6,7 +6,7 @@ tap_alignment.py places every chew with
 
     chew_unix_ms = start_ms + (tick_s + audio_offset_s) * 1000
 
-where `audio_offset_s` was set by dragging a slider in web/get-tap-data.html
+where `audio_offset_s` was set by dragging a slider in web_app/templates/get_tap_data.html
 until the traces looked lined up. `tap_annotations.json` ALSO stores
 `tap_times_s` -- the audio times of the three calibration taps -- but nothing
 ever used them numerically.

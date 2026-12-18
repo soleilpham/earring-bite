@@ -1,13 +1,13 @@
 # Stage 0 — `stage0_clean`
 
-Turns `data/Study_data_P#/activity_log.txt` into the two logs the rest of the
+Turns `data/raw_data/Study_data_P#/activity_log.txt` into the two logs the rest of the
 pipeline reads. **Nothing else in the pipeline builds, normalises or validates an
 activity log** — stages 1 and 2 both import `activity_log.py` from here to find
 and parse it, so there is exactly one answer to "which log is in force".
 
 ```
-data/Study_data_P#/activity_log.txt   ─┐
-data/Study_data_P#/Earring*_data.txt  ─┴─► stage_0/P#_clean_activity_log.txt
+data/raw_data/Study_data_P#/activity_log.txt   ─┐
+data/raw_data/Study_data_P#/Earring*_data.txt  ─┴─► stage_0/P#_clean_activity_log.txt
                                             stage_0/P#_clean_activity_log_edit.txt
 ```
 
@@ -61,7 +61,7 @@ more than twice consecutively).
 ### 4. Write the two logs — `_write_clean_log`, `edit_log.py`
 
 ```
-processed_outputs/Study_data_P#/stage_0/
+data/processed_data/Study_data_P#/stage_0/
 ├── P#_clean_activity_log.txt        # the session: six foods, nothing else
 └── P#_clean_activity_log_edit.txt   # the same + the tail — EDIT THIS
 ```

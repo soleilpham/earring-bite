@@ -1,0 +1,15 @@
+{
+ "xcorr_lag_s": -2.42,
+ "xcorr_z": 3.8639637745012494,
+ "gcc_offset_s": 4.326,
+ "gcc_z": 4.332836518972944,
+ "reliable": false,
+ "offset_s": 1.073,
+ "offset_decoded_audio_s": -2.42,
+ "audio_start_s": 0.059206,
+ "drift": null,
+ "offset_auto_s": -2.360794,
+ "sync": "corrected_tap",
+ "sync_note": "taps: first-contact frames; old value at the end of the dwell",
+ "tap": "tap_corrected"
+}

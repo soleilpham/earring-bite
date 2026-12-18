@@ -1,0 +1,186 @@
+t,burst_t,cat,reason,hL,crack,dip,w6,loud,in_rhythm,video,bout_pos
+16.8960,16.74,c_none_novid,no burst (1.5 dB); video none,1.5,-3.0,-2.5,1.20,-3,0,0,single
+19.0293,18.86,a_clear,"burst 10.1 dB, dominant in cycle",10.1,8.0,-1.9,0.12,8,1,1,first
+19.5413,19.52,b_weak_rhy,"weak burst 7.4 dB, in rhythm",7.4,10.1,-3.0,0.08,10,1,1,mid
+20.0533,20.04,a_clear,"burst 15.1 dB, dominant in cycle",15.1,20.9,-1.4,0.10,19,1,0,mid
+20.9067,20.91,d_double,2nd click -100 ms within 3 dB,8.6,20.3,-0.5,0.31,20,1,0,mid
+21.8453,21.75,a_clear,"burst 11.1 dB, dominant in cycle",11.1,15.9,-4.2,0.08,16,1,1,mid
+22.5280,22.55,a_clear,"burst 24.0 dB, dominant in cycle",24.0,30.1,3.7,0.06,35,1,1,mid
+23.2107,23.25,b_weak_rhy,"weak burst 4.1 dB, in rhythm",4.1,15.0,-5.6,0.13,27,1,1,mid
+24.0640,24.00,d_double,2nd click -180 ms within 3 dB,21.7,17.2,-4.8,0.06,25,1,1,mid
+24.6613,24.64,a_clear,"burst 29.2 dB, dominant in cycle",29.2,17.3,4.1,0.05,27,1,1,mid
+25.2587,25.30,d_double,2nd click -120 ms within 3 dB,11.0,10.4,-2.9,0.09,14,1,0,mid
+26.0267,26.05,d_double,2nd click +90 ms within 3 dB,13.7,18.8,-0.4,0.19,26,1,1,mid
+26.8800,26.77,d_double,2nd click -150 ms within 3 dB,12.0,1.8,-4.1,0.11,6,1,1,mid
+27.6480,27.46,a_clear,"burst 21.8 dB, dominant in cycle",21.8,26.4,-1.7,0.07,27,1,1,mid
+28.3307,28.20,d_double,2nd click -90 ms within 3 dB,8.6,9.2,-5.5,0.17,11,1,1,mid
+29.0987,29.00,e_long,low-band event 920 ms long,5.7,17.2,8.2,0.92,24,1,1,mid
+29.9520,29.87,a_clear,"burst 18.8 dB, dominant in cycle",18.8,13.9,-0.7,0.15,27,1,0,mid
+31.0613,31.02,d_double,2nd click -200 ms within 3 dB,8.7,8.7,-2.0,0.08,15,1,0,mid
+32.0853,32.04,b_weak_rhy,"weak burst 3.8 dB, in rhythm",3.8,4.0,-2.3,0.31,4,1,0,mid
+33.0240,32.97,f_timing,"no burst in window, clear burst just outside",2.2,0.7,3.9,1.00,1,1,0,mid
+33.7920,33.81,a_clear,"burst 9.6 dB, dominant in cycle",9.6,2.7,-0.4,0.20,-0,1,0,mid
+34.4747,34.42,d_double,2nd click +210 ms within 3 dB,9.3,-0.4,2.6,0.17,2,1,1,mid
+35.3280,35.32,a_clear,"burst 16.9 dB, dominant in cycle",16.9,11.8,0.9,0.06,12,1,1,mid
+36.2667,36.10,c_none_novid,no burst (2.9 dB); video none,2.9,0.9,-4.3,0.76,-4,1,0,mid
+37.0347,36.98,c_none_novid,no burst (1.8 dB); video none,1.8,0.7,0.3,1.20,-6,1,0,mid
+38.1440,37.97,c_none_novid,no burst (2.0 dB); video none,2.0,2.1,-2.6,1.20,-2,0,0,mid
+39.7653,39.58,c_none_novid,no burst (2.3 dB); video none,2.3,0.5,-3.0,1.20,-6,0,0,last
+46.8480,46.74,a_clear,"burst 13.1 dB, dominant in cycle",13.1,9.6,-3.1,0.14,14,1,0,first
+47.6160,47.48,d_double,2nd click -90 ms within 3 dB,14.5,7.3,-2.0,0.08,6,1,0,mid
+48.3840,48.27,f_timing,"no burst in window, clear burst just outside",-0.7,1.0,-2.0,1.20,-4,1,0,mid
+49.2373,49.25,d_double,2nd click +190 ms within 3 dB,15.0,6.9,-2.1,0.07,10,1,0,mid
+50.2613,50.16,a_clear,"burst 11.5 dB, dominant in cycle",11.5,5.1,-1.7,0.08,6,1,0,mid
+50.9440,50.82,d_double,2nd click -300 ms within 3 dB,10.0,7.0,-6.0,0.10,9,1,0,mid
+51.6267,51.66,d_double,2nd click +120 ms within 3 dB,9.5,1.6,3.3,0.10,1,1,0,mid
+52.1387,51.96,f_timing,interval 0.34s < 0.55 x period 0.77s,9.5,9.8,-2.0,0.13,5,0,0,mid
+52.4800,52.31,f_timing,interval 0.34s < 0.55 x period 0.77s,0.9,0.1,-1.4,1.20,-4,1,0,mid
+53.2480,53.12,a_clear,"burst 28.1 dB, dominant in cycle",28.1,19.3,10.0,0.10,28,1,0,mid
+54.0160,54.02,b_weak_rhy,"weak burst 5.1 dB, in rhythm",5.1,6.2,-3.3,0.20,15,1,0,mid
+54.9547,54.96,b_weak_rhy,"weak burst 6.4 dB, in rhythm",6.4,3.2,-2.3,0.27,16,1,1,mid
+55.8080,55.74,b_weak_rhy,"weak burst 6.9 dB, in rhythm",6.9,10.9,-3.1,0.47,10,1,1,mid
+56.5760,56.53,b_weak_rhy,"weak burst 7.8 dB, in rhythm",7.8,4.9,-4.2,0.16,9,1,1,mid
+57.3440,57.34,d_double,2nd click +250 ms within 3 dB,8.5,10.9,-0.4,0.26,12,1,1,mid
+58.1120,58.03,b_weak_rhy,"weak burst 5.8 dB, in rhythm",5.8,2.6,-2.5,0.35,2,1,1,mid
+58.9653,58.94,b_weak_rhy,"weak burst 6.6 dB, in rhythm",6.6,6.6,-0.7,0.26,5,1,1,mid
+59.8187,59.75,d_double,2nd click +270 ms within 3 dB,10.7,4.9,-3.3,0.09,9,1,1,mid
+60.5867,60.62,a_busy,"burst 17.7 dB, comparable non-chew event in cycle",17.7,21.8,-3.5,0.07,19,1,0,mid
+61.6107,61.64,a_clear,"burst 16.3 dB, dominant in cycle",16.3,15.6,-3.2,0.16,17,1,1,mid
+62.5493,62.53,c_none_novid,no burst (2.0 dB); video none,2.0,-0.7,3.1,1.20,-5,1,0,last
+64.8533,64.85,e_long,low-band event 650 ms long,4.0,12.5,2.2,0.65,20,0,0,single
+67.8400,67.89,d_double,2nd click +180 ms within 3 dB,12.0,3.9,-2.3,0.11,7,1,0,first
+68.7787,68.76,d_double,2nd click +220 ms within 3 dB,11.9,6.3,0.4,0.14,10,1,0,mid
+69.8027,69.61,d_double,2nd click +280 ms within 3 dB,9.2,20.7,-3.2,0.12,15,1,1,mid
+70.7413,70.61,b_weak_rhy,"weak burst 5.2 dB, in rhythm",5.2,8.6,-2.7,0.18,10,1,0,mid
+71.5947,71.55,e_long,low-band event 570 ms long,5.9,7.1,7.6,0.57,8,1,0,mid
+72.0213,71.86,f_timing,interval 0.43s < 0.55 x period 0.85s,11.7,4.5,-1.3,0.28,5,1,0,mid
+72.6187,72.65,a_busy,"burst 11.0 dB, comparable non-chew event in cycle",11.0,6.4,-2.2,0.08,11,1,0,mid
+73.4720,73.40,f_timing,"no burst in window, clear burst just outside",1.4,0.6,-2.0,1.20,-5,1,0,mid
+74.4960,74.48,b_weak_rhy,"weak burst 4.2 dB, in rhythm",4.2,7.7,-3.7,0.21,20,1,1,mid
+75.2640,75.16,f_timing,"no burst in window, clear burst just outside",-0.2,7.7,2.7,1.20,3,1,0,mid
+76.7147,76.69,b_weak_rhy,"weak burst 6.8 dB, in rhythm",6.8,7.7,-2.3,0.20,23,1,0,mid
+77.6533,77.68,b_weak_rhy,"weak burst 7.1 dB, in rhythm",7.1,5.1,-3.3,0.10,15,1,1,mid
+78.6773,78.59,b_weak_rhy,"weak burst 6.9 dB, in rhythm",6.9,-0.1,-4.7,0.12,10,1,0,mid
+79.3600,79.26,d_double,2nd click +180 ms within 3 dB,9.2,15.5,-2.6,0.08,20,1,1,mid
+80.1280,79.99,a_clear,"burst 15.6 dB, dominant in cycle",15.6,9.0,2.9,0.07,14,1,1,mid
+81.3227,81.13,d_double,2nd click +100 ms within 3 dB,16.7,23.8,2.4,0.17,24,1,0,mid
+82.3467,82.33,d_double,2nd click -190 ms within 3 dB,10.4,-0.4,-3.2,0.07,9,1,1,mid
+83.2000,83.07,b_weak_rhy,"weak burst 7.6 dB, in rhythm",7.6,11.0,-4.1,0.10,17,1,1,mid
+83.9680,83.83,a_clear,"burst 23.6 dB, dominant in cycle",23.6,22.3,-2.1,0.05,22,1,1,mid
+84.7360,84.60,a_clear,"burst 24.8 dB, dominant in cycle",24.8,15.6,-2.7,0.07,22,1,1,mid
+85.7600,85.73,b_weak_rhy,"weak burst 6.0 dB, in rhythm",6.0,17.2,-0.1,0.25,17,1,1,mid
+87.6373,87.67,a_clear,"burst 24.5 dB, dominant in cycle",24.5,14.2,-0.6,0.05,22,1,1,mid
+88.6613,88.69,a_busy,"burst 17.5 dB, comparable non-chew event in cycle",17.5,2.1,-4.2,0.05,19,1,1,mid
+89.6000,89.55,a_clear,"burst 18.3 dB, dominant in cycle",18.3,21.3,-2.8,0.07,22,1,0,mid
+90.5387,90.46,a_clear,"burst 17.1 dB, dominant in cycle",17.1,18.7,6.7,0.06,30,1,0,mid
+91.5627,91.51,a_busy,"burst 9.2 dB, comparable non-chew event in cycle",9.2,8.9,-1.7,0.24,6,1,1,mid
+92.9280,92.92,a_clear,"burst 9.1 dB, dominant in cycle",9.1,5.6,-2.8,0.06,4,0,0,last
+95.7440,95.64,b_weak_rhy,"weak burst 7.8 dB, in rhythm",7.8,-1.1,-1.3,0.15,3,1,0,first
+96.6827,96.51,a_busy,"burst 10.3 dB, comparable non-chew event in cycle",10.3,17.1,-4.2,0.18,17,1,0,mid
+97.8773,97.77,d_double,2nd click +250 ms within 3 dB,14.1,12.8,2.9,0.14,16,1,1,mid
+98.9013,98.90,a_clear,"burst 15.1 dB, dominant in cycle",15.1,14.2,0.6,0.08,14,1,0,mid
+99.8400,99.67,f_timing,"no burst in window, clear burst just outside",1.8,1.9,-1.3,1.20,5,1,0,mid
+101.0347,100.97,f_timing,"no burst in window, clear burst just outside",2.7,2.9,-5.3,0.78,-0,1,1,mid
+102.4000,102.23,d_double,2nd click -200 ms within 3 dB,8.0,12.3,-3.4,0.16,11,1,0,mid
+103.1680,103.15,d_double,2nd click +90 ms within 3 dB,16.3,23.1,10.3,0.09,26,1,0,mid
+104.1920,104.20,b_weak_rhy,"weak burst 4.9 dB, in rhythm",4.9,8.9,-3.8,0.30,26,1,0,mid
+105.0453,105.03,e_long,low-band event 670 ms long,3.4,4.4,-0.5,0.67,24,1,0,mid
+105.6427,105.57,d_double,2nd click +250 ms within 3 dB,10.9,11.2,1.9,0.11,27,1,1,mid
+107.1787,107.12,e_long,low-band event 620 ms long,14.9,22.6,-2.8,0.62,27,1,0,mid
+108.0320,107.96,a_clear,"burst 12.9 dB, dominant in cycle",12.9,9.7,-5.9,0.06,20,1,0,mid
+108.8853,108.87,a_clear,"burst 12.7 dB, dominant in cycle",12.7,15.9,-0.1,0.09,26,1,1,mid
+109.9093,109.83,a_clear,"burst 20.7 dB, dominant in cycle",20.7,24.2,-3.3,0.09,24,1,1,mid
+110.8480,110.69,a_clear,"burst 13.4 dB, dominant in cycle",13.4,12.0,-1.1,0.07,14,1,1,mid
+111.7867,111.61,a_clear,"burst 11.1 dB, dominant in cycle",11.1,3.6,-3.5,0.20,6,1,1,mid
+113.3227,113.15,b_weak_rhy,"weak burst 5.7 dB, in rhythm",5.7,10.9,-1.5,0.36,8,1,0,mid
+114.1760,114.22,a_clear,"burst 21.6 dB, dominant in cycle",21.6,15.6,-1.5,0.05,16,1,1,mid
+115.1147,115.15,a_clear,"burst 9.3 dB, dominant in cycle",9.3,16.2,-2.9,0.12,17,1,0,mid
+116.5653,116.59,a_clear,"burst 17.1 dB, dominant in cycle",17.1,15.9,-1.6,0.06,38,1,0,mid
+117.5040,117.37,b_weak_rhy,"weak burst 6.5 dB, in rhythm",6.5,11.5,-3.8,0.27,15,1,1,last
+119.7227,119.70,b_weak_rhy,"weak burst 5.1 dB, in rhythm",5.1,8.4,-3.2,0.17,7,1,1,first
+120.6613,120.51,d_double,2nd click -280 ms within 3 dB,11.1,17.8,3.0,0.29,28,1,0,mid
+121.6000,121.55,d_double,2nd click -190 ms within 3 dB,8.2,9.2,-2.8,0.23,21,1,0,mid
+123.0507,122.91,d_double,2nd click +140 ms within 3 dB,15.3,5.4,-3.1,0.06,16,0,1,mid
+124.8427,124.65,d_double,2nd click -260 ms within 3 dB,12.9,3.6,-0.3,0.07,8,0,0,mid
+126.0373,126.04,d_double,2nd click +120 ms within 3 dB,8.2,6.3,0.8,0.29,14,1,0,mid
+126.9760,126.93,d_double,2nd click -200 ms within 3 dB,10.1,10.3,-1.3,0.11,11,1,0,mid
+127.7440,127.62,f_timing,"no burst in window, clear burst just outside",1.3,2.2,1.1,1.20,1,1,0,mid
+128.2560,128.30,a_busy,"burst 9.3 dB, comparable non-chew event in cycle",9.3,7.2,3.8,0.08,5,1,0,mid
+128.9387,128.82,e_long,low-band event 500 ms long,7.8,9.9,-3.6,0.50,10,1,0,mid
+129.7920,129.71,b_weak_rhy,"weak burst 7.1 dB, in rhythm",7.1,10.7,-1.0,0.15,6,1,0,mid
+130.8160,130.75,b_weak_rhy,"weak burst 7.9 dB, in rhythm",7.9,7.1,-3.0,0.10,6,1,1,mid
+131.6693,131.62,a_clear,"burst 14.4 dB, dominant in cycle",14.4,9.9,0.5,0.06,14,1,1,mid
+132.2667,132.26,e_tap,sample peak 40 dB above median,18.7,27.2,5.4,0.08,40,1,0,mid
+132.6933,132.58,e_long,low-band event 1200 ms long,4.4,6.6,-0.6,1.20,22,1,0,mid
+133.4613,133.39,e_long,low-band event 1200 ms long,3.9,13.9,-0.9,1.20,29,1,0,mid
+134.0587,134.01,b_weak_rhy,"weak burst 6.7 dB, in rhythm",6.7,15.1,-7.5,0.27,25,1,1,mid
+134.5707,134.55,d_double,2nd click +90 ms within 3 dB,8.6,17.0,-1.9,0.24,25,1,1,mid
+135.0827,135.03,b_weak_rhy,"weak burst 5.2 dB, in rhythm",5.2,5.0,-3.9,0.47,9,1,1,mid
+135.6800,135.73,a_clear,"burst 13.6 dB, dominant in cycle",13.6,14.3,-4.3,0.18,22,1,0,mid
+136.3627,136.36,d_double,2nd click +160 ms within 3 dB,13.9,9.7,-1.4,0.09,15,1,0,mid
+136.9600,136.86,f_timing,"no burst in window, clear burst just outside",2.2,6.4,-4.7,0.75,12,1,0,mid
+137.4720,137.48,b_weak_rhy,"weak burst 6.0 dB, in rhythm",6.0,8.3,-2.2,0.17,13,1,0,mid
+138.1547,138.12,a_clear,"burst 18.7 dB, dominant in cycle",18.7,14.5,-1.9,0.08,17,1,0,mid
+138.6667,138.69,d_double,2nd click +130 ms within 3 dB,13.6,10.8,2.7,0.08,14,1,0,mid
+139.4347,139.42,d_double,2nd click +150 ms within 3 dB,9.9,2.5,-1.1,0.10,6,1,0,mid
+140.3733,140.40,a_clear,"burst 13.1 dB, dominant in cycle",13.1,8.3,-3.5,0.21,11,1,1,mid
+141.1413,141.12,d_double,2nd click -160 ms within 3 dB,12.5,10.1,-2.2,0.10,7,1,0,mid
+141.9947,141.93,d_double,2nd click -200 ms within 3 dB,9.9,15.3,-1.8,0.20,14,1,1,mid
+142.7627,142.72,a_busy,"burst 9.0 dB, comparable non-chew event in cycle",9.0,9.8,-2.8,0.34,9,1,1,mid
+143.6160,143.59,a_clear,"burst 14.9 dB, dominant in cycle",14.9,9.9,-2.4,0.09,14,1,1,mid
+144.2987,144.29,d_double,2nd click -180 ms within 3 dB,9.9,17.7,-1.5,0.25,24,1,0,mid
+145.1520,145.14,b_weak_rhy,"weak burst 7.3 dB, in rhythm",7.3,9.6,-4.3,0.22,5,1,1,mid
+146.0907,146.02,b_weak_rhy,"weak burst 7.8 dB, in rhythm",7.8,5.9,-3.0,0.26,9,1,1,mid
+146.8587,146.76,e_long,low-band event 670 ms long,7.2,16.7,2.0,0.67,14,1,1,mid
+147.7120,147.65,d_double,2nd click -240 ms within 3 dB,12.2,6.6,-4.8,0.06,24,1,1,mid
+148.4800,148.32,e_tap,sample peak 46 dB above median,20.4,20.8,1.1,0.06,46,1,0,mid
+149.2480,149.07,a_busy,"burst 8.5 dB, comparable non-chew event in cycle",8.5,12.7,-1.5,0.06,31,1,0,mid
+150.1867,150.18,d_double,2nd click -300 ms within 3 dB,12.2,13.0,-9.6,0.09,35,1,0,mid
+151.1253,151.10,d_double,2nd click -270 ms within 3 dB,16.7,15.2,-5.2,0.06,18,1,0,mid
+152.0640,152.00,a_clear,"burst 21.5 dB, dominant in cycle",21.5,8.4,-0.9,0.07,16,1,0,mid
+153.2587,153.27,d_double,2nd click +150 ms within 3 dB,18.1,8.5,6.0,0.06,14,1,0,mid
+154.0267,154.00,a_busy,"burst 10.5 dB, comparable non-chew event in cycle",10.5,6.9,-2.1,0.09,7,1,1,mid
+154.8800,154.93,c_none_novid,no burst (1.4 dB); video none,1.4,3.5,0.5,1.20,-1,1,0,mid
+156.0747,155.95,d_double,2nd click +190 ms within 3 dB,9.3,8.2,0.0,0.30,8,1,1,mid
+156.9280,156.93,e_long,low-band event 960 ms long,3.2,8.6,-1.4,0.96,4,1,0,last
+162.0480,162.00,a_busy,"burst 14.7 dB, comparable non-chew event in cycle",14.7,5.6,0.5,0.06,25,1,0,first
+162.9867,163.02,b_weak_rhy,"weak burst 7.3 dB, in rhythm",7.3,8.8,-4.8,0.13,15,1,0,mid
+163.7547,163.73,d_double,2nd click -270 ms within 3 dB,8.1,11.1,0.4,0.35,15,1,0,mid
+164.7787,164.63,d_double,2nd click -130 ms within 3 dB,16.5,14.0,-0.9,0.06,22,1,0,mid
+165.5467,165.51,d_double,2nd click +220 ms within 3 dB,16.7,9.8,3.1,0.14,19,1,0,mid
+166.7413,166.65,d_double,2nd click -280 ms within 3 dB,14.1,9.9,0.5,0.07,19,1,0,mid
+167.6800,167.51,a_clear,"burst 20.1 dB, dominant in cycle",20.1,15.3,-3.5,0.06,31,1,1,mid
+168.4480,168.30,d_double,2nd click -140 ms within 3 dB,13.5,10.5,-1.2,0.10,22,1,1,mid
+169.3013,169.13,d_double,2nd click -170 ms within 3 dB,14.7,2.6,-3.7,0.06,10,1,1,mid
+170.0693,170.10,a_clear,"burst 11.5 dB, dominant in cycle",11.5,25.0,-3.1,0.10,27,1,1,mid
+170.7520,170.62,b_weak_rhy,"weak burst 5.2 dB, in rhythm",5.2,5.9,-1.4,0.47,13,1,0,mid
+171.6053,171.46,a_clear,"burst 21.6 dB, dominant in cycle",21.6,9.3,-0.4,0.06,15,1,1,mid
+172.3733,172.25,e_long,low-band event 780 ms long,3.4,18.4,-2.6,0.78,27,1,1,mid
+173.0560,172.89,a_busy,"burst 9.4 dB, comparable non-chew event in cycle",9.4,9.8,-3.6,0.19,15,1,1,mid
+173.9093,173.83,a_busy,"burst 18.6 dB, comparable non-chew event in cycle",18.6,7.9,-1.6,0.07,20,1,1,mid
+175.2747,175.29,a_clear,"burst 21.6 dB, dominant in cycle",21.6,24.7,2.3,0.05,25,1,0,mid
+176.2987,176.24,f_timing,"no burst in window, clear burst just outside",1.4,2.7,-0.9,1.01,1,0,0,mid
+177.5787,177.62,f_timing,interval 0.43s < 0.55 x period 0.85s,9.4,17.5,2.6,0.09,20,0,0,mid
+178.0053,177.94,f_timing,interval 0.43s < 0.55 x period 0.85s,15.0,21.5,-2.3,0.07,23,1,1,mid
+178.6880,178.58,a_busy,"burst 8.1 dB, comparable non-chew event in cycle",8.1,5.2,-1.3,0.23,16,1,0,mid
+179.9680,179.89,f_timing,"no burst in window, clear burst just outside",1.8,6.7,3.7,1.20,10,0,0,mid
+180.4800,180.45,d_double,2nd click -250 ms within 3 dB,11.7,11.3,-4.9,0.09,8,1,0,mid
+181.3333,181.20,b_weak_rhy,"weak burst 7.3 dB, in rhythm",7.3,2.6,-3.0,0.28,4,1,0,last
+192.8533,192.87,a_clear,"burst 10.3 dB, dominant in cycle",10.3,12.4,-2.1,0.10,10,1,1,first
+193.6213,193.56,a_clear,"burst 11.5 dB, dominant in cycle",11.5,13.0,-2.0,0.07,14,1,0,mid
+194.3040,194.19,f_timing,"no burst in window, clear burst just outside",1.5,4.2,-1.4,1.20,4,1,0,mid
+195.2427,195.28,d_double,2nd click -250 ms within 3 dB,21.1,25.3,-3.7,0.11,30,1,1,mid
+197.0347,197.02,a_clear,"burst 16.9 dB, dominant in cycle",16.9,11.3,-3.8,0.09,17,0,1,mid
+198.9120,198.78,a_busy,"burst 19.9 dB, comparable non-chew event in cycle",19.9,34.4,0.1,0.05,31,1,0,mid
+200.1067,200.13,d_double,2nd click -260 ms within 3 dB,15.0,12.4,1.1,0.05,21,0,1,last
+202.4107,202.39,d_double,2nd click -250 ms within 3 dB,13.5,9.4,2.1,0.05,14,0,0,first
+204.2027,204.22,b_weak_rhy,"weak burst 5.0 dB, in rhythm",5.0,6.0,-2.1,0.28,11,1,0,mid
+205.3120,205.18,e_long,low-band event 720 ms long,3.6,10.6,-4.3,0.72,7,1,0,mid
+206.9333,206.95,f_timing,"no burst in window, clear burst just outside",0.1,6.2,8.2,1.20,16,1,0,mid
+208.2133,208.03,d_double,2nd click -250 ms within 3 dB,9.0,13.7,-1.4,0.08,9,1,0,mid
+209.0667,209.10,d_double,2nd click +240 ms within 3 dB,16.1,2.1,-2.2,0.08,6,1,0,mid
+210.8587,210.87,a_clear,"burst 19.1 dB, dominant in cycle",19.1,21.1,-3.9,0.08,18,1,0,mid
+211.9680,211.88,a_clear,"burst 14.3 dB, dominant in cycle",14.3,18.2,-2.4,0.15,16,1,0,mid
+212.9920,212.91,d_double,2nd click -180 ms within 3 dB,13.8,6.8,2.3,0.06,7,1,0,mid
+214.4427,214.48,e_long,low-band event 640 ms long,5.2,14.8,1.8,0.64,19,1,0,mid
+215.8080,215.68,e_tap,sample peak 40 dB above median,18.1,22.7,-0.3,0.08,40,1,0,last

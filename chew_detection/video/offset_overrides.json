@@ -1,0 +1,489 @@
+{
+ "_doc": "Audited video<->wav offsets (video_time = wav_time + offset_s, offset includes the .mov audio-stream start). Source: label-sync audit (2026-11-23). sync = confirmed | supported | corrected_audio | corrected_tap | corrected_video | ambiguous | no_overlap (video and wav are different takes; offset_s null, excluded). corrected_video offsets were recovered from video chews, so video-vs-label scores on those sessions are optimistic; ambiguous sessions are excluded from pooled scores. tap = check against the 3 calibration slaps on the right earring seen in the video (../chew pipeline audit/tap_sync): tap_confirmed / tap_consistent / tap_supported / tap_corrected / tap_corrected_audio / tap_ambiguous / tap_unusable; absent = no tap annotation (P1, P6). corrected_tap = offset set from the taps. A tap correction is accepted only if the label-free chew-train alignment (DSP bursts vs video troughs) does not get worse. New sessions without an override get sync auto_reliable / auto_unreliable.",
+ "P10_beef": {
+  "sync": "supported",
+  "offset_s": 0.0109,
+  "note": "audio weak; video chews agree with orig",
+  "tap": "tap_consistent"
+ },
+ "P10_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 0.4645,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P10_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 0.3929,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P10_chicken": {
+  "sync": "supported",
+  "offset_s": 0.6936,
+  "note": "audio weak; video chews agree with orig",
+  "tap": "tap_confirmed"
+ },
+ "P10_noodle": {
+  "sync": "supported",
+  "offset_s": 0.3595,
+  "note": "automatic estimators disagree (gcc -0.027, env 0.28); 0.3595 confirmed by the 3 calibration taps and by audio bursts vs video troughs (-0.0 ms); labels prefer +0.34 s (a label problem, round 5)",
+  "tap": "tap_confirmed"
+ },
+ "P10_rice": {
+  "sync": "supported",
+  "offset_s": 1.595,
+  "note": "audio weak; video chews agree with orig",
+  "tap": "tap_confirmed"
+ },
+ "P11_beef": {
+  "sync": "confirmed",
+  "offset_s": -0.9342,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P11_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 0.324,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P11_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 0.8686,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P11_chicken": {
+  "sync": "confirmed",
+  "offset_s": 0.825,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P11_noodle": {
+  "sync": "confirmed",
+  "offset_s": -0.6499,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P11_rice": {
+  "sync": "supported",
+  "offset_s": -1.1083,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P12_beef": {
+  "sync": "supported",
+  "offset_s": 0.7712,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P12_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 0.5621,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P12_cabbage": {
+  "sync": "confirmed",
+  "offset_s": -0.7487,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P12_chicken": {
+  "sync": "confirmed",
+  "offset_s": -0.398,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P12_noodle": {
+  "sync": "supported",
+  "offset_s": 0.1358,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P12_rice": {
+  "sync": "supported",
+  "offset_s": -0.0186,
+  "note": "audio weak; video chews agree with orig",
+  "tap": "tap_confirmed"
+ },
+ "P13_beef": {
+  "sync": "supported",
+  "offset_s": 0.6545,
+  "note": "video-chew witness 0.51 (hit 0.81, z 10.0); local GCC 0.587 (z 2.6), env xcorr 0.59 (z 2.7); verified by the 3 calibration taps",
+  "tap": "tap_confirmed"
+ },
+ "P13_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 6.084,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P13_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 2.5268,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P13_chicken": {
+  "sync": "supported",
+  "offset_s": 3.39,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P13_noodle": {
+  "sync": "corrected_audio",
+  "offset_s": 17.8687,
+  "note": "video-chew witness 17.74 (hit 0.79, z 10.3); local GCC 17.807 (z 8.2), env xcorr 17.80 (z 7.1)",
+  "tap": "tap_confirmed"
+ },
+ "P13_rice": {
+  "sync": "corrected_audio",
+  "offset_s": 4.2088,
+  "note": "video-chew witness 4.06 (hit 0.80, z 11.8); local GCC 4.147 (z 6.0), env xcorr 4.15 (z 3.3)",
+  "tap": "tap_confirmed"
+ },
+ "P14_beef": {
+  "sync": "confirmed",
+  "offset_s": 3.3905,
+  "note": "",
+  "tap": "tap_consistent"
+ },
+ "P14_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 1.8431,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P14_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 0.3669,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P14_chicken": {
+  "sync": "corrected_audio",
+  "offset_s": 29.0477,
+  "note": "video-chew witness 28.94 (hit 0.52, z 9.4); local GCC 28.976 (z 9.5), env xcorr 28.98 (z 7.4)",
+  "tap": "tap_confirmed"
+ },
+ "P14_noodle": {
+  "sync": "supported",
+  "offset_s": 1.8179,
+  "note": "round 3: both audio estimators agree (1.770/1.765 s, reliable); video chew train peaks at 1.84 (+0.85 s alias ties)",
+  "tap": "tap_confirmed"
+ },
+ "P14_rice": {
+  "sync": "corrected_video",
+  "offset_s": 5.8207,
+  "note": "video-chew witness 5.67 (hit 0.79, z 14.2); local GCC 5.750 (z 3.1), env xcorr 5.80 (z 1.5)",
+  "tap": "tap_unusable"
+ },
+ "P1_beef": {
+  "sync": "corrected_audio",
+  "offset_s": 5.9474,
+  "note": "video-chew witness 5.85 (hit 0.87, z 11.0); local GCC 5.879 (z 5.2), env xcorr 5.88 (z 3.4)"
+ },
+ "P1_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 4.0168,
+  "note": ""
+ },
+ "P1_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 2.1233,
+  "note": ""
+ },
+ "P1_chicken": {
+  "sync": "confirmed",
+  "offset_s": 0.3776,
+  "note": ""
+ },
+ "P1_noodle": {
+  "sync": "confirmed",
+  "offset_s": 1.1756,
+  "note": ""
+ },
+ "P1_rice": {
+  "sync": "ambiguous",
+  "offset_s": -13.0,
+  "note": "tentative (cycle2/p1rice): experimenter's earring touch in video 8.9-10.75 s aligned to the wav's first handling-burst cluster at wav 22.3-23.4 s (touch->burst pattern calibrated on P1_beef); bracket -13.4..-12.65. No sample-rate error, drops or cuts (interference-line phase continuous). Chew-level and voice witnesses are uninformative for this session. -3.0364 rejected. Excluded from pooled scores until confirmed by eye and ear."
+ },
+ "P2_beef": {
+  "sync": "confirmed",
+  "offset_s": 1.1213,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P2_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 0.8296,
+  "note": "",
+  "tap": "tap_unusable"
+ },
+ "P2_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 3.6652,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P2_chicken": {
+  "sync": "corrected_audio",
+  "offset_s": 1.7382,
+  "note": "3 audio methods agree (gcc/hist/windowed, 12 windows z>5); orig z 3.4",
+  "tap": "tap_confirmed"
+ },
+ "P2_noodle": {
+  "sync": "supported",
+  "offset_s": 0.5259,
+  "note": "local GCC + envelope peaks agree with orig",
+  "tap": "tap_confirmed"
+ },
+ "P2_rice": {
+  "sync": "corrected_tap",
+  "offset_s": -1.766,
+  "note": "taps: hand at right ear at all 3 taps; GCC peak -1.766 agrees (GCC peak weak; the taps chose the offset)",
+  "tap": "tap_corrected"
+ },
+ "P3_broccoli": {
+  "sync": "confirmed",
+  "offset_s": -6.8371,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P3_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 5.2354,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P3_chicken": {
+  "sync": "corrected_tap",
+  "offset_s": 0.197,
+  "note": "taps: palm on right ear at all 3 taps; GCC peak +0.197 (z 3.5) agrees (GCC peak weak; the taps chose the offset)",
+  "tap": "tap_corrected"
+ },
+ "P3_noodle": {
+  "sync": "supported",
+  "offset_s": 3.7757,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P3_rice": {
+  "sync": "supported",
+  "offset_s": 0.708,
+  "note": "round 3: audio envelope 0.708 (z 4.9); video chew train peaks at 0.73 (z 8.2)",
+  "tap": "tap_confirmed"
+ },
+ "P4_beef": {
+  "sync": "confirmed",
+  "offset_s": 1.3096,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P4_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 1.0885,
+  "note": "tap label tap_ambiguous assigned by hand (tap_sync/report.md); tap_sync.py prints tap_consistent",
+  "tap": "tap_ambiguous"
+ },
+ "P4_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 1.0304,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P4_chicken": {
+  "sync": "confirmed",
+  "offset_s": 7.4113,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P4_noodle": {
+  "sync": "confirmed",
+  "offset_s": 0.8177,
+  "note": "",
+  "tap": "tap_consistent"
+ },
+ "P4_rice": {
+  "sync": "confirmed",
+  "offset_s": -5.0656,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P5_beef": {
+  "sync": "supported",
+  "offset_s": 1.7205,
+  "note": "video-chew witness 1.59 (hit 0.81, z 11.7); local GCC 1.652 (z 3.6), env xcorr 1.61 (z 2.5); verified by the 3 calibration taps",
+  "tap": "tap_supported"
+ },
+ "P5_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 0.5679,
+  "note": "",
+  "tap": "tap_unusable"
+ },
+ "P5_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 1.7289,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P5_chicken": {
+  "sync": "supported",
+  "offset_s": 1.2183,
+  "note": "audio weak; video chews agree with orig",
+  "tap": "tap_confirmed"
+ },
+ "P5_noodle": {
+  "sync": "supported",
+  "offset_s": 6.8598,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P5_rice": {
+  "sync": "supported",
+  "offset_s": 2.341,
+  "note": "",
+  "tap": "tap_ambiguous"
+ },
+ "P6_beef": {
+  "sync": "supported",
+  "offset_s": 1.3648,
+  "note": ""
+ },
+ "P6_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 1.0892,
+  "note": ""
+ },
+ "P6_cabbage": {
+  "sync": "confirmed",
+  "offset_s": -0.4023,
+  "note": ""
+ },
+ "P6_chicken": {
+  "sync": "confirmed",
+  "offset_s": -1.0032,
+  "note": ""
+ },
+ "P6_noodle": {
+  "sync": "confirmed",
+  "offset_s": 2.7219,
+  "note": ""
+ },
+ "P6_rice": {
+  "sync": "supported",
+  "offset_s": 0.0491,
+  "note": "audio weak; video chews agree with orig"
+ },
+ "P7_beef": {
+  "sync": "supported",
+  "offset_s": -0.4246,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P7_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 2.2543,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P7_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 1.1573,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P7_chicken": {
+  "sync": "confirmed",
+  "offset_s": 1.6283,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P7_noodle": {
+  "sync": "supported",
+  "offset_s": 0.3241,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P7_rice": {
+  "sync": "confirmed",
+  "offset_s": -0.3553,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P8_beef": {
+  "sync": "supported",
+  "offset_s": 1.0816,
+  "tap": "tap_unusable",
+  "note": "round 5: tap fit +0.752 was a one-slap alias (ratio 1.01, >=4 slaps); DSP chew train vs video troughs peaks at the env-xcorr auto value (hit 0.37 vs 0.10 at 0.752); labels F1 0.86 at 1.08 vs 0.30 at 0.752"
+ },
+ "P8_broccoli": {
+  "sync": "supported",
+  "offset_s": -0.1843,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P8_cabbage": {
+  "sync": "supported",
+  "offset_s": -0.8865,
+  "note": "audio weak; video chews agree with orig",
+  "tap": "tap_confirmed"
+ },
+ "P8_chicken": {
+  "sync": "supported",
+  "offset_s": -0.2376,
+  "note": "audio weak; video chews agree with orig",
+  "tap": "tap_consistent"
+ },
+ "P8_noodle": {
+  "sync": "corrected_tap",
+  "offset_s": 1.073,
+  "note": "taps: first-contact frames; old value at the end of the dwell",
+  "tap": "tap_corrected"
+ },
+ "P8_rice": {
+  "sync": "corrected_tap",
+  "offset_s": 0.578,
+  "note": "taps: contact frames at all 3 taps; old value ~0.16 s late",
+  "tap": "tap_corrected"
+ },
+ "P9_beef": {
+  "sync": "supported",
+  "offset_s": 0.2371,
+  "note": "video-chew witness 0.05 (hit 0.64, z 10.0); local GCC 0.177 (z 4.1), env xcorr 0.18 (z 2.8); verified by the 3 calibration taps",
+  "tap": "tap_confirmed"
+ },
+ "P9_broccoli": {
+  "sync": "confirmed",
+  "offset_s": 0.9264,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P9_cabbage": {
+  "sync": "confirmed",
+  "offset_s": 0.917,
+  "note": "",
+  "tap": "tap_confirmed"
+ },
+ "P9_chicken": {
+  "sync": "supported",
+  "offset_s": -0.4178,
+  "note": "round 3: audio envelope peak -0.418 (local z 4.2) and the current video chew train (-0.45) agree; round-1 0.434 was a one-chew alias",
+  "tap": "tap_consistent"
+ },
+ "P9_noodle": {
+  "sync": "supported",
+  "offset_s": 1.2434,
+  "note": "video-chew witness 1.05 (hit 0.55, z 10.9); local GCC 1.173 (z 2.7), env xcorr 1.17 (z 2.3); verified by the 3 calibration taps",
+  "tap": "tap_confirmed"
+ },
+ "P9_rice": {
+  "sync": "corrected_tap",
+  "offset_s": 0.0617,
+  "note": "video recovered 2026-12-01 with untrunc (original truncated, no moov; covers wav 0-137 s only). Taps at video 1.78/2.35/3.11 s fit +0.0617 (residuals <=22 ms); local GCC +0.005 agrees; label-free DSP-burst vs video-chew scan peaks at +0.13 (burst-before-trough convention); labels F1 0.868 vs <=0.48 for the whole-file xcorr/GCC candidates (-2.81 / -11.68).",
+  "tap": "tap_corrected"
+ }
+}

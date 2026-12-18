@@ -1,0 +1,3 @@
+outputs/ensemble_best_preds.npz: audible-label P=0.832 R=0.843 F1=0.838
+outputs/dsp_preds.npz: audible-label P=0.593 R=0.784 F1=0.675
+outputs/cnn_preds_noaug_long.npz: audible-label P=0.782 R=0.837 F1=0.809

@@ -1,0 +1,204 @@
+{% extends "_base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Eating detection — final model{% endblock %}
+{% block head %}
+<style>
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width: 820px) { .two { grid-template-columns:1fr; } }
+  .curve-note { font-size:12px; color:var(--text-muted); margin-top:4px; }
+  table.dt td.num, table.dt th.num { text-align:right; font-variant-numeric:tabular-nums; }
+</style>
+{% endblock %}
+{% block body %}
+
+    <h1>Eating detection — the final model</h1>
+    <p class="subtitle">
+      The model shipped in <code>eating_detection/</code>: ear-agnostic rows, two ExtraTrees over
+      <b>disjoint</b> accelerometer and PPG feature sets, fused as a weighted sum, 12 s span.
+      12 participants, leave-one-subject-out, no daily-wear data in training. Every number is baked
+      from the run's result files; nothing on this page is typed in.
+    </p>
+    {{ ui.status('live', 'loading…') }}
+    <div class="kpi" id="kpi"></div>
+
+    {{ ui.section(1, "Operating points") }}
+    <p>
+      Threshold and fusion weight are chosen to maximise in-meal macro-F1 subject to a daily-wear
+      specificity floor (label-0 windows from the held-out participant only). <b>Released</b> holds
+      ≥ 96%, <b>strict</b> ≥ 97%.
+    </p>
+    <div class="tblscroll"><table class="dt" id="op-tbl"></table></div>
+    <div class="two" style="margin-top:14px">
+      <div class="card"><h2>Released — in-meal confusion</h2><div id="cm-released"></div></div>
+      <div class="card"><h2>Strict — in-meal confusion</h2><div id="cm-strict"></div></div>
+    </div>
+
+    {{ ui.section(2, "The operating curve") }}
+    <p>
+      In-meal macro-F1 against daily-wear specificity at the released fusion weight, one point per
+      threshold. The trade is shallow: moving from 96% to 97% specificity costs about 0.003 F1.
+    </p>
+    <div class="card"><div id="curve"></div><div class="curve-note" id="curve-note"></div></div>
+
+    {{ ui.section(3, "Why two models: the sensor split") }}
+    <p>
+      The accelerometer detects and the PPG rejects. In one flat feature vector the two compete
+      inside the impurity criterion; split into two estimators and fused, PPG gets a vote rather
+      than a veto — which is why <code>min</code> is the worst rule and a weighted sum the best.
+    </p>
+    <div class="tblscroll"><table class="dt" id="fusion-tbl"></table></div>
+    <dl class="fact-grid" id="disagree"></dl>
+
+    {{ ui.section(4, "Span: longer is better, and it never flattens") }}
+    <p>
+      Total signal behind each decision. Single-model (flat features) and sensor-split fused
+      numbers are separate quantities and plotted separately.
+    </p>
+    <div class="card"><div id="span"></div></div>
+
+    {{ ui.section(5, "Per participant (released operating point)") }}
+    <div class="tblscroll"><table class="dt" id="pp-tbl"></table></div>
+
+    {{ ui.section(6, "Leave-one-food-out") }}
+    <p id="lofo-note"></p>
+    <div class="tblscroll"><table class="dt" id="lofo-tbl"></table></div>
+    <div class="note" id="gap-note"></div>
+
+    {{ ui.section(7, "Which earring, which sensor") }}
+    <p>
+      Training condition × evaluation condition for the 12 s fused model. One model serves either
+      ear or both; nothing is imputed.
+    </p>
+    <div class="tblscroll"><table class="dt" id="ear-tbl"></table></div>
+
+    {{ ui.section(8, "Channel and side ablations (earlier 8 s best_joint configuration)") }}
+    <div class="warn">
+      These two ablations were run on the previous configuration (8 s window, ±4 context,
+      median-31, threshold 0.57, 10 participants), not the final 12 s model. They are kept because
+      the conclusions — acc carries the task, PPG buys false-alarm suppression, green alone is near
+      chance, one earring suffices — carried over.
+    </div>
+    <div class="two">
+      <div><div class="panel-title">By channel set</div><div class="tblscroll"><table class="dt" id="abl-tbl"></table></div></div>
+      <div><div class="panel-title">By side</div><div class="tblscroll"><table class="dt" id="side-tbl"></table></div></div>
+    </div>
+
+    <div id="src"></div>
+    {{ ui.source('static/report_data/eating_final.json', None,
+                 'Static payload, baked once by the retired bake_archive_reports.py. Code and reference outputs: eating_detection/ (train_v5.py --span 12 --prefix v2b).') }}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const { el, fmt, pct } = SR;
+  const $ = (id) => document.getElementById(id);
+
+  function table(id, cols, rows, bestFn) {
+    const t = $(id);
+    t.appendChild(el("thead", {}, el("tr", {}, ...cols.map(c => el("th", { class: c.num ? "num" : "", text: c.label })))));
+    const tb = el("tbody");
+    rows.forEach(r => {
+      tb.appendChild(el("tr", { class: bestFn && bestFn(r) ? "best" : "" },
+        ...cols.map(c => el("td", { class: c.num ? "num" : "", text: c.fmt ? c.fmt(r[c.key], r) : (r[c.key] ?? "–") }))));
+    });
+    t.appendChild(tb);
+  }
+
+  SR.loadJSON("/static/report_data/eating_final.json").then(d => {
+    SR.status("live", "done", `baked · ${d.n_windows.toLocaleString()} in-meal windows · ${d.n_wild_windows.toLocaleString()} daily-wear windows`);
+    const R = d.operating_points.released, S = d.operating_points.strict;
+
+    const kpi = $("kpi");
+    [[fmt(R.in_meal.f1_macro, 4), "LOSO macro-F1 (released)"],
+     [pct(R.in_meal.accuracy), "in-meal accuracy"],
+     [pct(R.in_meal.recall), "eating recall"],
+     [pct(R.wild_accuracy), "daily-wear specificity"],
+     [R.false_alarm_min_per_hour + " min/h", "false alarms, daily wear"],
+     [fmt(d.lofo.pooled.f1_macro, 4), "LOFO macro-F1"]].forEach(([v, l]) =>
+      kpi.appendChild(el("div", { class: "card" }, el("div", { class: "v", text: v }), el("div", { class: "l", text: l }))));
+
+    table("op-tbl", [
+      { key: "name", label: "operating point" },
+      { key: "target", label: "specificity floor", num: 1, fmt: v => pct(v) },
+      { key: "weight", label: "acc weight", num: 1 },
+      { key: "threshold", label: "threshold", num: 1 },
+      { key: "f1", label: "in-meal macro-F1", num: 1, fmt: v => fmt(v, 4) },
+      { key: "acc", label: "accuracy", num: 1, fmt: v => pct(v) },
+      { key: "rec", label: "recall", num: 1, fmt: v => pct(v) },
+      { key: "prec", label: "precision", num: 1, fmt: v => pct(v) },
+      { key: "auc", label: "ROC AUC", num: 1, fmt: v => fmt(v, 4) },
+      { key: "wild", label: "daily-wear spec.", num: 1, fmt: v => pct(v) },
+      { key: "fa", label: "false alarm min/h", num: 1 },
+    ], [["released", R], ["strict", S]].map(([n, o]) => ({
+      name: n, target: o.target, weight: o.weight, threshold: o.threshold, f1: o.in_meal.f1_macro,
+      acc: o.in_meal.accuracy, rec: o.in_meal.recall, prec: o.in_meal.precision, auc: o.in_meal.roc_auc,
+      wild: o.wild_accuracy, fa: o.false_alarm_min_per_hour })));
+
+    SR.confusionMatrix($("cm-released"), { title: `threshold ${R.threshold}, weight ${R.weight}`, matrix: R.cm, labels: ["not", "eat"], fullLabels: ["not eating", "eating"] });
+    SR.confusionMatrix($("cm-strict"), { title: `threshold ${S.threshold}, weight ${S.weight}`, matrix: S.cm, labels: ["not", "eat"], fullLabels: ["not eating", "eating"] });
+
+    const pts = d.curve.filter(c => c.w === R.weight && c.wild >= 0.85).sort((a, b) => a.wild - b.wild);
+    SR.lineChart($("curve"), {
+      series: [{ label: `acc weight ${R.weight}`, color: "var(--series-1)", points: pts.map(c => ({ x: +(c.wild * 100).toFixed(2), y: c.f1 })) }],
+      yFmt: v => fmt(v, 3), xSuffix: "%", xLabel: "daily-wear specificity (%)", maxXTicks: 8,
+      xTickFmt: x => x.toFixed(0) + "%",
+      refLine: { y: R.in_meal.f1_macro, label: "released " + fmt(R.in_meal.f1_macro, 4) } });
+    $("curve-note").textContent = `${pts.length} thresholds shown (specificity ≥ 85%). The released point sits at ${pct(R.wild_accuracy)} specificity; strict at ${pct(S.wild_accuracy)} (weight ${S.weight}).`;
+
+    table("fusion-tbl", [
+      { key: "rule", label: "fusion rule" },
+      { key: "threshold", label: "best threshold", num: 1 },
+      { key: "f1_macro", label: "best in-meal macro-F1", num: 1, fmt: v => fmt(v, 4) },
+      { key: "accuracy", label: "accuracy", num: 1, fmt: v => pct(v) },
+      { key: "recall", label: "recall", num: 1, fmt: v => pct(v) },
+      { key: "wild", label: "daily-wear spec. at that threshold", num: 1, fmt: v => pct(v) },
+      { key: "at_targets", label: "F1/acc at 96% · 97%", fmt: v => v ? v.join(" · ") : "–" },
+    ], d.fusion_rules.filter(r => !r.rule.startsWith("nested")),
+       r => r.f1_macro === Math.max(...d.fusion_rules.filter(x => !x.rule.startsWith("nested")).map(x => x.f1_macro)));
+
+    const g = d.disagreement, dl = $("disagree");
+    [["acc/PPG agreement", pct(g.agreement_rate)],
+     ["acc false positives", `${g.acc_fp.toLocaleString()} — PPG rejects ${pct(g.ppg_rescues)} of them`],
+     ["acc misses", `${g.acc_fn.toLocaleString()} — PPG recovers ${pct(g.ppg_recovers)}`],
+     ["acc true positives", `${g.acc_tp.toLocaleString()} — PPG contradicts ${pct(g.ppg_contradicts)}`]].forEach(([k, v]) => {
+      dl.appendChild(el("dt", { text: k })); dl.appendChild(el("dd", { text: v })); });
+
+    const toPts = o => Object.entries(o).map(([k, v]) => ({ x: +k, y: v })).sort((a, b) => a.x - b.x);
+    SR.lineChart($("span"), {
+      series: [{ label: "sensor-split fused (final architecture)", color: "var(--series-1)", points: toPts(d.span_sweep_fused) },
+               { label: "single flat model", color: "var(--series-3)", points: toPts(d.span_sweep_single) }],
+      yFmt: v => fmt(v, 3), xSuffix: " s", xLabel: "span (s)", endLabels: false });
+
+    const pp = Object.entries(R.per_participant).map(([p, v]) => ({ p, ...v }))
+      .sort((a, b) => +a.p.slice(1) - +b.p.slice(1));
+    table("pp-tbl", [
+      { key: "p", label: "participant" }, { key: "n", label: "in-meal windows", num: 1, fmt: v => v.toLocaleString() },
+      { key: "f1_macro", label: "macro-F1", num: 1, fmt: v => fmt(v, 4) },
+      { key: "accuracy", label: "accuracy", num: 1, fmt: v => pct(v) },
+      { key: "wild", label: "daily-wear spec.", num: 1, fmt: v => pct(v) }], pp);
+
+    $("lofo-note").textContent = `Hold out one food at a time (weight ${d.lofo.weight}, threshold ${d.lofo.threshold}). Pooled macro-F1 ${fmt(d.lofo.pooled.f1_macro, 4)}, accuracy ${pct(d.lofo.pooled.accuracy)} over ${d.lofo.pooled.n.toLocaleString()} windows. Unseen texture, not unseen wearer — not comparable to LOSO.`;
+    table("lofo-tbl", [
+      { key: "food", label: "held-out food" }, { key: "n", label: "windows", num: 1, fmt: v => v.toLocaleString() },
+      { key: "f1_macro", label: "macro-F1", num: 1, fmt: v => fmt(v, 4) },
+      { key: "accuracy", label: "accuracy", num: 1, fmt: v => pct(v) },
+      { key: "recall", label: "recall", num: 1, fmt: v => pct(v) }], d.lofo.per_food);
+    const dp = d.lofo_wild_gap.decomposition_pp;
+    $("gap-note").innerHTML = `<b>Why LOFO models are worse on daily wear:</b> the ${fmt(dp.total_gap_LOSO_minus_LOFO * 100, 1)} pp gap decomposes into ${fmt(dp.normalisation_mismatch_B_minus_A * 100, 1)} pp normalisation mismatch, ${fmt(dp.food_block_structure_C_minus_B * 100, 1)} pp food-block structure and ${fmt(dp.training_volume_LOSO_minus_C * 100, 1)} pp training volume. ${SR.esc ? SR.esc(d.lofo_wild_gap.finding) : ""}`;
+
+    table("ear-tbl", [
+      { key: "train", label: "trained on" }, { key: "eval", label: "evaluated on" },
+      { key: "n", label: "windows", num: 1, fmt: v => v.toLocaleString() },
+      { key: "f1_macro", label: "best macro-F1", num: 1, fmt: v => fmt(v, 4) },
+      { key: "accuracy", label: "accuracy", num: 1, fmt: v => pct(v) },
+      { key: "wild", label: "daily-wear spec.", num: 1, fmt: v => pct(v) }], d.ear_conditions);
+
+    const ablCols = [{ key: "set", label: "set" }, { key: "n_features", label: "features", num: 1 },
+      { key: "f1_macro", label: "macro-F1 @0.57", num: 1, fmt: v => fmt(v, 4) },
+      { key: "wild", label: "daily-wear spec.", num: 1, fmt: v => pct(v) }];
+    table("abl-tbl", ablCols, d.ablation_channels.rows);
+    table("side-tbl", ablCols, d.ablation_sides.rows);
+  }).catch(e => SR.status("live", "err", "failed to load payload: " + e.message));
+})();
+</script>
+{% endblock %}
