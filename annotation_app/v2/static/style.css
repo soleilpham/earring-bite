@@ -74,7 +74,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .pop input { width: 120px; font: inherit; padding: 3px 6px; border: 1px solid #d0d4dc; border-radius: 5px; }
 .pop .row, .sheet .row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 kbd { background: #eef0f4; border: 1px solid #d0d4dc; border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; }
-.toast { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); background: #1f2430; color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 13px; z-index: 40; }
+.toast { position: fixed; left: calc(50% - 145px); bottom: 230px; transform: translateX(-50%); background: #1f2430; color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 13px; z-index: 40; }
 
 .modal { position: fixed; inset: 0; background: rgba(20,24,32,.35); display: flex; align-items: center; justify-content: center; z-index: 30; }
 .modal[hidden] { display: none; }
@@ -88,7 +88,7 @@ kbd { background: #eef0f4; border: 1px solid #d0d4dc; border-radius: 4px; paddin
 #ovTable { overflow: auto; min-height: 0; flex: 1; }
 #ovTable table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 #ovTable th { position: sticky; top: 0; background: #fff; text-align: right; font-weight: 600; color: #6b7385; padding: 6px 8px; border-bottom: 1px solid #e3e6eb; }
-#ovTable td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #f0f1f4; }
+#ovTable td { white-space: nowrap; text-align: right; padding: 5px 8px; border-bottom: 1px solid #f0f1f4; }
 #ovTable th:first-child, #ovTable td:first-child, #ovTable td.l, #ovTable th.l { text-align: left; }
 #ovTable tr.p { font-weight: 600; cursor: pointer; background: #fafbfc; }
 #ovTable tr.p:hover { background: #f1f3f6; }
