@@ -11,12 +11,13 @@ const store = {
 };
 
 // last playback position per reviewer + video (this browser), so reopening a video resumes where you left off
-const posKey = (sid) => `v2.pos.${WHO || "anon"}.${sid}`;
+const posKey = (sid, who = WHO) => `v2.pos.${who || "anon"}.${sid}`;
+let posWho = null;   // whose position the open session belongs to (initials can change while it is open)
 let _posSaved = 0;
 function savePos(force = false) {
   if (!S || !vid || !isFinite(vid.currentTime) || vid.readyState < 1) return;
   const now = Date.now(); if (!force && now - _posSaved < 1000) return;
-  _posSaved = now; store.set(posKey(S.sid), vid.currentTime.toFixed(3));
+  _posSaved = now; store.set(posKey(S.sid, posWho), vid.currentTime.toFixed(3));
 }
 let WHO = (store.get("v2.who") || "").toUpperCase();
 if (!/^[A-Z]{2,4}$/.test(WHO)) WHO = "";
@@ -115,10 +116,13 @@ async function openSession(sid) {
   FACE = null; cuePos = null; api("GET", `/api/session/${sid}/face`).then((f) => { if (S && S.sid === sid) FACE = f; }).catch(() => {});
   applyRate(parseFloat(store.get("v2.rate") || "1"));
   await new Promise((res) => { if (vid.readyState >= 1) res(); else vid.addEventListener("loadedmetadata", res, { once: true }); setTimeout(res, 4000); });
+  posWho = WHO;
   const saved = parseFloat(store.get(posKey(sid)));
   if (isFinite(saved) && saved > 0) {           // resume where this reviewer last was in this video
     const its = items(); fi = -1;
-    for (let i = 0; i < its.length; i++) { if (centreOf(its[i]) < saved - 0.01) fi = i; else break; }   // → goes to the next flag after here
+    fi = its.findIndex((it) => centreOf(it) >= saved - 0.01);   // the panel shows the next flag after here
+    if (fi < 0) fi = its.length - 1;
+    { const c = fi >= 0 ? chewOf(its[fi]) : null; sel = c ? c.id : null; }
     view.span = Math.min(view.span, 12); view.t0 = saved - view.span * 0.3;
     seek(saved); toast(`Resumed at ${fmtT(saved)}`);
   } else {
@@ -286,7 +290,7 @@ function bulk(kind) {
 function addChewAt(t0, how, exact = false) {
   if (!S || !needWho()) return;
   pushUndo();
-  const p = exact ? { t: t0, anchor: "exact" } : place(t0), t = p.t;
+  const p = exact ? place(t0) : placePeak(t0), t = p.t;
   const n = mkChew(p); chews.push(n); sel = n.id;
   const it = curItem();
   if (it && Math.abs(t - it.t) <= 1.5 && !decisions[it.id]) decide(it, { a: "add", to: t, how });
@@ -484,10 +488,12 @@ function peakNear(target) {
   return best;
 }
 const peakOff = () => ((S && S.settings && S.settings.peak_offset_ms != null ? S.settings.peak_offset_ms : 50) / 1000);
-function place(target) {
+// No automatic snapping: chews go exactly where you put them. Alt (double-click / drag) = snap to the peak.
+function placePeak(target) {
   const pk = peakNear(target);
   return pk == null ? { t: target, anchor: "exact" } : { t: pk + peakOff(), anchor: "peak" };
 }
+function place(target) { return { t: target, anchor: "exact" }; }
 
 function draw() {
   if (!W) return;
@@ -615,7 +621,7 @@ cv.addEventListener("pointerup", (e) => {
     const c = chews.find((c) => c.id === d.id);
     if (d.moved && c) {
       undoStack.push(d.snap); c.by = WHO;
-      const p = e.altKey ? { t: c.t, anchor: "exact" } : place(c.t); c.t = p.t; c.anchor = p.anchor;   // released dot snaps to the peak
+      const p = e.altKey ? placePeak(c.t) : place(c.t); c.t = p.t; c.anchor = p.anchor;   // drag = exactly where released (Alt+drag = snap to peak)
       const unit = unitOfChew(d.id) || (curItem() && chewOf(curItem()) === c ? curItem().id : null);
       if (unit) decideId(unit, { a: "move", from: d.t0, to: c.t });
       changed();
@@ -627,7 +633,7 @@ cv.addEventListener("pointerup", (e) => {
 cv.addEventListener("dblclick", (e) => {
   if (!S) return; const [x, y] = pos(e);
   if (y < 14 || hitChew(x, y)) return;
-  addChewAt(T(x), e.altKey ? "graph-exact" : "graph", e.altKey);
+  addChewAt(T(x), e.altKey ? "graph-peak" : "graph", !e.altKey);   // double-click = exact; Alt+double-click = snap to peak
 });
 cv.addEventListener("wheel", (e) => {
   e.preventDefault(); if (!S) return;

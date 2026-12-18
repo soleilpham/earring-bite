@@ -54,7 +54,7 @@ Mouse:
 * On the graph:
   * click = seek
   * **double-click = add a chew** (placed at the mouth-open peak, see below; Alt = exact)
-  * drag a blue dot = move that chew (it snaps to the peak on release; Alt = exact)
+  * drag a blue dot = move that chew exactly where you drop it (Alt+drag = snap to the peak)
   * drag the loop's shaded edges = adjust the loop
   * drag empty space = pan; wheel / pinch = zoom
   * click an orange ▼ = open that flag
@@ -62,13 +62,11 @@ Mouse:
 * Opening a flag loops 1.2 s centred on it (a timing flag: centred between key press and chew) and starts at
   the loop start. The length is set under ⚙ (0.6–4 s).
 
-## Placement: chews go at the mouth-open peak (+50 ms)
-Every chew you add, snap or move is placed at the **peak of the jaw wave (mouth most open)** nearest the
-target, within ±0.25 s, **+ 50 ms** (⚙ "chew after peak"). The target is the click, the drag release, or for S / ⇧S the key press − 0.16 s. A peak needs a prominence
-of ≥ 0.3. If there is none (face lost, flat wave) the chew goes exactly on the target. **Alt = exact.** **I / "Add chew at playhead" is always exact** (at the red line, no snap).
-Each placed chew records `anchor: "peak" | "exact"`. The detector's own chews stay where they are (its
-convention: jaw-closing dip − 80 ms) unless you touch them. (Measured on SP's P5_rice review: their chews
-sat a median +53 ms after the nearest peak.)
+## Placement: exactly where you put them
+Chews go exactly where you place them: double-click on the wave, drag a dot, **I** (at the red line), or
+**S / ⇧S** (0.16 s before the key press — the median lead of a reviewer's chew before the key press).
+**Alt** + double-click / Alt + drag snaps to the nearest mouth-open peak of the jaw wave + 50 ms (⚙), within
+±0.25 s. Each placed chew records `anchor: "exact" | "peak"`. The detector's own chews stay where they are.
 
 ## Unsure chews and notes
 **U** (or **? Unsure**) marks the selected chew, or the current flag's chew, or the flag itself when it has
