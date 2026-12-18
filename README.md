@@ -59,9 +59,31 @@ from the retired packages, plus their three standalone reports (few-shot battery
 eating_or_not architecture suite, food-CNN summary). Those payloads are static
 (baked once; the bake script and its sources are retired). See `web_app/README.md`.
 
-## Annotation apps
+## Annotation app (v2: fix video chews against key presses)
+
+Needs the study data in `data/raw_data/` (not in git) and the video detector outputs in
+`chew_detection/video/outputs/` (`chews.csv`, `signals.csv`, `audio_offset.json`, `landmarks.npz`).
 
 ```bash
-cd annotation_app/v1 && ../../.venv/bin/python server.py   # http://127.0.0.1:8765
-cd annotation_app/v2 && ../../.venv/bin/python server.py   # http://127.0.0.1:8770
+# one-time setup (from the repo root)
+python3 -m venv .venv
+.venv/bin/pip install flask numpy scipy pandas
+
+# run
+cd annotation_app/v2
+../../.venv/bin/python server.py          # then open http://127.0.0.1:8770
 ```
+
+1. Enter your initials (2–4 letters) when asked — editing is locked until you do.
+   Reviewers FY and SP get their assigned videos under **My videos [V]**.
+2. Press → for the next flag, watch the loop, then A accept · S snap to key press · D delete ·
+   I add at playhead · Z undo (double-click the wave to add a chew). Press **?** for all keys.
+3. Work saves automatically to `annotation_app/v2/annotations/<session>/<INITIALS>.json`;
+   **Export** writes corrected chews + key-press offsets to `annotations/export/`.
+
+Coordinator only: `make_assignments.py` creates the FY/SP split (`annotations/assignments.json`,
+kept out of git so the shared list stays blind), `http://127.0.0.1:8770/compare` shows FY-vs-SP
+agreement, `merge.py <session>` merges annotators. Details: `annotation_app/v2/README.md`.
+
+The older full review app (audio + video methods, filters) still runs with
+`cd annotation_app/v1 && ../../.venv/bin/python server.py --port 8768`.
