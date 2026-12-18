@@ -140,6 +140,32 @@ def jaw_data(sid):
                 lo=float(np.percentile(v, 1)), hi=float(np.percentile(v, 99)))
 
 
+@lru_cache(maxsize=16)
+def face_track(sid, hz=10.0):
+    """Face position for the on-video CHEW cue, from chew_detection/video/outputs/<sid>/landmarks.npz
+    (MediaPipe key landmarks, x/y normalised to the video frame). Averaged in 1/hz s bins:
+    chin x/y and the face box (min/max x of all key points, forehead y). None where no face was found."""
+    p = os.path.join(sessions()[sid]["fdir"], "landmarks.npz")
+    if not os.path.exists(p):
+        return None
+    z = np.load(p)
+    t, found, pts = z["t"], z["found"].astype(bool), z["pts"][:, :, :2]
+    names = list(z["key_names"])
+    ci = names.index("chin")
+    n = int(np.ceil((t[-1] + 1e-9) * hz)) + 1
+    b = np.clip(np.round(t * hz).astype(int), 0, n - 1)
+    out = dict(hz=hz, cx=[None] * n, cy=[None] * n, x0=[None] * n, x1=[None] * n, y0=[None] * n)
+    for k in range(n):
+        m = (b == k) & found
+        if not m.any():
+            continue
+        q = pts[m]
+        out["cx"][k] = round(float(q[:, ci, 0].mean()), 4); out["cy"][k] = round(float(q[:, ci, 1].mean()), 4)
+        out["x0"][k] = round(float(q[:, :, 0].min(axis=1).mean()), 4); out["x1"][k] = round(float(q[:, :, 0].max(axis=1).mean()), 4)
+        out["y0"][k] = round(float(q[:, :, 1].min(axis=1).mean()), 4)
+    return out
+
+
 # ----------------------------------------------------------------------------- matching
 def match_pairs(keys, chews, tol=MATCH_TOL):
     """Greedy one-to-one matching, closest pairs first (= audio common.py match()).
@@ -269,10 +295,12 @@ def _f4(x):
     return f"{x:.4f}"
 
 
-def chews_csv(sid, corrected):
-    """corrected: list of dicts {id, t} (video time). Untouched original chews keep their row
-    (renumbered); moved/added chews get frame / trough_t / burst_t derived from t, open_t moved by
-    the same shift, prominence/rate_hz kept for moved and empty for added."""
+EXTRA_COLS = ["edit", "t_original", "key_t", "lag_ms", "match", "by"]
+KEY_COLS = ["key_t", "key_t_wav", "chew", "lag_ms", "match"]
+
+
+def _export_rows(sid, corrected):
+    """Sorted corrected chews as chews.csv rows (plus private fields) and the key presses matched to them."""
     d = session_data(sid)
     rows = d["chew_rows"]
     j = jaw_data(sid)
@@ -283,17 +311,50 @@ def chews_csv(sid, corrected):
         i = int(c["id"][1:]) if str(c["id"]).startswith("o") and str(c["id"])[1:].isdigit() else None
         r = dict(rows[i]) if i is not None and i < len(rows) else None
         if r is not None and abs(float(r["t"]) - t) < 5e-5:
-            out.append(r); continue
+            r.update(_t=t, edit="original", t_original=r["t"], by=c.get("by", "")); out.append(r); continue
         tr = t + CHEW_SHIFT
         nr = dict(frame=str(int(round((tr - t0) / dtf))), t=_f4(t), trough_t=_f4(tr), burst_t=_f4(tr - BURST_SHIFT),
-                  open_t="", prominence="", rate_hz="")
+                  open_t="", prominence="", rate_hz="", _t=t, edit="added", t_original="", by=c.get("by", ""))
         if r is not None:      # moved original chew
             dt_ = t - float(r["t"])
             nr.update(open_t=_f4(float(r["open_t"]) + dt_) if r.get("open_t") else "",
-                      prominence=r.get("prominence", ""), rate_hz=r.get("rate_hz", ""))
+                      prominence=r.get("prominence", ""), rate_hz=r.get("rate_hz", ""), edit="moved", t_original=r["t"])
         out.append(nr)
-    lines = [",".join(CHEW_COLS)]
     for n, r in enumerate(out, 1):
-        r = dict(r); r["chew"] = str(n)
-        lines.append(",".join(str(r.get(c, "")) for c in CHEW_COLS))
-    return "\n".join(lines) + "\n"
+        r["chew"] = str(n)
+    # key presses <-> corrected chews: the app's greedy ±0.25 s match, inside the video/audio span
+    a, b = d["span"]
+    kidx = np.flatnonzero((d["keys"] >= a) & (d["keys"] <= b))
+    cidx = [n for n, r in enumerate(out) if a <= r["_t"] <= b]
+    ct = np.array([out[n]["_t"] for n in cidx], float)
+    pairs = {int(kidx[i]): cidx[jj] for i, jj in match_pairs(d["keys"][kidx], ct)}
+    for r in out:
+        r.update(key_t="", lag_ms="", match="no_key" if a <= r["_t"] <= b else "outside_audio")
+    keys = []
+    for k in kidx:
+        kt = float(d["keys"][k]); n = pairs.get(int(k))
+        if n is not None:
+            r = out[n]; lag = (kt - r["_t"]) * 1000
+            r.update(key_t=_f4(kt), lag_ms=f"{lag:.1f}", match="matched")
+            keys.append(dict(key_t=_f4(kt), key_t_wav=f"{d['keys_wav'][k]:.6f}", chew=r["chew"], lag_ms=f"{lag:.1f}", match="matched"))
+        else:
+            keys.append(dict(key_t=_f4(kt), key_t_wav=f"{d['keys_wav'][k]:.6f}", chew="", lag_ms="", match="no_chew"))
+    return out, keys
+
+
+def chews_csv(sid, corrected, extra=False):
+    """corrected: list of dicts {id, t, by?} (video time). The chews.csv columns come first, unchanged:
+    untouched original chews keep their row (renumbered); moved/added chews get frame / trough_t /
+    burst_t derived from t, open_t moved by the same shift, prominence/rate_hz kept for moved and empty
+    for added. extra=True appends: edit, t_original, key_t (matched key press, video clock), lag_ms
+    (key_t - t), match (matched / no_key / outside_audio), by."""
+    out, _ = _export_rows(sid, corrected)
+    cols = CHEW_COLS + (EXTRA_COLS if extra else [])
+    return "\n".join([",".join(cols)] + [",".join(str(r.get(c, "")) for c in cols) for r in out]) + "\n"
+
+
+def keys_csv(sid, corrected):
+    """Every key press inside the video/audio span: key_t (video clock), key_t_wav (label file clock),
+    the corrected chew it matched (number in the chews export), lag_ms (key - chew), match."""
+    _, keys = _export_rows(sid, corrected)
+    return "\n".join([",".join(KEY_COLS)] + [",".join(r[c] for c in KEY_COLS) for r in keys]) + "\n"

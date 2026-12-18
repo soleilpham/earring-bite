@@ -18,7 +18,8 @@
 
 <main>
   <section id="player">
-    <div id="videoBox"><video id="vid" playsinline preload="auto"></video></div>
+    <div id="videoBox"><video id="vid" playsinline preload="auto"></video>
+      <div id="cue" aria-hidden="true"><div class="cl cueV">CHEW</div><div class="cl cueK">CHEW</div></div></div>
     <div id="transport">
       <button id="btnPlay" title="Play / pause (Space)">▶</button>
       <span id="time">0:00.00</span>
@@ -26,8 +27,11 @@
         <button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button>
       </div>
       <span class="grow"></span>
+      <div class="seg" id="cueMode" title="On-video CHEW cue: blue = video chew, white = key press (C cycles)">
+        <span class="segl">Cue</span><button data-v="video">Video</button><button data-v="key">Key</button><button data-v="both">Both</button><button data-v="none">None</button>
+      </div>
       <div class="seg" id="audioSrc" title="What you hear">
-        <button data-v="video">Video</button><button data-v="earring" class="on">Earring</button><button data-v="both">Both</button>
+        <span class="segl">Audio</span><button data-v="video">Video</button><button data-v="earring" class="on">Earring</button><button data-v="both">Both</button>
       </div>
       <input id="vol" type="range" min="0" max="8" step="0.5" value="2" title="Earring volume">
     </div>
@@ -55,6 +59,9 @@
     <div class="nav small">
       <button id="bUndo" title="Undo">↶ Undo [Z]</button>
       <button id="bLoop" title="Click: loop on/off · L: set start, L again: set end · drag the shaded edges to adjust">⟲ Loop [L]</button>
+    </div>
+    <div class="nav small">
+      <button id="bMine" title="All videos assigned to you">☰ My videos [V]</button>
     </div>
 
     <div class="spacer"></div>
@@ -101,6 +108,8 @@
     <tr><td><kbd>Z</kbd></td><td>undo</td></tr>
     <tr><td><kbd>L</kbd></td><td>set a loop: 1st press = start here, 2nd press = end here (loop on). The Loop button turns it on/off; <kbd>Esc</kbd> cancels a started loop</td></tr>
     <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>speed ¼× · ½× · 1×</td></tr>
+    <tr><td><kbd>C</kbd></td><td>CHEW cue on the video: Video (blue) · Key (white) · Both (two lines) · None</td></tr>
+    <tr><td><kbd>V</kbd></td><td>my videos: every video assigned to you, click one to open it</td></tr>
   </table>
   <h3>Mouse</h3>
   <p>Graph: click = seek · <b>double-click = add a chew</b> (snaps to the jaw-closing dip the detector
@@ -114,6 +123,12 @@
   <p id="statsLine"></p>
   <p>Corrected chews are saved to <code>annotation_app/v2/annotations/&lt;session&gt;.json</code>; the detector's
     <code>chews.csv</code> is never changed. Export writes <code>annotations/export/&lt;session&gt;_chews.csv</code>.</p>
+</template>
+
+<template id="mineTpl">
+  <h3 id="mineHead"></h3>
+  <div class="muted" id="mineSum"></div>
+  <div id="mineList"></div>
 </template>
 
 <template id="setTpl">

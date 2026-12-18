@@ -1,3 +1,5 @@
 __pycache__/
 *.tmp
 annotations/*.damaged-*
+.DS_Store
+annotations/assignments.json

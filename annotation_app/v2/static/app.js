@@ -24,6 +24,9 @@ const mic = new Audio(); mic.preload = "auto";
 mic.preservesPitch = false; vid.preservesPitch = false;   // pitch-preserving stretch delays audio (v1 round 13)
 let actx = null, gain = null;
 let audioMode = store.get("v2.audio") || "earring";
+const CUE_MODES = ["video", "key", "both", "none"];
+let cueMode = CUE_MODES.includes(store.get("v2.cue")) ? store.get("v2.cue") : "both";
+let FACE = null;
 
 // ------------------------------------------------------------------ api
 async function api(method, url, body) {
@@ -55,7 +58,9 @@ $("#whoForm").addEventListener("submit", async (e) => {
   if (v === WHO) return;
   await flushSave();
   WHO = v; store.set("v2.who", v); showWho();
-  const sid = S && S.sid; await loadSessionList(sid); if (sid) await openSession(sid);   // your own state
+  const cur = S && S.sid; await loadSessionList(cur);
+  const sid = SESS.some((s) => s.sid === cur) ? cur : firstTodo();
+  if (sid) await openSession(sid);   // your own state (an assigned reviewer gets their own list)
 });
 $("#whoCancel").addEventListener("click", () => { $("#whoModal").hidden = true; });
 
@@ -64,7 +69,12 @@ let SESS = [];
 async function loadSessionList(keep) {
   SESS = await api("GET", "/api/sessions" + q());
   const s_ = $("#session"); s_.innerHTML = "";
-  for (const s of SESS) { const o = document.createElement("option"); o.value = s.sid; o.textContent = optText(s); s_.appendChild(o); }
+  const add = (parent, s) => { const o = document.createElement("option"); o.value = s.sid; o.textContent = optText(s); parent.appendChild(o); };
+  if (SESS.some((s) => s.mine === true)) {       // assigned reviewer: my queue, then every other video
+    for (const [label, rows] of [["My videos", SESS.filter((s) => s.mine)], ["Other videos", SESS.filter((s) => !s.mine)]]) {
+      const g = document.createElement("optgroup"); g.label = `${label} (${rows.length})`; rows.forEach((s) => add(g, s)); s_.appendChild(g);
+    }
+  } else SESS.forEach((s) => add(s_, s));
   if (keep) s_.value = keep;
 }
 function optText(s) {
@@ -72,7 +82,7 @@ function optText(s) {
 }
 function updateOption(sum) {
   const i = SESS.findIndex((s) => s.sid === sum.sid); if (i < 0) return;
-  SESS[i] = sum; const o = [...$("#session").options].find((o) => o.value === sum.sid); if (o) o.textContent = optText(sum);
+  SESS[i] = { ...sum, mine: SESS[i].mine }; const o = [...$("#session").options].find((o) => o.value === sum.sid); if (o) o.textContent = optText(sum);
   annotators = sum.annotators || annotators; headerStats();
 }
 
@@ -82,12 +92,13 @@ async function openSession(sid) {
   store.set("v2.sid", sid); history.replaceState(null, "", "#" + sid);
   $("#session").value = sid;
   const a = S.annotation;
-  chews = (a ? a.chews : S.chews).map((c) => ({ ...c }));
+  chews = (a ? a.chews : S.chews).map((c) => ({ ...c })); chewVer++;
   decisions = a ? a.decisions || {} : {};
   annotators = S.annotators || [];
   rev = a ? a.rev : null; undoStack = []; sel = null; loop = null; loopOn = false; loopPending = null; fi = -1; dirty = false; setSave("saved");
   const w = $("#warn"); w.hidden = !S.warning; w.textContent = "⚠ sync uncertain"; w.title = S.warning;
   vid.src = `/media/video/${sid}`; mic.src = `/media/audio/${sid}`;
+  FACE = null; cuePos = null; api("GET", `/api/session/${sid}/face`).then((f) => { if (S && S.sid === sid) FACE = f; }).catch(() => {});
   applyRate(parseFloat(store.get("v2.rate") || "1"));
   await new Promise((res) => { if (vid.readyState >= 1) res(); else vid.addEventListener("loadedmetadata", res, { once: true }); setTimeout(res, 4000); });
   const first = nextUndecided(-1);
@@ -200,7 +211,7 @@ function undo() {
   changed(); if (f !== fi && f >= 0) goto(f, false); else refresh();
   toast("Undone", 900);
 }
-function changed() { chews.sort((a, b) => a.t - b.t); dirty = true; setSave("dirty"); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700); refresh(); }
+function changed() { chewVer++; chews.sort((a, b) => a.t - b.t); dirty = true; setSave("dirty"); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 700); refresh(); }
 let newId = 0;
 const mkChew = (t) => ({ id: `n${Date.now().toString(36)}${(newId++).toString(36)}`, t, by: WHO });
 
@@ -270,7 +281,7 @@ window.addEventListener("beforeunload", (e) => { if (dirty) { saveNow(); e.preve
 async function exportCsv() {
   if (!S || !needWho()) return;
   await flushSave();
-  try { const r = await api("POST", `/api/export/${S.sid}` + q()); toast(`Exported ${r.n} chews → ${r.path}`, 4000); }
+  try { const r = await api("POST", `/api/export/${S.sid}` + q()); toast(`Exported ${r.n} chews → ${r.path} (+ ${r.keys_path.split("/").pop()})`, 4500); }
   catch (e) { toast("Export failed: " + e.message); }
 }
 
@@ -386,11 +397,12 @@ function draw() {
     g.beginPath(); g.arc(x, dotY(c.t), s ? 6 : 4.5, 0, 7);
     g.fillStyle = s ? "#ffd84a" : "#4c9bff"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#262b36"; g.stroke(); g.lineWidth = 1;
   }
+  lastDrawT = vid.currentTime;
   const px = X(vid.currentTime); g.fillStyle = "#ff4d4d"; g.fillRect(px - 1, 0, 2, H);
   $("#time").textContent = fmtT(vid.currentTime);
 }
 
-let drag = null, pan = null, loopDrag = null;
+let drag = null, pan = null, loopDrag = null, lastDrawT = -1;
 function hitChew(x, y) {
   let best = null, bd = 8;
   for (const c of chews) { const dx = Math.abs(X(c.t) - x); if (dx < bd && Math.abs(dotY(c.t) - y) < 14) { bd = dx; best = c; } }
@@ -425,7 +437,7 @@ cv.addEventListener("pointermove", (e) => {
       if (!drag.moved && !needWho()) { drag = null; return; }
       drag.moved = true;
     }
-    if (drag.moved) { const c = chews.find((c) => c.id === drag.id); if (c) { c.t = drag.t0 + (x - drag.x0) / W * view.span; draw(); } }
+    if (drag.moved) { const c = chews.find((c) => c.id === drag.id); if (c) { c.t = drag.t0 + (x - drag.x0) / W * view.span; chewVer++; draw(); } }
     return;
   }
   if (pan) { if (Math.abs(x - pan.x0) > 3) pan.moved = true; if (pan.moved) { view.t0 = pan.v0 - (x - pan.x0) / W * view.span; draw(); } return; }
@@ -464,6 +476,56 @@ cv.addEventListener("wheel", (e) => {
   draw();
 }, { passive: false });
 
+// ------------------------------------------------------------------ on-video CHEW cue (driven by the video clock every frame)
+const CUE_DUR = 0.2;
+let cuePos = null;
+function recent(arr, t) {   // arr sorted: is there an event in (t - CUE_DUR, t]?
+  let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) lo = m + 1; else hi = m; }
+  return lo > 0 && t - arr[lo - 1] < CUE_DUR;
+}
+function videoRect() {   // where the picture is inside the <video> box (object-fit: contain)
+  const bw = vid.clientWidth, bh = vid.clientHeight, vw = vid.videoWidth || 16, vh = vid.videoHeight || 9;
+  const s = Math.min(bw / vw, bh / vh); return { x: (bw - vw * s) / 2, y: (bh - vh * s) / 2, w: vw * s, h: vh * s };
+}
+function faceAt(t) {     // interpolated face box (normalised), or null
+  if (!FACE) return null;
+  const x = t * FACE.hz, i = Math.floor(x), f = x - i, A = (k) => (k >= 0 && k < FACE.cx.length && FACE.cx[k] != null ? k : -1);
+  const a = A(i), b = A(i + 1); if (a < 0 && b < 0) return null;
+  const g = (key) => (a >= 0 && b >= 0 ? FACE[key][a] * (1 - f) + FACE[key][b] * f : FACE[key][a >= 0 ? a : b]);
+  return { cx: g("cx"), cy: g("cy"), x0: g("x0"), x1: g("x1"), y0: g("y0") };
+}
+function faceBoxPx(t) { const fc = faceAt(t), r = videoRect(); if (!fc) return null;
+  return { l: r.x + fc.x0 * r.w, r: r.x + fc.x1 * r.w, t: r.y + fc.y0 * r.h, b: r.y + fc.cy * r.h, cx: r.x + fc.cx * r.w, cy: r.y + fc.cy * r.h }; }
+function updateCue() {
+  const el = $("#cue");
+  if (!S || cueMode === "none") { el.hidden = true; return; }
+  el.hidden = false;
+  const t = vid.currentTime, V = el.querySelector(".cueV"), K = el.querySelector(".cueK");
+  const both = cueMode === "both";
+  V.classList.toggle("off", cueMode === "key"); K.classList.toggle("off", cueMode === "video");
+  const vOn = cueMode !== "key" && recent(chewTimes(), t), kOn = cueMode !== "video" && recent(S.keys, t);
+  V.classList.toggle("on", vOn); K.classList.toggle("on", kOn);
+  V.classList.toggle("ph", both && !vOn); K.classList.toggle("ph", both && !kOn);
+  // position: right of the jaw (left if there is no room), vertically centred on the chin, smoothed
+  const r = videoRect(), w = el.offsetWidth, h = el.offsetHeight, fb = faceBoxPx(t);
+  let want;
+  if (fb) {
+    const fw = fb.r - fb.l, gap = Math.max(12, 0.1 * fw);
+    let x = Math.max(fb.r, fb.cx + 0.6 * fw) + gap;
+    if (x + w > r.x + r.w - 4) x = Math.min(fb.l, fb.cx - 0.6 * fw) - gap - w;   // not enough room on the right
+    want = { x: clamp(x, r.x + 4, r.x + r.w - w - 4), y: clamp(fb.cy - h / 2, r.y + 4, r.y + r.h - h - 4) };
+  } else want = cuePos || { x: r.x + r.w - w - 24, y: r.y + r.h * 0.7 - h / 2 };
+  if (!cuePos || Math.hypot(want.x - cuePos.x, want.y - cuePos.y) > 150) cuePos = want;   // jump after a seek
+  else cuePos = { x: cuePos.x + (want.x - cuePos.x) * 0.25, y: cuePos.y + (want.y - cuePos.y) * 0.25 };
+  el.style.transform = `translate(${Math.round(cuePos.x)}px, ${Math.round(cuePos.y)}px)`;
+}
+let _ct = null, _cv = -1, chewVer = 0;   // chewVer: bumped on every chew edit
+function chewTimes() { if (_cv !== chewVer) { _cv = chewVer; _ct = chews.map((c) => c.t).sort((a, b) => a - b); } return _ct; }
+function setCueMode(m) {
+  cueMode = m; store.set("v2.cue", m);
+  document.querySelectorAll("#cueMode button").forEach((b) => b.classList.toggle("on", b.dataset.v === m)); updateCue();
+}
+
 function tick() {
   if (S && !vid.paused) {
     const t = vid.currentTime;
@@ -471,6 +533,8 @@ function tick() {
     if (!drag && !pan && !loopDrag && (t > view.t0 + view.span * 0.9 || t < view.t0)) view.t0 = t - view.span * 0.2;
     draw();
   }
+  else if (S && Math.abs(vid.currentTime - lastDrawT) > 1e-4) draw();   // paused seek / frame step
+  updateCue();
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
@@ -501,15 +565,15 @@ function openSettings() {
   });
 }
 document.addEventListener("pointerdown", (e) => {
-  const p = $("#pop"); if (!p.hidden && !p.contains(e.target) && !e.target.closest("#bHelp,#bSettings")) p.hidden = true;
+  const p = $("#pop"); if (!p.hidden && !p.contains(e.target) && !e.target.closest("#bHelp,#bSettings,#bMine")) p.hidden = true;
 });
 
 // ------------------------------------------------------------------ overview: all participants
-let OV = null, ovOpen = new Set();
+let OV = null, OV_BLIND = false, ovOpen = new Set();
 async function openOverview() {
   await flushSave();
   $("#overview").hidden = false; $("#ovTable").innerHTML = '<p class="muted">Loading…</p>';
-  OV = await api("GET", "/api/overview" + q());
+  const ov = await api("GET", "/api/overview" + q()); OV = ov.groups; OV_BLIND = ov.blind;
   if (S) ovOpen.add(S.sid.split("_")[0]);
   $("#ovNote").textContent = WHO ? `stats on ${WHO}'s corrected chews (original where not started)` : "stats on the original video chews";
   drawOvChart(); drawOvTable();
@@ -540,31 +604,50 @@ function drawOvChart() {
 }
 function ppl(list) { return (list || []).map((p) => `${p.who} ${p.done ? "✓" : `${p.total - p.left}/${p.total}`}`).join(", "); }
 function drawOvTable() {
-  let h = `<table><thead><tr><th class="l">Participant / session</th><th class="l">Annotators</th><th>Key presses</th><th>Video chews (orig → corr.)</th>` +
+  const ann = !OV_BLIND;   // assigned reviewers never see who else worked on a session
+  let h = `<table><thead><tr><th class="l">Participant / session</th>${ann ? '<th class="l">Annotators</th>' : ""}<th>Key presses</th><th>Video chews (orig → corr.)</th>` +
     `<th>Matched</th><th>F1</th><th>Median lag</th><th>SD</th><th>Flags left${WHO ? " (" + WHO + ")" : ""}</th><th></th></tr></thead><tbody>`;
   for (const p of OV) {
     const open = ovOpen.has(p.pid);
-    h += `<tr class="p" data-pid="${p.pid}"><td>${open ? "▾" : "▸"} ${p.pid}</td><td class="l muted">${p.sessions.length} sessions</td><td>${p.n_keys}</td>` +
+    h += `<tr class="p" data-pid="${p.pid}"><td>${open ? "▾" : "▸"} ${p.pid} <span class="muted">· ${p.sessions.length}</span></td>${ann ? "<td></td>" : ""}<td>${p.n_keys}</td>` +
       `<td>${p.n_chews_orig} → ${p.n_chews}</td><td>${p.matched}</td><td>${p.f1.toFixed(2)}</td><td>${fms(p.median_lag_ms)} ms</td><td>${Math.round(p.sd_ms)} ms</td>` +
       `<td>${p.left} / ${p.total}</td><td></td></tr>`;
     if (!open) continue;
     for (const s of p.sessions) {
-      h += `<tr class="s${S && s.sid === S.sid ? " cur" : ""}" data-sid="${s.sid}"><td>${s.sid.split("_")[1]}${s.warning ? " ⚠" : ""}</td><td class="l">${ppl(s.annotators) || '<span class="muted">–</span>'}</td>` +
+      h += `<tr class="s${S && s.sid === S.sid ? " cur" : ""}" data-sid="${s.sid}"><td>${s.sid.split("_")[1]}${s.warning ? " ⚠" : ""}</td>${ann ? `<td class="l">${ppl(s.annotators) || '<span class="muted">–</span>'}</td>` : ""}` +
         `<td>${s.n_keys}</td><td>${s.n_chews_orig} → ${s.n_chews}</td><td>${s.matched}</td><td>${s.f1.toFixed(2)}</td>` +
         `<td>${fms(s.median_lag_ms)} ms</td><td>${Math.round(s.sd_ms)} ms</td><td>${s.total ? (s.left ? `${s.left} / ${s.total}` : "✓") : "–"}</td>` +
-        `<td>${(s.annotators || []).length > 1 ? `<button class="mbtn" data-merge="${s.sid}" title="Combine annotators (agreements applied, conflicts listed)">Merge</button>` : ""}</td></tr>`;
+        `<td>${ann && (s.annotators || []).length > 1 ? `<button class="mbtn" data-merge="${s.sid}" title="Combine annotators (agreements applied, conflicts listed)">Merge</button>` : ""}</td></tr>`;
     }
   }
   $("#ovTable").innerHTML = h + "</tbody></table>";
 }
 $("#ovTable").addEventListener("click", async (e) => {
   const m = e.target.closest("[data-merge]");
-  if (m) { e.stopPropagation(); const r = await api("POST", `/api/merge/${m.dataset.merge}`); toast(`Merged ${r.annotators.join(", ")}: ${r.n_agree} agreed, ${r.n_conflicts} conflicts → ${r.path}`, 5000); return; }
+  if (m) { e.stopPropagation(); const r = await api("POST", `/api/merge/${m.dataset.merge}` + q()); toast(`Merged ${r.annotators.join(", ")}: ${r.n_agree} agreed, ${r.n_conflicts} conflicts → ${r.path}`, 5000); return; }
   const p = e.target.closest("tr.p"); if (p) { const id = p.dataset.pid; ovOpen.has(id) ? ovOpen.delete(id) : ovOpen.add(id); drawOvTable(); return; }
   const s = e.target.closest("tr.s"); if (s) { $("#overview").hidden = true; await openSession(s.dataset.sid); }
 });
 $("#ovClose").addEventListener("click", () => { $("#overview").hidden = true; });
 $("#overview").addEventListener("pointerdown", (e) => { if (e.target.id === "overview") $("#overview").hidden = true; });
+
+// ------------------------------------------------------------------ my videos: the reviewer's queue (all videos for non-assigned initials)
+const mineList = () => SESS.filter((s) => s.mine !== false);
+const firstTodo = () => (mineList().find((s) => !(s.done && s.started)) || mineList()[0] || {}).sid;
+function openMine() {
+  popover("#mineTpl", (p) => {
+    const box = p.querySelector("#mineList");
+    const L = mineList();
+    p.querySelector("#mineHead").textContent = WHO ? `${WHO} · ${L.length} videos` : `All videos (${L.length})`;
+    const done = L.filter((s) => s.done && s.started).length;
+    p.querySelector("#mineSum").textContent = `${done} done`;
+    box.innerHTML = L.map((s, i) => `<div class="mrow${S && s.sid === S.sid ? " cur" : ""}" data-sid="${s.sid}"><span class="mi">${i + 1}</span>` +
+      `<span class="ms">${s.sid}${s.warning ? " ⚠" : ""}</span><span class="mp">${s.total ? `${s.total - s.left} / ${s.total}` : "no flags"}</span>` +
+      `<span class="md">${s.done && s.started ? "✓" : ""}</span></div>`).join("");
+    const cur = box.querySelector(".cur"); if (cur) cur.scrollIntoView({ block: "center" });
+    box.onclick = async (e) => { const r = e.target.closest(".mrow"); if (!r) return; $("#pop").hidden = true; await openSession(r.dataset.sid); };
+  });
+}
 
 // ------------------------------------------------------------------ wiring
 const on = (id, f) => $(id).addEventListener("click", (e) => { e.currentTarget.blur(); f(); });
@@ -573,13 +656,14 @@ on("#bAccept", actAccept); on("#bSnap", actSnap); on("#bDelete", actDelete); on(
 const nextF = () => items().length && goto((fi + 1) % items().length), prevF = () => items().length && goto((fi - 1 + items().length) % items().length);
 on("#bNext", nextF); on("#bPrev", prevF);
 on("#bUndo", undo); on("#bLoop", buttonLoop); on("#bExport", exportCsv);
-on("#bHelp", openHelp); on("#bSettings", openSettings); on("#bAll", openOverview); on("#bWho", askWho);
+on("#bMine", openMine); on("#bHelp", openHelp); on("#bSettings", openSettings); on("#bAll", openOverview); on("#bWho", askWho);
 $("#needWho").addEventListener("click", askWho);
 document.querySelectorAll("#rate button").forEach((b) => b.addEventListener("click", () => { b.blur(); applyRate(parseFloat(b.dataset.v)); }));
 document.querySelectorAll("#audioSrc button").forEach((b) => b.addEventListener("click", () => {
   b.blur(); ensureAudio(); audioMode = b.dataset.v; store.set("v2.audio", audioMode); applyVolumes();
 }));
 $("#vol").addEventListener("input", applyVolumes);
+document.querySelectorAll("#cueMode button").forEach((b) => b.addEventListener("click", () => { b.blur(); setCueMode(b.dataset.v); }));
 $("#session").addEventListener("change", (e) => { e.target.blur(); openSession(e.target.value); });
 vid.addEventListener("click", togglePlay);
 
@@ -597,17 +681,17 @@ document.addEventListener("keydown", (e) => {
     ",": () => step(-FRAME), ".": () => step(FRAME), "<": () => step(-0.1), ">": () => step(0.1),
     a: actAccept, s: actSnap, d: actDelete, Delete: actDelete, Backspace: actDelete, i: actInsert, z: undo, l: keyLoop,
     "1": () => applyRate(0.25), "2": () => applyRate(0.5), "3": () => applyRate(1),
-    "?": openHelp, Escape: () => { $("#pop").hidden = true; loopPending = null; draw(); },
+    v: openMine, c: () => setCueMode(CUE_MODES[(CUE_MODES.indexOf(cueMode) + 1) % 4]), "?": openHelp, Escape: () => { $("#pop").hidden = true; loopPending = null; draw(); },
   };
   const f = map[k]; if (!f) return;
   e.preventDefault(); f();
 });
 
 (async function init() {
-  resize(); applyVolumes(); showWho();
+  resize(); applyVolumes(); showWho(); setCueMode(cueMode);
   await loadSessionList();
   const want = location.hash.slice(1) || store.get("v2.sid");
-  const sid = SESS.some((s) => s.sid === want) ? want : SESS[0] && SESS[0].sid;
+  const sid = SESS.some((s) => s.sid === want) ? want : firstTodo();
   if (sid) await openSession(sid);
   if (!WHO) askWho();
 })();

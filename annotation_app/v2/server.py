@@ -18,6 +18,7 @@ from flask import Flask, abort, jsonify, request, send_file
 
 import core
 import merge as merge_mod
+import compare as compare_mod
 
 HERE = core.HERE
 ANN = os.path.join(HERE, "annotations")
@@ -107,6 +108,36 @@ def flags_for(sid):
     return core.compute_flags(d["keys"], d["chews"], d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"])
 
 
+# ----------------------------------------------------------------------------- blind assignments
+ASSIGN = os.path.join(ANN, "assignments.json")
+
+
+def assignments():
+    """annotations/assignments.json (make_assignments.py), or {} when there is none."""
+    try:
+        a = json.load(open(ASSIGN))
+        return a if isinstance(a.get("reviewers"), dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def queue_of(who):
+    """The ordered session list of an assigned reviewer, or None (= not assigned: sees everything)."""
+    q = assignments().get("reviewers", {}).get(who or "")
+    return [s for s in q if s in core.sessions()] if isinstance(q, list) else None
+
+
+def _allowed(sid, who):
+    """Every reviewer may open any session (their own queue is only the default order); kept as the
+    single place to restrict access again if needed."""
+    return None
+
+
+def _not_reviewer(who):
+    if queue_of(who) is not None:
+        abort(403, "not available to assigned reviewers")
+
+
 def _progress(items, a):
     dec = (a or {}).get("decisions", {})
     return sum(1 for it in items if it["id"] not in dec)
@@ -122,7 +153,8 @@ def summary(sid, who):
     chews = [c["t"] for c in a["chews"]] if a else d["chews"]
     ag, lags = core.agreement(d["keys"], chews, d["span"])
     people = []
-    for w in annotators(sid):
+    blind = queue_of(who) is not None      # assigned reviewers never see anybody else's work
+    for w in ([] if blind else annotators(sid)):
         aw = load_ann(sid, w)
         if aw:
             lw = _progress(items, aw)
@@ -142,6 +174,11 @@ def index():
 @app.get("/api/sessions")
 def api_sessions():
     who = _who(request.args.get("who"))
+    q = queue_of(who)
+    if q is not None:      # assigned reviewer: own queue first (its random order), then all others by name
+        mine = [dict(summary(s, who)[0], mine=True) for s in q]
+        rest = [dict(summary(s, who)[0], mine=False) for s in sorted(core.sessions(), key=lambda s: (int(s.split("_")[0][1:]), s)) if s not in q]
+        return jsonify(mine + rest)
     out = [summary(s, who)[0] for s in core.sessions()]
     out.sort(key=lambda r: (-r["left"], r["sid"]))
     return jsonify(out)
@@ -151,6 +188,7 @@ def api_sessions():
 def api_overview():
     """Per-session key-vs-video agreement on the corrected chews, grouped by participant."""
     who = _who(request.args.get("who"))
+    q = queue_of(who)
     groups = {}
     for sid in core.sessions():
         row, lags = summary(sid, who)
@@ -169,7 +207,7 @@ def api_overview():
                         total=sum(r["total"] for r in rows), left=sum(r["left"] for r in rows),
                         done=sum(r["done"] for r in rows)))
     out.sort(key=lambda g: int(g["pid"][1:]))
-    return jsonify(out)
+    return jsonify(dict(blind=q is not None, groups=out))
 
 
 @app.get("/api/settings")
@@ -198,6 +236,7 @@ def api_session(sid):
     d = core.session_data(sid)
     stats, items = flags_for(sid)
     who = _who(request.args.get("who"))
+    _allowed(sid, who)
     a = load_ann(sid, who)
     return jsonify(dict(
         sid=sid, offset=d["offset"], sync=d["sync"], warning=d["warning"], span=d["span"],
@@ -207,6 +246,12 @@ def api_session(sid):
         annotation=a, who=who, annotators=summary(sid, who)[0]["annotators"], match_tol=core.MATCH_TOL, chew_shift=core.CHEW_SHIFT))
 
 
+@app.get("/api/session/<sid>/face")
+def api_face(sid):
+    _sid(sid)
+    return jsonify(core.face_track(sid))
+
+
 @app.put("/api/annotation/<sid>")
 def put_annotation(sid):
     _sid(sid)
@@ -214,6 +259,7 @@ def put_annotation(sid):
     if not isinstance(body, dict) or not isinstance(body.get("chews"), list) or not isinstance(body.get("decisions"), dict):
         abort(400, "bad body")
     who = _who(body.get("by"), required=True)
+    _allowed(sid, who)
     chews = []
     for c in body["chews"]:
         t = float(c["t"])
@@ -243,22 +289,42 @@ def put_annotation(sid):
 def api_export(sid):
     _sid(sid)
     who = _who(request.args.get("who"), required=True)
+    _allowed(sid, who)
     a = load_ann(sid, who)
     chews = a["chews"] if a else [dict(id=f"o{i}", t=float(t)) for i, t in enumerate(core.session_data(sid)["chews"])]
-    txt = core.chews_csv(sid, chews)
+    txt = core.chews_csv(sid, chews, extra=True)
     p = os.path.join(EXPORT, f"{sid}_{who}_chews.csv")
+    pk = os.path.join(EXPORT, f"{sid}_{who}_keys.csv")
     with _lock:
         _atomic_write(p, txt)
-    return jsonify(ok=True, path=os.path.relpath(p, core.ROOT), n=txt.count("\n") - 1)
+        _atomic_write(pk, core.keys_csv(sid, chews))
+    return jsonify(ok=True, path=os.path.relpath(p, core.ROOT), keys_path=os.path.relpath(pk, core.ROOT), n=txt.count("\n") - 1)
 
 
 @app.post("/api/merge/<sid>")
 def api_merge(sid):
     _sid(sid)
+    _not_reviewer(_who(request.args.get("who")))
     with _lock:
         m = merge_mod.merge(sid, write=True)
     return jsonify(ok=True, path=os.path.relpath(merge_mod.merged_path(sid), core.ROOT),
                    annotators=m["annotators"], n_agree=len(m["agreed"]), n_conflicts=len(m["conflicts"]))
+
+
+@app.get("/compare")
+def compare_page():
+    return send_file(os.path.join(HERE, "static", "compare.html"))
+
+
+@app.get("/api/compare")
+def api_compare():
+    """Agreement between reviewers on the overlap sessions. Never for an assigned reviewer."""
+    _not_reviewer(_who(request.args.get("who")))
+    revs = list(assignments().get("reviewers", {}))
+    a, b = (request.args.get("a") or (revs[0] if revs else "")).upper(), (request.args.get("b") or (revs[1] if len(revs) > 1 else "")).upper()
+    if not (WHO_RE.fullmatch(a) and WHO_RE.fullmatch(b)):
+        abort(400, "need two reviewers (?a=FY&b=SP or an assignments.json)")
+    return jsonify(compare_mod.compare(a, b))
 
 
 @app.get("/media/video/<sid>")

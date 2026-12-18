@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reviewer agreement</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1f2430; background: #f4f5f7; margin: 0; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 22px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 22px 0 8px; }
+  .muted { color: #8a93a6; }
+  .card { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px; padding: 14px 16px; }
+  .verdict { font-size: 16px; font-weight: 600; margin: 14px 0; }
+  .tiles { display: flex; gap: 12px; flex-wrap: wrap; }
+  .tile { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px; padding: 10px 14px; min-width: 150px; }
+  .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .tile span { font-size: 12px; color: #6b7385; }
+  table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; background: #fff; }
+  th, td { padding: 5px 9px; border-bottom: 1px solid #f0f1f4; text-align: right; white-space: nowrap; }
+  th { color: #6b7385; font-weight: 600; border-bottom: 1px solid #e3e6eb; }
+  th.l, td.l { text-align: left; }
+  td.diag { font-weight: 700; background: #eef4ff; }
+  .err { color: #c0392b; font-weight: 600; }
+  .grp th { border-bottom: none; text-align: center; color: #4a5162; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Reviewer agreement on the shared videos</h1>
+  <div class="muted" id="sub">Loading…</div>
+  <div class="verdict" id="verdict"></div>
+  <div class="tiles" id="tiles"></div>
+  <h2>Flag decisions — confusion table</h2>
+  <div id="conf"></div>
+  <h2>Per session</h2>
+  <div class="card" style="overflow:auto"><div id="rows"></div></div>
+  <p class="muted">Decisions: categories accept / snap-move / delete / add on flags both reviewers decided; kappa bands
+    &lt;0.4 poor, 0.4–0.6 moderate, 0.6–0.8 good, &gt;0.8 excellent. Chews: greedy one-to-one match of the two corrected
+    chew lists (P = share of the first reviewer's chews matched, R = share of the second's). "F1 vs keys" = corrected chews
+    against the key presses (±0.25 s), with the original predictions for reference.</p>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const f = (x, d = 2) => (x == null ? "–" : (+x).toFixed(d));
+const ms = (x) => (x == null ? "–" : `${x >= 0 ? "+" : ""}${Math.round(x)}`);
+(async () => {
+  let who = ""; try { who = localStorage.getItem("v2.who") || ""; } catch {}
+  const p = new URLSearchParams(location.search);
+  const qs = new URLSearchParams({ who }); if (p.get("a")) qs.set("a", p.get("a")); if (p.get("b")) qs.set("b", p.get("b"));
+  const r = await fetch("/api/compare?" + qs); const R = await r.json();
+  if (!r.ok) { $("#sub").innerHTML = `<span class="err">${R.error || r.statusText}</span>`; return; }
+  const { a, b, overall: o } = R;
+  $("#sub").textContent = `${a} vs ${b} · ${o.n_sessions} shared videos · completed by both ${o.status.both}, by one ${o.status.one}, by none ${o.status.none} · compared (both have a file): ${o.n_compared}`;
+  $("#verdict").textContent = o.verdict;
+  const t = (v, l) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+  $("#tiles").innerHTML = t(o.decisions.kappa == null ? "–" : f(o.decisions.kappa), `Cohen's kappa (${o.decisions.band})`) +
+    t(o.decisions.agree_pct == null ? "–" : o.decisions.agree_pct + "%", `same decision (${o.decisions.n_both} flags)`) +
+    t(f(o.chews.f1_100ms), "chew F1 ±0.10 s") + t(f(o.chews.f1_50ms), "chew F1 ±0.05 s") +
+    t(o.chews.median_dt_ms == null ? "–" : o.chews.median_dt_ms + " ms", "median |Δt| matched chews") +
+    t(`${o.chews.n[a] ?? 0} / ${o.chews.n[b] ?? 0}`, `chews ${a} / ${b}`);
+  const C = o.decisions.categories, M = o.decisions.confusion;
+  $("#conf").innerHTML = `<table><tr><th class="l">${a} ↓ · ${b} →</th>${C.map((c) => `<th>${c}</th>`).join("")}</tr>` +
+    C.map((x) => `<tr><td class="l"><b>${x}</b></td>${C.map((y) => `<td class="${x === y ? "diag" : ""}">${M[x][y]}</td>`).join("")}</tr>`).join("") + "</table>";
+  let h = `<table><tr class="grp"><th></th><th colspan="4">flag decisions</th><th colspan="5">${a} vs ${b} chews</th><th colspan="2">changed: moved/deleted/added</th><th colspan="3">F1 vs keys</th><th colspan="2">lag ± SD vs keys (ms)</th></tr>
+    <tr><th class="l">session</th><th>flags</th><th>both</th><th>agree</th><th>kappa</th><th>F1 .10</th><th>F1 .05</th><th>P</th><th>R</th><th>|Δt| ms</th>
+    <th>${a}</th><th>${b}</th><th>${a}</th><th>${b}</th><th>orig</th><th>${a}</th><th>${b}</th></tr>`;
+  for (const s of R.sessions) {
+    if (!s.chews) { h += `<tr><td class="l">${s.sid}</td><td>${s.n_flags}</td><td colspan="15" class="l muted">not compared — file: ${a} ${s.started[a] ? "yes" : "no"}, ${b} ${s.started[b] ? "yes" : "no"}</td></tr>`; continue; }
+    const c = s.chews, d = s.decisions, va = s.vs_original[a], vb = s.vs_original[b], ka = s.vs_keys[a], kb = s.vs_keys[b];
+    h += `<tr><td class="l">${s.sid}${s.completed[a] && s.completed[b] ? " ✓" : ""}</td><td>${s.n_flags}</td><td>${d.n_both}</td><td>${d.agree_pct == null ? "–" : d.agree_pct + "%"}</td><td>${f(d.kappa)}</td>
+      <td>${f(c.tol_100ms.f1)}</td><td>${f(c.tol_50ms.f1)}</td><td>${f(c.tol_100ms.precision)}</td><td>${f(c.tol_100ms.recall)}</td><td>${c.tol_100ms.median_dt_ms ?? "–"}</td>
+      <td>${va.moved}/${va.deleted}/${va.added}</td><td>${vb.moved}/${vb.deleted}/${vb.added}</td>
+      <td>${f(ka.f1)}</td><td>${f(kb.f1)}</td><td>${f(s.original_vs_keys.f1)}</td>
+      <td>${ms(ka.median_lag_ms)} ± ${Math.round(ka.sd_ms)}</td><td>${ms(kb.median_lag_ms)} ± ${Math.round(kb.sd_ms)}</td></tr>`;
+  }
+  $("#rows").innerHTML = h + "</table>";
+})();
+</script>
+</body>
+</html>
