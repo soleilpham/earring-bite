@@ -661,6 +661,7 @@ document.querySelectorAll("#audioSrc button").forEach((b) => b.addEventListener(
   b.blur(); ensureAudio(); audioMode = b.dataset.v; store.set("v2.audio", audioMode); applyVolumes();
 }));
 $("#vol").addEventListener("input", applyVolumes);
+$("#btnAddHere").addEventListener("click", (e) => { e.currentTarget.blur(); actInsert(); });
 document.querySelectorAll("#cueMode button").forEach((b) => b.addEventListener("click", () => { b.blur(); setCueMode(b.dataset.v); }));
 $("#session").addEventListener("change", (e) => { e.target.blur(); openSession(e.target.value); });
 vid.addEventListener("click", togglePlay);
