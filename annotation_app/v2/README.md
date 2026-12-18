@@ -62,9 +62,8 @@ Mouse:
 
 ## Placement: chews go at the mouth-open peak (+50 ms)
 Every chew you add, snap or move is placed at the **peak of the jaw wave (mouth most open)** nearest the
-target, within ±0.25 s, **+ 50 ms** (⚙ "chew after peak"). The target is the click, the playhead (I /
-"Add chew at playhead"), the drag release, or for S / ⇧S the key press − 0.16 s. A peak needs a prominence
-of ≥ 0.3. If there is none (face lost, flat wave) the chew goes exactly on the target. **Alt = exact.**
+target, within ±0.25 s, **+ 50 ms** (⚙ "chew after peak"). The target is the click, the drag release, or for S / ⇧S the key press − 0.16 s. A peak needs a prominence
+of ≥ 0.3. If there is none (face lost, flat wave) the chew goes exactly on the target. **Alt = exact.** **I / "Add chew at playhead" is always exact** (at the red line, no snap).
 Each placed chew records `anchor: "peak" | "exact"`. The detector's own chews stay where they are (its
 convention: jaw-closing dip − 80 ms) unless you touch them. (Measured on SP's P5_rice review: their chews
 sat a median +53 ms after the nearest peak.)

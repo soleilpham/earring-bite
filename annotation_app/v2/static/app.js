@@ -274,7 +274,7 @@ function addChewAt(t0, how, exact = false) {
   if (it && Math.abs(t - it.t) <= 1.5 && !decisions[it.id]) decide(it, { a: "add", to: t, how });
   changed();
 }
-const actInsert = () => addChewAt(vid.currentTime, "playhead");
+const actInsert = () => addChewAt(vid.currentTime, "playhead-exact", true);   // I = exactly at the red line (no peak snap)
 
 // ------------------------------------------------------------------ unsure (chew, or the current flag) + note
 // target: the selected chew, else the current flag's chew, else the current flag itself
