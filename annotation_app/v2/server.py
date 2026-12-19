@@ -297,7 +297,7 @@ def put_annotation(sid):
         out = dict(format=FORMAT, sid=sid, by=who, rev=uuid.uuid4().hex[:12],
                    created=(cur or {}).get("created") or time.strftime("%Y-%m-%dT%H:%M:%S"),
                    updated=time.strftime("%Y-%m-%dT%H:%M:%S"), clock="video time (s)",
-                   source="chew_detection/video/outputs/%s/chews.csv" % sid, settings=settings(),
+                   source=os.path.relpath(core.chews_path(sid), core.ROOT), settings=settings(),
                    chews=chews, decisions=body["decisions"], flag_notes=flag_notes, log=log)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         _atomic_write(p, json.dumps(out, indent=1))

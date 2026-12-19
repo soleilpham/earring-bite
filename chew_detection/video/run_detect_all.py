@@ -26,6 +26,31 @@ from run_extract_all import DATA, OUT, list_videos
 TOL_S = 0.15        # primary tolerance, same as the audio pipeline and the review app
 TOL_ALT_S = 0.25    # also reported (the pre-audit facial tolerance)
 OVERRIDES = os.path.join(HERE, "offset_overrides.json")
+AUDIO_PREDS = os.path.join(HERE, "..", "audio", "outputs", "ensemble_best_preds.npz")   # wav-clock chew times
+# Face-lost fill (2026-12-18, experiments/p5rice_revision): inside face-lost stretches (>= D.FILL_MIN_LOST_S) chews
+# are taken from these sources, in order, each only where no chew exists yet (> D.FILL_MIN_SEP_S away).
+#   "fallback:<name>" = a per-frame fallback signal outputs/<sid>/fallback_<name>.npz (t, sig, valid) -> D.fallback_chews
+#   "audio"           = the audio ensemble chews (wav -> video time via the session offset)
+# chews.csv / bouts.csv `source` (last column) says where each row came from (video, audio_fill, <name>_fill).
+FILL_SOURCES = ["audio"]
+_AUD = None
+
+
+def fill_candidates(sess, src, off):
+    global _AUD
+    if src == "audio":
+        if off is None or not os.path.exists(AUDIO_PREDS):
+            return None
+        if _AUD is None:
+            _AUD = dict(np.load(AUDIO_PREDS, allow_pickle=True))
+        return np.asarray(_AUD[sess], float) + off if sess in _AUD else None
+    if src.startswith("fallback:"):
+        p = os.path.join(OUT, sess, f"fallback_{src.split(':', 1)[1]}.npz")
+        if not os.path.exists(p):
+            return None
+        d = np.load(p)
+        return D.fallback_chews(d["t"], d["sig"], d["valid"].astype(bool), float(d["fps"]))
+    raise ValueError(src)
 
 
 def match(det, lab, tol=TOL_S):
@@ -98,6 +123,16 @@ def process(sess, video, do_eval=True, do_plot=True):
     npz = os.path.join(OUT, sess, "landmarks.npz")
     sig, chews, bouts = D.detect(npz)
     od = os.path.join(OUT, sess)
+    off_fill = offset_for(sess, video) if do_eval else None
+    # no fill where the video<->wav sync is not trusted
+    off_fill = off_fill.get("offset_s") if off_fill and off_fill.get("sync") not in ("ambiguous", "auto_unreliable") else None
+    fps = float(np.load(npz)["fps"])
+    chews, bouts = D.fill_face_lost(chews, bouts, sig.t.values, sig.face_found.values, fps, [], "video")  # adds `source`
+    for src in FILL_SOURCES:
+        cand = fill_candidates(sess, src, off_fill)
+        if cand is not None:
+            chews, bouts = D.fill_face_lost(chews, bouts, sig.t.values, sig.face_found.values, fps, cand,
+                                            "audio_fill" if src == "audio" else src.split(":", 1)[1] + "_fill")
     row = dict(session=sess, video=os.path.relpath(video, HERE), duration_s=float(sig.t.iloc[-1]),
                face_found=float(sig.face_found.mean()), n_chews=len(chews), n_bites=len(bouts.attrs["bites"]),
                n_bouts=len(bouts), chew_time_s=float(sig.chewing.sum() / (len(sig) / sig.t.iloc[-1])),
@@ -127,6 +162,7 @@ def process(sess, video, do_eval=True, do_plot=True):
                        count_err=len(det) - len(labels_v))
             row["f1"] = 2 * row["precision"] * row["recall"] / max(1e-9, row["precision"] + row["recall"])
             row["f1_025"] = 2 * tp2 / max(1, len(det) + len(labels_v))
+    row["n_filled"] = int((chews.source != "video").sum())   # appended last: older summary.csv readers unaffected
     sig.to_csv(os.path.join(od, "signals.csv"), index=False, float_format="%.5f")
     chews.to_csv(os.path.join(od, "chews.csv"), index=False, float_format="%.4f")
     b = bouts.copy(); b.to_csv(os.path.join(od, "bouts.csv"), index=False, float_format="%.3f")

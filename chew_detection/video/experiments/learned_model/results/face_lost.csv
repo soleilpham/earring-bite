@@ -1,0 +1,10 @@
+method,keys_in_face_lost,recall_there,preds_in_face_lost,precision_there
+rule_old,2754,0.000,2,0.000
+rule_new,2754,0.733,2741,0.735
+rule_new_video,2754,0.000,2,0.000
+tcn,2754,0.048,300,0.443
+tcn_snap,2754,0.035,226,0.429
+gbm,2754,0.070,439,0.442
+tcn+rule_avg,2754,0.000,0,0.000
+tcn_snap+rule_avg,2754,0.000,0,0.000
+tcn+audio_fill,2754,0.722,2851,0.698

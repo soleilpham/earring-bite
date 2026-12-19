@@ -40,6 +40,12 @@ MOUTH_OPEN_MAX = 0.04  # cycle-2 FP/FN audit: a cycle whose median inner-lip gap
                        # .. trough + 0.1 s) exceeds this is a bite / fork closure / talk / laugh, not a chew
 BITE_WIN_S = 2.0     # a big opening in the first BITE_WIN_S of a bout ...
 BITE_K = 1.8         # ... with prominence > BITE_K * bout median is a bite, not a chew
+LOW_AMP_BOUT_K = 0.3   # 2026-12-18 (H1): drop a chew group whose median pre-normalisation jaw RMS (3 s) is < 0.3 x the
+LOW_AMP_GAP_S = 2.0    # session's chewing RMS; group = chews < 2 s apart. LOPO: threshold 0.3 in 14/14 folds, label F1
+                       # +0.0054 (13/14 participants up, 0 down), audio-ensemble F1 +0.0054, count error better;
+                       # removes 411 of the 1792 chews outside key-press runs (18 audio-supported)
+FILL_MIN_LOST_S = 1.0  # face-lost stretch (1 s mean face_found <= 0.8, as `tracked`) at least this long can be filled
+FILL_MIN_SEP_S = 0.25  # a filled chew must be > this from every detector chew
 
 
 def _fill(x):
@@ -145,6 +151,64 @@ def _rate(chew_t, peak_frame, segs):
     return r
 
 
+def lost_intervals(t, found, fps, min_s=FILL_MIN_LOST_S):
+    """[(t_start, t_end)] of face-lost stretches (frames not `tracked`: 1 s mean of face_found <= 0.8) >= min_s."""
+    tracked = uniform_filter1d(np.asarray(found, float), int(fps)) > 0.8
+    return [(t[i], t[j - 1]) for i, j in _segments(~tracked, t, min_s)]
+
+
+def fallback_chews(t, sig, valid, fps):
+    """INTEGRATION POINT for a face-lost fallback jaw/mouth signal (e.g. lip-ROI optical flow, a mouth model):
+    per-frame `sig` (band-passed, mouth OPENING = up) with a boolean `valid` mask, on the video frame clock `t`.
+    Each valid run >= 1.5 s is robust-z-scored and gated like the main detector (rhythmicity > RHYTHM_TH,
+    prominence >= PROM_K x 3 s RMS, MIN_GAP_S); chew = closing trough - CHEW_SHIFT_S. Returns chew times."""
+    out = []
+    for i, j in _segments(np.asarray(valid, bool), t, 1.5):
+        x = np.asarray(sig[i:j], float)
+        x = _z(x)
+        rms = np.sqrt(np.maximum(uniform_filter1d(x ** 2, max(3, int(RMS_WIN_S * fps))), 0))
+        rh = rhythmicity(x, fps, RHYTHM_WIN_S)
+        pk, pr = signal.find_peaks(x, distance=max(1, int(MIN_GAP_S * fps)), prominence=0)
+        pk = pk[(pr["prominences"] >= PROM_K * rms[pk]) & (rh[pk] > RHYTHM_TH)]
+        if len(pk):
+            out.append(t[i + trough_frame(x, pk, fps)] - CHEW_SHIFT_S)
+    return np.sort(np.concatenate(out)) if out else np.array([])
+
+
+def fill_face_lost(chews, bouts, t, found, fps, cand_t, source):
+    """Add candidate chews (video time) that fall inside face-lost stretches and > FILL_MIN_SEP_S from every
+    chew already in `chews`, tagged `source`; returns (chews, bouts) renumbered. Filled rows: trough_t = t + CHEW_SHIFT_S,
+    open_t = t - 0.25 (typical label-after-opening-peak lag), burst_t = trough_t - BURST_SHIFT_S, prominence 0,
+    rate_hz empty. Runs of filled chews (gaps <= 2 s, >= 2 chews) become bouts with the same source."""
+    cand = np.sort(np.asarray(cand_t, float))
+    ivs = lost_intervals(t, found, fps)
+    m = np.zeros(len(cand), bool)
+    for a, b in ivs:
+        m |= (cand >= a) & (cand <= b)
+    cand = cand[m]
+    if len(chews) and len(cand):
+        cand = cand[np.min(np.abs(cand[:, None] - chews.t.values[None, :]), axis=1) > FILL_MIN_SEP_S]
+    if "source" not in chews:
+        chews = chews.assign(source="video")
+    if "source" not in bouts:
+        b2 = bouts.assign(source="video"); b2.attrs = bouts.attrs; bouts = b2
+    if not len(cand):
+        return chews, bouts
+    tr = cand + CHEW_SHIFT_S
+    add = pd.DataFrame(dict(chew=0, frame=np.clip(np.searchsorted(t, tr), 0, len(t) - 1), t=cand, open_t=cand - 0.25,
+                            trough_t=tr, burst_t=tr - BURST_SHIFT_S, prominence=0.0, rate_hz=np.nan, source=source))
+    out = pd.concat([chews, add], ignore_index=True).sort_values("t", kind="stable").reset_index(drop=True)
+    out["chew"] = np.arange(1, len(out) + 1)
+    grp = np.r_[0, np.cumsum(np.diff(cand) > 2.0)]
+    nb = [dict(start_s=cand[grp == g][0] - CHEW_SHIFT_S, end_s=cand[grp == g][-1] + CHEW_SHIFT_S,
+               n_chews=int((grp == g).sum()), source=source) for g in np.unique(grp) if (grp == g).sum() >= 2]
+    attrs = bouts.attrs
+    bouts = pd.concat([bouts, pd.DataFrame(nb, columns=bouts.columns)], ignore_index=True).sort_values("start_s").reset_index(drop=True) \
+        if nb else bouts
+    bouts.attrs = attrs
+    return out, bouts
+
+
 def detect(npz):
     s = raw_signals(npz)
     t, fps = s["t"], s["fps"]
@@ -156,7 +220,8 @@ def detect(npz):
     chin_bp, jo_bp, lip_bp = f(chin), f(jo), f(lip)
     # keep the chin / jawOpen balance when one channel's amplitude drifts within a session (audit round 14)
     ln = lambda z: z / (np.sqrt(np.maximum(uniform_filter1d(z ** 2, max(3, int(LN_WIN_S * fps))), 0)) + 1e-3)
-    jaw = (ln(_z(chin_bp, ~miss)) + ln(_z(jo_bp, ~miss))) / 2.0
+    zc, zj = _z(chin_bp, ~miss), _z(jo_bp, ~miss)
+    jaw = (ln(zc) + ln(zj)) / 2.0
 
     win = max(3, int(RMS_WIN_S * fps))
     rms = np.sqrt(np.maximum(uniform_filter1d(jaw ** 2, win), 0))   # clamp float round-off
@@ -203,10 +268,29 @@ def detect(npz):
         early = m[t[pk[m]] - t[i] <= BITE_WIN_S]
         big = early[prom[early] > BITE_K * med]
         is_bite[big] = True
-    bites = t[pk[is_bite]]   # tag only: bites stay in the chew list (audit: most tagged bites are mid-bout chews)
     peak_frame = pk
     pk = trough_frame(jaw, pk, fps)
     chew_t = t[pk] - CHEW_SHIFT_S
+
+    # drop low-amplitude bouts (2026-12-18 P5_rice revision, H1): the 20 s RMS normalisation blows tiny
+    # still-face ripples up to chew size. rel = 3 s RMS of the fused jaw BEFORE that normalisation at each
+    # opening peak / its median over the session's chewing frames; chews closer than LOW_AMP_GAP_S form a
+    # group and a group whose median rel < LOW_AMP_BOUT_K is dropped.
+    if len(chew_t):
+        pre = (zc + zj) / 2.0
+        pre_rms = np.sqrt(np.maximum(uniform_filter1d(pre ** 2, win), 0))
+        ref = np.median(pre_rms[in_seg]) if in_seg.any() else np.median(pre_rms)
+        rel = pre_rms[peak_frame] / (ref + 1e-9)
+        grp = np.r_[0, np.cumsum(np.diff(chew_t) > LOW_AMP_GAP_S)]
+        ok = pd.Series(rel).groupby(grp).transform("median").values >= LOW_AMP_BOUT_K
+        peak_frame, pk, chew_t, prom, is_bite = peak_frame[ok], pk[ok], chew_t[ok], prom[ok], is_bite[ok]
+        # bouts left without chews are dropped (and their frames no longer flagged as chewing)
+        keep_segs = [(i, j) for i, j in segs if ((peak_frame >= i) & (peak_frame < j)).any()]
+        for i, j in segs:
+            if (i, j) not in keep_segs:
+                in_seg[i:j] = False
+        segs = keep_segs
+    bites = t[peak_frame[is_bite]]   # tag only: bites stay in the chew list (audit: most tagged bites are mid-bout chews)
 
     sig = pd.DataFrame(dict(
         t=t, face_found=s["found"].astype(int), chin_nasion=s["chin_nasion"], jaw_open=s["jaw_open"],

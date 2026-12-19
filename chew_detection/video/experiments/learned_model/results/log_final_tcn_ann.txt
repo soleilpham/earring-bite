@@ -1,0 +1,5 @@
+83 sessions, 72 features, phase(key - reviewer) = +0.158 s from 51 gold chews, annotations used: [('P5_rice', 'SP', [(0.0, 67.5)])]  [0s]
+final model saved: models/tcn_ann.pt  th 0.48 md 0.3  train time 40s (total incl. data 41s)
+real 42.67
+user 38.92
+sys 3.94

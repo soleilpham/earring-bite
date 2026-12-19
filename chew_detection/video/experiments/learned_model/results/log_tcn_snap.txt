@@ -1,0 +1,44 @@
+snap: 0.86 of keys snapped, key - (peak+50ms) median +0.191 s
+83 sessions, 72 features, phase(key - reviewer) = +0.191 s from 296 gold chews, annotations used: []  [24s]
+  fold0 test=['P1'] val=['P3', 'P4'] step 500 loss 0.5081 valF1 0.690 (0.40000000000000013, 0.25) [135s]
+  fold0 test=['P1'] val=['P3', 'P4'] step 1000 loss 0.4977 valF1 0.688 (0.5000000000000001, 0.25) [236s]
+fold 0 ['P1']: th 0.40 md 0.25 val 0.690 TEST P 0.642 R 0.439 F1 0.522 (214s)
+  fold1 test=['P2'] val=['P5', 'P6'] step 500 loss 0.4958 valF1 0.929 (0.7000000000000002, 0.25) [337s]
+  fold1 test=['P2'] val=['P5', 'P6'] step 1000 loss 0.4695 valF1 0.931 (0.7000000000000002, 0.25) [428s]
+fold 1 ['P2']: th 0.70 md 0.25 val 0.931 TEST P 0.583 R 0.071 F1 0.127 (192s)
+  fold2 test=['P3'] val=['P8', 'P9'] step 500 loss 0.4882 valF1 0.802 (0.6000000000000002, 0.25) [517s]
+  fold2 test=['P3'] val=['P8', 'P9'] step 1000 loss 0.4911 valF1 0.804 (0.4500000000000001, 0.25) [602s]
+fold 2 ['P3']: th 0.45 md 0.25 val 0.804 TEST P 0.536 R 0.550 F1 0.543 (172s)
+  fold3 test=['P4'] val=['P10', 'P11'] step 500 loss 0.5243 valF1 0.867 (0.4500000000000001, 0.35) [700s]
+  fold3 test=['P4'] val=['P10', 'P11'] step 1000 loss 0.5402 valF1 0.871 (0.6000000000000002, 0.3) [794s]
+fold 3 ['P4']: th 0.60 md 0.3 val 0.871 TEST P 0.870 R 0.759 F1 0.810 (192s)
+  fold4 test=['P5'] val=['P12', 'P13'] step 500 loss 0.5461 valF1 0.904 (0.7000000000000002, 0.25) [908s]
+  fold4 test=['P5'] val=['P12', 'P13'] step 1000 loss 0.5291 valF1 0.906 (0.6500000000000001, 0.25) [1010s]
+fold 4 ['P5']: th 0.65 md 0.25 val 0.906 TEST P 0.890 R 0.904 F1 0.897 (216s)
+  fold5 test=['P6'] val=['P14', 'P3'] step 500 loss 0.5263 valF1 0.626 (0.40000000000000013, 0.25) [1091s]
+  fold5 test=['P6'] val=['P14', 'P3'] step 1000 loss 0.5634 valF1 0.646 (0.30000000000000004, 0.25) [1182s]
+fold 5 ['P6']: th 0.30 md 0.25 val 0.646 TEST P 0.904 R 0.969 F1 0.935 (172s)
+  fold6 test=['P7'] val=['P4', 'P5'] step 500 loss 0.5070 valF1 0.830 (0.7000000000000002, 0.35) [1282s]
+  fold6 test=['P7'] val=['P4', 'P5'] step 1000 loss 0.4603 valF1 0.853 (0.6500000000000001, 0.35) [1371s]
+fold 6 ['P7']: th 0.65 md 0.35 val 0.853 TEST P 0.854 R 0.883 F1 0.868 (190s)
+  fold7 test=['P8'] val=['P6', 'P7'] step 500 loss 0.4589 valF1 0.917 (0.7000000000000002, 0.25) [1467s]
+  fold7 test=['P8'] val=['P6', 'P7'] step 1000 loss 0.4906 valF1 0.922 (0.7000000000000002, 0.25) [1522s]
+fold 7 ['P8']: th 0.70 md 0.25 val 0.922 TEST P 0.884 R 0.848 F1 0.866 (149s)
+  fold8 test=['P9'] val=['P8', 'P10'] step 500 loss 0.4929 valF1 0.823 (0.6500000000000001, 0.3) [1569s]
+  fold8 test=['P9'] val=['P8', 'P10'] step 1000 loss 0.4738 valF1 0.827 (0.6000000000000002, 0.3) [1617s]
+fold 8 ['P9']: th 0.60 md 0.3 val 0.827 TEST P 0.679 R 0.649 F1 0.664 (95s)
+  fold9 test=['P10'] val=['P11', 'P12'] step 500 loss 0.4862 valF1 0.930 (0.4500000000000001, 0.25) [1673s]
+  fold9 test=['P10'] val=['P11', 'P12'] step 1000 loss 0.4957 valF1 0.931 (0.6000000000000002, 0.3) [1728s]
+fold 9 ['P10']: th 0.60 md 0.3 val 0.931 TEST P 0.767 R 0.750 F1 0.759 (111s)
+  fold10 test=['P11'] val=['P13', 'P14'] step 500 loss 0.5360 valF1 0.790 (0.40000000000000013, 0.3) [1773s]
+  fold10 test=['P11'] val=['P13', 'P14'] step 1000 loss 0.5015 valF1 0.796 (0.40000000000000013, 0.35) [1813s]
+fold 10 ['P11']: th 0.40 md 0.35 val 0.796 TEST P 0.922 R 0.935 F1 0.929 (86s)
+  fold11 test=['P12'] val=['P3', 'P4'] step 500 loss 0.5245 valF1 0.694 (0.4500000000000001, 0.25) [1851s]
+  fold11 test=['P12'] val=['P3', 'P4'] step 1000 loss 0.4847 valF1 0.685 (0.5500000000000002, 0.35) [1888s]
+fold 11 ['P12']: th 0.45 md 0.25 val 0.694 TEST P 0.923 R 0.933 F1 0.928 (75s)
+  fold12 test=['P13'] val=['P5', 'P6'] step 500 loss 0.5038 valF1 0.927 (0.7000000000000002, 0.25) [1928s]
+  fold12 test=['P13'] val=['P5', 'P6'] step 1000 loss 0.5129 valF1 0.932 (0.7000000000000002, 0.25) [1967s]
+fold 12 ['P13']: th 0.70 md 0.25 val 0.932 TEST P 0.855 R 0.849 F1 0.852 (78s)
+  fold13 test=['P14'] val=['P7', 'P8'] step 500 loss 0.4712 valF1 0.865 (0.5500000000000002, 0.25) [2003s]
+  fold13 test=['P14'] val=['P7', 'P8'] step 1000 loss 0.4698 valF1 0.864 (0.7000000000000002, 0.25) [2040s]
+fold 13 ['P14']: th 0.55 md 0.25 val 0.865 TEST P 0.753 R 0.654 F1 0.700 (73s)

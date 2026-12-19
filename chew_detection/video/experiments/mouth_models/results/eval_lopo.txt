@@ -1,0 +1,49 @@
+== family m: (held-out, LOPO over 11 participants); choices: {'m:chin_y|0.3|0.0': 10, 'm:chin_corners|0.3|0.0': 1}
+  m:LOPO           F1 0.306 F1@.25 0.489 P 0.371 R 0.261 cnt -0.296 F1vsAudio 0.412 nd 1828 nl 2598
+  audio            F1 0.736 F1@.25 0.864 P 0.734 R 0.737 cnt +0.005 F1vsAudio 1.000 nd 2610 nl 2598
+  current          F1 0.736 F1@.25 0.864 P 0.735 R 0.737 cnt +0.004 F1vsAudio 1.000 nd 2608 nl 2598
+  per session LOPO/ref F1: P1_broccoli:0.30/0.81 P1_cabbage:0.27/0.76 P1_chicken:0.47/0.85 P1_noodle:0.53/0.51 P10_chicken:0.08/1.00 P10_noodle:0.00/1.00 P10_broccoli:0.00/0.33 P10_rice:0.40/1.00 P11_cabbage:0.00/1.00 P11_chicken:0.00/0.00 P14_noodle:0.00/0.00 P2_cabbage:0.07/0.94 P2_beef:0.33/0.51 P2_rice:0.16/0.50 P2_chicken:0.42/0.79 P2_broccoli:0.26/0.86 P2_noodle:0.48/0.66 P3_cabbage:0.18/0.50 P3_chicken:0.40/0.00 P3_broccoli:0.00/0.00 P4_broccoli:0.60/0.87 P4_noodle:0.00/0.80 P4_rice:0.00/0.00 P4_chicken:1.00/1.00 P5_chicken:0.44/0.55 P5_noodle:0.55/1.00 P5_rice:0.84/0.71 P5_broccoli:0.80/1.00 P5_cabbage:0.60/0.80 P5_beef:1.00/0.67 P6_noodle:0.00/0.00 P6_chicken:0.00/0.00 P7_chicken:0.00/0.00 P7_cabbage:0.00/0.00 P7_beef:0.00/0.00 P8_noodle:0.07/0.20 P8_chicken:0.20/0.50 P8_broccoli:0.92/1.00 P8_cabbage:0.15/1.00 P8_beef:0.00/0.00 P8_rice:0.50/1.00
+== family m@mouth: (held-out, LOPO over 11 participants); choices: {'m@mouth:chin_y|0.3|0.2': 10, 'm@mouth:chin_y|0.3|0.0': 1}
+  m@mouth:LOPO     F1 0.443 F1@.25 0.678 P 0.401 R 0.496 cnt +0.237 F1vsAudio 0.588 nd 1712 nl 1384
+  audio@mouth      F1 0.683 F1@.25 0.835 P 0.675 R 0.691 cnt +0.024 F1vsAudio 1.000 nd 1417 nl 1384
+  current          F1 0.736 F1@.25 0.864 P 0.735 R 0.737 cnt +0.004 F1vsAudio 1.000 nd 2608 nl 2598
+  per session LOPO/ref F1: P1_broccoli:0.72/0.77 P1_cabbage:0.63/0.68 P1_chicken:0.79/0.85 P1_noodle:0.68/0.47 P10_chicken:0.00/1.00 P10_noodle:0.00/1.00 P10_broccoli:0.00/0.00 P10_rice:0.67/1.00 P11_cabbage:0.00/0.00 P11_chicken:0.00/0.00 P14_noodle:0.00/0.00 P2_cabbage:0.27/0.84 P2_beef:0.38/0.49 P2_rice:0.21/0.52 P2_chicken:0.48/0.75 P2_broccoli:0.33/0.86 P2_noodle:0.54/0.65 P3_cabbage:0.25/0.50 P3_chicken:0.00/0.00 P3_broccoli:0.00/0.00 P4_broccoli:0.67/0.86 P4_noodle:0.00/0.00 P4_rice:0.00/0.00 P4_chicken:1.00/1.00 P5_chicken:0.50/0.60 P5_noodle:0.48/1.00 P5_rice:0.78/0.71 P5_broccoli:0.87/1.00 P5_cabbage:0.40/1.00 P5_beef:1.00/0.67 P6_noodle:0.00/0.00 P6_chicken:0.00/0.00 P7_chicken:0.00/0.00 P7_cabbage:0.00/0.00 P7_beef:0.00/0.00 P8_noodle:0.67/1.00 P8_chicken:0.50/0.80 P8_broccoli:0.92/1.00 P8_cabbage:0.00/1.00 P8_beef:0.00/0.00 P8_rice:0.00/1.00
+== family hyb: (held-out, LOPO over 11 participants); choices: {'hyb:chin_y|0.45|0.2': 9, 'hyb:flow|0.3|0.3': 1, 'hyb:chin_y|0.45|0.0': 1}
+  hyb:LOPO         F1 0.570 F1@.25 0.754 P 0.550 R 0.592 cnt +0.076 F1vsAudio 0.754 nd 2795 nl 2598
+  audio            F1 0.736 F1@.25 0.864 P 0.734 R 0.737 cnt +0.005 F1vsAudio 1.000 nd 2610 nl 2598
+  current          F1 0.736 F1@.25 0.864 P 0.735 R 0.737 cnt +0.004 F1vsAudio 1.000 nd 2608 nl 2598
+  per session LOPO/ref F1: P1_broccoli:0.65/0.81 P1_cabbage:0.63/0.76 P1_chicken:0.58/0.85 P1_noodle:0.45/0.51 P10_chicken:0.98/1.00 P10_noodle:0.67/1.00 P10_broccoli:0.40/0.33 P10_rice:0.86/1.00 P11_cabbage:1.00/1.00 P11_chicken:0.00/0.00 P14_noodle:0.00/0.00 P2_cabbage:0.86/0.94 P2_beef:0.43/0.51 P2_rice:0.33/0.50 P2_chicken:0.55/0.79 P2_broccoli:0.52/0.86 P2_noodle:0.57/0.66 P3_cabbage:0.25/0.50 P3_chicken:0.00/0.00 P3_broccoli:0.00/0.00 P4_broccoli:0.73/0.87 P4_noodle:0.50/0.80 P4_rice:0.00/0.00 P4_chicken:1.00/1.00 P5_chicken:0.45/0.55 P5_noodle:0.48/1.00 P5_rice:0.78/0.71 P5_broccoli:0.87/1.00 P5_cabbage:0.50/0.80 P5_beef:1.00/0.67 P6_noodle:0.00/0.00 P6_chicken:0.00/0.00 P7_chicken:0.00/0.00 P7_cabbage:0.00/0.00 P7_beef:0.00/0.00 P8_noodle:0.20/0.20 P8_chicken:0.36/0.50 P8_broccoli:0.92/1.00 P8_cabbage:0.59/1.00 P8_beef:0.00/0.00 P8_rice:0.33/1.00
+== in-sample best per signal (all participants pooled; optimistic)
+  m:geo|0.3|0.0                F1 0.295 F1@.25 0.448 cnt -0.232 F1vsAudio 0.295
+  m:jo|0.3|0.0                 F1 0.270 F1@.25 0.409 cnt -0.372 F1vsAudio 0.319
+  m:width|0.3|0.0              F1 0.288 F1@.25 0.464 cnt -0.247 F1vsAudio 0.345
+  m:flow|0.3|0.0               F1 0.307 F1@.25 0.464 cnt -0.322 F1vsAudio 0.263
+  m:chin_ul|0.3|0.0            F1 0.292 F1@.25 0.444 cnt -0.236 F1vsAudio 0.292
+  m:chin_corners|0.3|0.0       F1 0.318 F1@.25 0.459 cnt -0.222 F1vsAudio 0.302
+  m:chin_roi|0.3|0.0           F1 0.272 F1@.25 0.435 cnt -0.237 F1vsAudio 0.296
+  m:chin_y|0.3|0.0             F1 0.334 F1@.25 0.506 cnt -0.298 F1vsAudio 0.432
+  m:comb|0.3|0.0               F1 0.308 F1@.25 0.451 cnt -0.242 F1vsAudio 0.309
+  m:comb_w|0.3|0.0             F1 0.306 F1@.25 0.469 cnt -0.237 F1vsAudio 0.342
+  m:comb_cc|0.3|0.0            F1 0.299 F1@.25 0.450 cnt -0.232 F1vsAudio 0.303
+  m@mouth:geo|0.3|0.0          F1 0.394 F1@.25 0.598 cnt +0.442 F1vsAudio 0.395
+  m@mouth:jo|0.3|0.0           F1 0.373 F1@.25 0.560 cnt +0.179 F1vsAudio 0.440
+  m@mouth:width|0.3|0.0        F1 0.386 F1@.25 0.618 cnt +0.414 F1vsAudio 0.460
+  m@mouth:flow|0.45|0.0        F1 0.421 F1@.25 0.633 cnt +0.223 F1vsAudio 0.355
+  m@mouth:chin_ul|0.3|0.0      F1 0.392 F1@.25 0.595 cnt +0.434 F1vsAudio 0.391
+  m@mouth:chin_corners|0.45|0.0 F1 0.427 F1@.25 0.612 cnt +0.399 F1vsAudio 0.398
+  m@mouth:chin_roi|0.3|0.0     F1 0.366 F1@.25 0.581 cnt +0.431 F1vsAudio 0.396
+  m@mouth:chin_y|0.3|0.2       F1 0.460 F1@.25 0.690 cnt +0.031 F1vsAudio 0.601
+  m@mouth:comb|0.3|0.0         F1 0.414 F1@.25 0.603 cnt +0.423 F1vsAudio 0.414
+  m@mouth:comb_w|0.3|0.0       F1 0.410 F1@.25 0.625 cnt +0.431 F1vsAudio 0.457
+  m@mouth:comb_cc|0.3|0.0      F1 0.401 F1@.25 0.601 cnt +0.441 F1vsAudio 0.404
+  hyb:geo|0.3|0.2              F1 0.567 F1@.25 0.714 cnt +0.065 F1vsAudio 0.651
+  hyb:jo|0.3|0.2               F1 0.562 F1@.25 0.687 cnt -0.134 F1vsAudio 0.698
+  hyb:width|0.6|0.2            F1 0.561 F1@.25 0.731 cnt +0.046 F1vsAudio 0.698
+  hyb:flow|0.3|0.3             F1 0.588 F1@.25 0.736 cnt -0.131 F1vsAudio 0.650
+  hyb:chin_ul|0.3|0.2          F1 0.566 F1@.25 0.711 cnt +0.059 F1vsAudio 0.646
+  hyb:chin_corners|0.45|0.2    F1 0.581 F1@.25 0.716 cnt +0.061 F1vsAudio 0.654
+  hyb:chin_roi|0.45|0.2        F1 0.548 F1@.25 0.705 cnt -0.002 F1vsAudio 0.655
+  hyb:chin_y|0.45|0.2          F1 0.612 F1@.25 0.781 cnt -0.001 F1vsAudio 0.784
+  hyb:comb|0.3|0.2             F1 0.575 F1@.25 0.716 cnt +0.046 F1vsAudio 0.667
+  hyb:comb_w|0.3|0.3           F1 0.579 F1@.25 0.735 cnt -0.020 F1vsAudio 0.703
+  hyb:comb_cc|0.45|0.2         F1 0.566 F1@.25 0.711 cnt +0.020 F1vsAudio 0.660

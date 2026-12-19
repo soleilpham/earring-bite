@@ -1,0 +1,17 @@
+feature,auc
+lat_mouth_w,0.6878
+lat_cheek_w,0.4882
+lat_jaw_w,0.6754
+lat_corner_chin,0.7519
+lat_corner_nose,0.6448
+lat_lip_out,0.5819
+lat_nose_chinup,0.7968
+bs_stretch,0.5531
+bs_dimple,0.6013
+bs_press,0.5144
+bs_cheeksquint,0.5731
+bs_rolllower,0.6116
+bs_shruglower,0.6265
+bs_mouthclose,0.7233
+rel_amp,0.7523
+amp_jo,0.6618

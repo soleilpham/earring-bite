@@ -42,6 +42,20 @@ and a head-pose matrix. Frames are downscaled to 810 px wide before inference.
    A very large opening at the start of a bout is written to `bites.csv` as a **tag only** (its `t` is the
    opening-peak time, not the chew-time convention):
    the audit found most tagged "bites" are ordinary mid-bout chews, so they stay in the count.
+4b. **Low-amplitude bouts dropped** (2026-12-18, from the P5_rice hand review): the 20 s RMS normalisation can blow
+   tiny still-face ripples up to chew size (P5_rice 8–11 s: participant scooping rice, mouth closed). For each chew,
+   `rel` = 3 s RMS of the fused jaw signal *before* that normalisation at the opening peak ÷ its median over the session's
+   chewing frames; chews closer than 2 s form a group, and a group whose median `rel` < **0.3** is dropped
+   (`LOW_AMP_BOUT_K`, `LOW_AMP_GAP_S`). Bouts left without chews are dropped too.
+4c. **Face-lost fill** (`run_detect_all.FILL_SOURCES`, `detect_chews.fill_face_lost`): inside face-lost stretches
+   (1 s mean of face-found ≤ 0.8 for ≥ 1 s, `FILL_MIN_LOST_S`), chews are taken from the **audio ensemble**
+   (`../audio/outputs/ensemble_best_preds.npz`, moved to video time with the session offset; not used when the sync is
+   `ambiguous` / `auto_unreliable`), only > 0.25 s from any detector chew. They carry `source = audio_fill` (last column of
+   `chews.csv` / `bouts.csv`; detector rows say `video`), `prominence` 0, empty `rate_hz`, `open_t` = t − 0.25 s.
+   **They are audio-derived, not seen in the video**; the key presses were also made by listening, so agreement with labels on
+   these rows is partly circular. A per-frame fallback signal (e.g. a lip-region model) plugs in as
+   `outputs/<sid>/fallback_<name>.npz` (`t`, `sig` = mouth opening up, `valid`, `fps`) + `"fallback:<name>"` in `FILL_SOURCES`
+   (before `"audio"` to take precedence) → `detect_chews.fallback_chews` (same rhythm / prominence / trough rules).
 5. **Validation** (`align_audio.py`, `run_detect_all.py`): the `.mov` audio track is aligned
    to the study `.wav` by two independent estimators (log-energy cross-correlation and
    GCC-PHAT on onset strength) that must agree within 20 ms (±15 s search, then ±45 s). The
@@ -69,7 +83,7 @@ and a head-pose matrix. Frames are downscaled to 810 px wide before inference.
 | file | content |
 |---|---|
 | `<session>_chews.mp4` | annotated video, the one to watch |
-| `chews.csv` | one row per chew: trough frame, chew time `t` (s, label convention), opening peak `open_t`, `trough_t`, `burst_t` (physical, trough − 0.12 s), prominence, instantaneous rate (Hz). **All times in `chews.csv`, `bouts.csv` and `bites.csv` are video time** (s from the first frame); wav time = video time − `offset_s` (from `audio_offset.json`). To reach earring (unix ms) time, also apply the main pipeline's tap alignment: `unix_ms = food_start_ms + (wav_time + audio_offset_s) × 1000`, with `audio_offset_s` from `web_app/tap_annotations.json` and the food start from the activity log (see `pipeline/stage2_dataset/align/taps.py`; left earring via the PPG link; the annotated tap offset is eyeballed, a median 61–77 ms off per `taps.py`, which limits `burst_t` → earring precision). `offset_decoded_audio_s` and `summary.csv` `align_z` describe the automatic estimate, not an audited override |
+| `chews.csv` | one row per chew: trough frame, chew time `t` (s, label convention), opening peak `open_t`, `trough_t`, `burst_t` (physical, trough − 0.12 s), prominence, instantaneous rate (Hz), `source` (`video` or `audio_fill`, last column). **All times in `chews.csv`, `bouts.csv` and `bites.csv` are video time** (s from the first frame); wav time = video time − `offset_s` (from `audio_offset.json`). To reach earring (unix ms) time, also apply the main pipeline's tap alignment: `unix_ms = food_start_ms + (wav_time + audio_offset_s) × 1000`, with `audio_offset_s` from `web_app/tap_annotations.json` and the food start from the activity log (see `pipeline/stage2_dataset/align/taps.py`; left earring via the PPG link; the annotated tap offset is eyeballed, a median 61–77 ms off per `taps.py`, which limits `burst_t` → earring precision). `offset_decoded_audio_s` and `summary.csv` `align_z` describe the automatic estimate, not an audited override |
 | `bouts.csv` | chewing bouts: start, end, number of chews |
 | `bites.csv` | bite times |
 | `signals.csv` | per-frame raw and filtered signals, plus the chewing flag |
@@ -101,6 +115,25 @@ curl -L --create-dirs -o models/face_landmarker.task \
 
 Ffmpeg is required. Extraction and rendering skip finished sessions (delete a session's files, or use `render_video.py --force`,
 to redo them); detection and retiming always rerun (cheap); delete `audio_offset.json` to re-estimate an offset.
+
+## Revision 2026-12-18 (P5_rice hand review → `experiments/p5rice_revision/`)
+
+Leave-one-participant-out (threshold chosen on 13 participants, scored on the 14th), 81 sessions with trusted sync:
+
+| step | label F1 ±0.15 s | ±0.25 s | audio-ensemble F1 | median \|count err\| | participants up / down |
+|---|---|---|---|---|---|
+| before | 0.8090 | 0.8598 | 0.8051 | 4.25% | |
+| + low-amplitude bouts dropped (threshold 0.3 in 14/14 folds) | 0.8144 | 0.8655 | 0.8105 | 3.52% | 13 / 0 |
+| + audio fill of face-lost stretches | 0.8455 | 0.9064 | 0.8697 (circular) | 3.42% | 9 / 2 (−0.0002, −0.0006) |
+
+`run_detect_all.py` after the change: pooled F1@0.15 0.8073 → 0.8435 (all 83), 0.8090 → 0.8455 (81 trusted). 2,901 chews
+filled in 40 sessions (mostly P2 and P1, whose faces are often out of frame); 86% of them match a key press within ±0.25 s.
+The dropped bouts were mostly outside key-press runs (411 of 1,792 such chews removed, only 18 heard by the audio ensemble).
+Tested and **not** adopted: post-bite settle rule, lateral mouth-stretch landmarks and blendshapes (fusion or gate),
+MediaPipe on a black-padded / last-face crop of the lost frames (recovers 23% of lost frames, +0.0003), lip-region optical
+flow (helps P1/P2 but hurts more participants than it helps; adds nothing on top of the audio fill).
+Previous outputs: `outputs_backup_2026-12-18/` (chews/bouts/bites/signals CSVs, summary.csv, old code). The annotated
+`*_chews.mp4` videos were not re-rendered.
 
 ## Verification after the 2026-12-18 folder move
 

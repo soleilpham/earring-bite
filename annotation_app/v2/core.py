@@ -15,6 +15,29 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 DATA = os.path.join(ROOT, "data", "raw_data")
 FACE = os.path.join(ROOT, "chew_detection", "video", "outputs")
+# Predictions shown to reviewers: the learned (TCN) video model + audio fill where the face is lost.
+# Its `t_reviewer` column (chew placed where reviewers put it, ~0.16 s before the key press) is used as t.
+# Set CHEW_PREDS=rule to go back to the rule detector's outputs/<sid>/chews.csv.
+PRED_DIR = os.path.join(ROOT, "chew_detection", "video", "experiments", "learned_model", "preds", "tcn_ann+audio_fill")
+USE_LEARNED = os.environ.get("CHEW_PREDS", "learned") != "rule"
+# Reviewer-placed chews sit this far before their key press (median over SP gold, learned_model train.py);
+# key presses are shifted back by it before matching, so the fixed ±0.25 s window still centres on the chew.
+KEY_LEAD = 0.158 if USE_LEARNED else 0.0
+
+
+def chews_path(sid):
+    p = os.path.join(PRED_DIR, sid + "_chews.csv")
+    return p if USE_LEARNED and os.path.exists(p) else os.path.join(FACE, sid, "chews.csv")
+
+
+def _chew_rows(sid):
+    p = chews_path(sid)
+    rows = _csv(p)
+    if p.startswith(PRED_DIR):
+        for r in rows:
+            if r.get("t_reviewer"):
+                r["t"] = r["t_reviewer"]
+    return sorted(rows, key=lambda r: float(r["t"]))
 OVERRIDES = os.path.join(ROOT, "chew_detection", "video", "offset_overrides.json")
 SID_RE = re.compile(r"^P\d+_[a-z]+$")
 
@@ -107,7 +130,7 @@ def session_data(sid):
     """Cached per session, re-read whenever chews.csv / bouts.csv / the labels / the offset file change
     (e.g. after the detector is re-run)."""
     s = sessions()[sid]
-    return _session_data(sid, _mtimes(os.path.join(s["fdir"], "chews.csv"), os.path.join(s["fdir"], "bouts.csv"),
+    return _session_data(sid, _mtimes(chews_path(sid), os.path.join(s["fdir"], "bouts.csv"),
                                       s["txt"], os.path.join(s["fdir"], "audio_offset.json"), OVERRIDES,
                                       os.path.join(s["fdir"], "frame_times.npy")))
 
@@ -117,7 +140,7 @@ def _session_data(sid, _mt):
     s = sessions()[sid]
     off, sync = sync_info(sid)
     keys_w = read_keys(s["txt"])
-    rows = sorted(_csv(os.path.join(s["fdir"], "chews.csv")), key=lambda r: float(r["t"]))
+    rows = _chew_rows(sid)
     chews = np.array([float(r["t"]) for r in rows], float)
     bouts = [(float(r["start_s"]), float(r["end_s"])) for r in _csv(os.path.join(s["fdir"], "bouts.csv"))]
     with wave.open(s["wav"], "rb") as w:
@@ -211,7 +234,7 @@ def agreement(keys, chews, span):
     a, b = span
     k = keys[(keys >= a) & (keys <= b)]
     c = chews[(chews >= a) & (chews <= b)]
-    pairs = match_pairs(k, c)
+    pairs = match_pairs(np.asarray(k, float) - KEY_LEAD, c)
     lags = np.array([k[i] - c[j] for i, j in pairs])
     n = len(pairs)
     med = float(np.median(lags)) if n else 0.0
@@ -240,7 +263,7 @@ def compute_flags(keys_v, chews, bouts, span, k=DEFAULTS["k"], floor_ms=DEFAULTS
     a, b = span
     kidx = np.flatnonzero((keys_v >= a) & (keys_v <= b))
     cidx = np.flatnonzero((chews >= a) & (chews <= b))
-    pairs = [(int(kidx[i]), int(cidx[j])) for i, j in match_pairs(keys_v[kidx], chews[cidx])]
+    pairs = [(int(kidx[i]), int(cidx[j])) for i, j in match_pairs(keys_v[kidx] - KEY_LEAD, chews[cidx])]
     lags = np.array([keys_v[i] - chews[j] for i, j in pairs])
     med = float(np.median(lags)) if len(lags) else 0.0
     mad = float(np.median(np.abs(lags - med)) * 1.4826) if len(lags) else 0.0
@@ -258,9 +281,9 @@ def compute_flags(keys_v, chews, bouts, span, k=DEFAULTS["k"], floor_ms=DEFAULTS
     used_c = set()
     rest_k = []
     for i in uk:
-        cand = [j for j in uc if j not in used_c and abs(chews[j] - keys_v[i]) < PAIR_GAP]
+        cand = [j for j in uc if j not in used_c and abs(chews[j] - (keys_v[i] - KEY_LEAD)) < PAIR_GAP]
         if cand:
-            j = min(cand, key=lambda j: abs(chews[j] - keys_v[i])); used_c.add(j)
+            j = min(cand, key=lambda j: abs(chews[j] - (keys_v[i] - KEY_LEAD))); used_c.add(j)
             singles.append((chews[j], "far", i, j))
         else:
             rest_k.append(i)
@@ -362,7 +385,7 @@ def _export_rows(sid, corrected):
     kidx = np.flatnonzero((d["keys"] >= a) & (d["keys"] <= b))
     cidx = [n for n, r in enumerate(out) if a <= r["_t"] <= b]
     ct = np.array([out[n]["_t"] for n in cidx], float)
-    pairs = {int(kidx[i]): cidx[jj] for i, jj in match_pairs(d["keys"][kidx], ct)}
+    pairs = {int(kidx[i]): cidx[jj] for i, jj in match_pairs(d["keys"][kidx] - KEY_LEAD, ct)}
     for r in out:
         r.update(key_t="", lag_ms="", match="no_key" if a <= r["_t"] <= b else "outside_audio")
     keys = []
