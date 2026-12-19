@@ -70,7 +70,7 @@ def assign(reviewers, overlap_frac, seed):
             own[odd_turn[k % len(odd_turn)]].append(s); k += 1
 
     # balance flags with same-participant swaps (2 reviewers)
-    if len(reviewers) == 2:
+    if len(reviewers) == 2 and all(own[r] for r in reviewers):
         a, b = reviewers
         gap = lambda: sum(flags[s] for s in own[a]) - sum(flags[s] for s in own[b])
         for _ in range(5000):
@@ -113,6 +113,10 @@ if __name__ == "__main__":
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--show", action="store_true", help="print the existing assignment and exit")
     args = ap.parse_args()
+    if not 0 <= args.overlap <= 1:
+        ap.error("--overlap must be between 0 and 1")
+    if len(set(r.upper() for r in args.reviewers)) != len(args.reviewers) or len(args.reviewers) < 1:
+        ap.error("--reviewers must be distinct initials")
     if args.show:
         a = json.load(open(OUT)); report(a, flag_counts()); raise SystemExit
     if os.path.exists(OUT) and not args.force:

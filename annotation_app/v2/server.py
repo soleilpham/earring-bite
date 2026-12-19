@@ -146,8 +146,8 @@ def _not_reviewer(who):
 
 
 def _progress(items, a):
-    dec = (a or {}).get("decisions", {})
-    return sum(1 for it in items if not core.item_done(it, dec))
+    done = core.done_checker(a)
+    return sum(1 for it in items if not done(it))
 
 
 def summary(sid, who):
@@ -218,6 +218,12 @@ def api_overview():
     return jsonify(dict(blind=q is not None, groups=out))
 
 
+@app.get("/api/reviewers")
+def api_reviewers():
+    """Initials of the assigned reviewers (no queues, no overlap): for the initials typo check."""
+    return jsonify(sorted(assignments().get("reviewers", {})))
+
+
 @app.get("/api/settings")
 def get_settings():
     return jsonify(settings())
@@ -227,7 +233,10 @@ def get_settings():
 def put_settings():
     body = request.get_json(force=True) or {}
     s = settings()
+    who = _who(request.args.get("who") or body.get("by"))
     for k in s:
+        if k in body and k in ("k", "floor_ms") and float(body[k]) != s[k] and (not who or queue_of(who) is not None):
+            abort(403, "flag sensitivity (k, floor) is set by the coordinator, not by reviewers")
         if k in body:
             v = float(body[k])
             if not (0 <= v <= 1000):
@@ -246,12 +255,20 @@ def api_session(sid):
     who = _who(request.args.get("who"))
     _allowed(sid, who)
     a = load_ann(sid, who)
+    rebased = False
+    if a and a.get("preds_sig") and a["preds_sig"] != core.pred_sig(sid):
+        with _lock:     # predictions changed since this reviewer saved: carry the work over (backup first)
+            p = ann_path(sid, who)
+            _atomic_write(p[:-5] + time.strftime(".before_rebase_%Y%m%d_%H%M%S.json.bak"), json.dumps(a, indent=1))
+            a = core.rebase(a, sid); a["rev"] = uuid.uuid4().hex[:12]
+            _atomic_write(p, json.dumps(a, indent=1))
+        rebased = True
     return jsonify(dict(
-        sid=sid, offset=d["offset"], sync=d["sync"], warning=d["warning"], span=d["span"],
+        rebased=rebased, sid=sid, offset=d["offset"], sync=d["sync"], warning=d["warning"], span=d["span"],
         video_end=d["video_end"], keys=d["keys"].tolist(),
         chews=[dict(id=f"o{i}", t=float(t)) for i, t in enumerate(d["chews"])],
         jaw=core.jaw_data(sid), stats=stats, items=items, settings=settings(),
-        annotation=a, who=who, annotators=summary(sid, who)[0]["annotators"], match_tol=core.MATCH_TOL, chew_shift=core.CHEW_SHIFT))
+        annotation=a, who=who, annotators=summary(sid, who)[0]["annotators"] if who else [], match_tol=core.MATCH_TOL, chew_shift=core.CHEW_SHIFT, key_lead=core.KEY_LEAD))
 
 
 @app.get("/api/session/<sid>/face")
@@ -289,16 +306,36 @@ def put_annotation(sid):
                 at=str(x.get("at", ""))[:32], by=who)
            for x in (body.get("log") or [])[-5000:] if isinstance(x, dict)]
     chews.sort(key=lambda c: c["t"])
+    reviewed = []                 # stretches the reviewer marked as reviewed: [[t0, t1], ...] (video s), merged
+    for r in (body.get("reviewed") or [])[:500]:
+        try:
+            a_, b_ = sorted((float(r[0]), float(r[1])))
+        except (TypeError, ValueError, IndexError):
+            continue
+        if b_ > a_ >= 0 and np.isfinite(b_):
+            reviewed.append([round(a_, 3), round(b_, 3)])
+    reviewed.sort()
+    merged = []
+    for a_, b_ in reviewed:
+        if merged and a_ <= merged[-1][1] + 1e-3:
+            merged[-1][1] = max(merged[-1][1], b_)
+        else:
+            merged.append([a_, b_])
+    reviewed = merged
     p = ann_path(sid, who)
     with _lock:
         cur = load_ann(sid, who)
-        if cur and body.get("rev") != cur.get("rev"):
-            return jsonify(ok=False, error="changed in another tab: reload the page", rev=cur.get("rev")), 409
+        if (cur and body.get("rev") != cur.get("rev")) or (not cur and body.get("rev")):
+            return jsonify(ok=False, error="changed in another tab: reload the page", rev=(cur or {}).get("rev")), 409
         out = dict(format=FORMAT, sid=sid, by=who, rev=uuid.uuid4().hex[:12],
                    created=(cur or {}).get("created") or time.strftime("%Y-%m-%dT%H:%M:%S"),
                    updated=time.strftime("%Y-%m-%dT%H:%M:%S"), clock="video time (s)",
                    source=os.path.relpath(core.chews_path(sid), core.ROOT), settings=settings(),
-                   chews=chews, decisions=body["decisions"], flag_notes=flag_notes, log=log)
+                   chews=chews, decisions=body["decisions"], flag_notes=flag_notes, log=log, reviewed=reviewed,
+                   preds_sig=core.pred_sig(sid), preds_t=[round(float(t), 4) for t in core.session_data(sid)["chews"]])
+        for k_ in ("decisions_stale", "decisions_before_learned_model"):      # history kept across saves
+            if cur and cur.get(k_):
+                out[k_] = cur[k_]
         os.makedirs(os.path.dirname(p), exist_ok=True)
         _atomic_write(p, json.dumps(out, indent=1))
     return jsonify(ok=True, rev=out["rev"], summary=summary(sid, who)[0])

@@ -4,7 +4,8 @@
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FRAME = 1 / 30;
-const PEAK_WIN = 0.25, PEAK_PROM = 0.3, KEY_LEAD = 0.16;   // placement: nearest mouth-open peak within ±0.25 s; key-based search centre = key − 0.16 s
+const PEAK_WIN = 0.25, PEAK_PROM = 0.3, KEY_LEAD_DEFAULT = 0.16;
+const keyLead = () => (S && S.key_lead != null ? S.key_lead : KEY_LEAD_DEFAULT);   // reviewer chew sits this far before its key press   // placement: nearest mouth-open peak within ±0.25 s; key-based search centre = key − 0.16 s
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -24,6 +25,7 @@ if (!/^[A-Z]{2,4}$/.test(WHO)) WHO = "";
 let S = null;            // session payload
 let chews = [];          // corrected video chews [{id, t, by?}]
 let decisions = {};      // flag id -> {a, by, at, ...}
+let reviewed = [];       // stretches this reviewer marked as reviewed: [[t0, t1], ...] (R = reviewed up to the playhead)
 let flagNotes = {};      // flag id -> {unsure: true, note, by, at}   (flags marked unsure)
 let ulog = [];           // unsure mark / unmark / note edits
 let annotators = [];
@@ -68,7 +70,11 @@ $("#whoForm").addEventListener("submit", async (e) => {
   if (!/^[A-Z]{2,4}$/.test(v)) { $("#whoErr").textContent = "2–4 letters"; return; }
   $("#whoModal").hidden = true;
   if (v === WHO) return;
-  await flushSave();
+  try {   // typo guard: unknown initials are not blind and see every video
+    const R = await api("GET", "/api/reviewers");
+    if (R.length && !R.includes(v) && !confirm(`${v} is not an assigned reviewer (${R.join(", ")}).\nContinue as ${v}? (Not blind: you will see every video and everyone's progress.)`)) return;
+  } catch {}
+  if (!(await flushSave()) && !confirm(`Edits by ${WHO} could not be saved. Switch to ${v} anyway and lose them?`)) return;
   WHO = v; store.set("v2.who", v); showWho();
   const cur = S && S.sid; await loadSessionList(cur);
   const sid = SESS.some((s) => s.sid === cur) ? cur : firstTodo();
@@ -100,13 +106,18 @@ function updateOption(sum) {
 
 async function openSession(sid) {
   savePos(true);
-  await flushSave();
+  if (!(await flushSave()) && !confirm(`Your latest edits in ${S ? S.sid : "this video"} could not be saved (${$("#save").textContent}).\nOpen ${sid} anyway and lose them?`)) {
+    if (S) $("#session").value = S.sid; return;
+  }
+  conflict = false;
   S = await api("GET", `/api/session/${sid}` + q());
   store.set("v2.sid", sid); history.replaceState(null, "", "#" + sid);
   $("#session").value = sid;
   const a = S.annotation;
+  if (S.rebased) toast("The predictions were updated since your last save: your chews were kept and the new predictions fill the rest (backup saved).", 7000);
   chews = (a ? a.chews : S.chews).map((c) => ({ ...c })); chewVer++;
   decisions = a ? a.decisions || {} : {};
+  reviewed = a ? a.reviewed || [] : [];
   flagNotes = a ? a.flag_notes || {} : {}; ulog = a ? a.log || [] : []; closeNote(false);
   annotators = S.annotators || [];
   rev = a ? a.rev : null; undoStack = []; sel = null; loop = null; loopOn = false; loopPending = null; fi = -1; dirty = false; setSave("saved");
@@ -131,7 +142,7 @@ async function openSession(sid) {
   }
   refresh();
 }
-function fmtT(t) { const m = Math.floor(t / 60), x = t - m * 60; return `${m}:${x < 10 ? "0" : ""}${x.toFixed(1)}`; }
+
 
 // ------------------------------------------------------------------ live key-vs-video stats (same rule as core.agreement)
 function matchPairs(keys, ch, tol) {
@@ -145,7 +156,7 @@ function matchPairs(keys, ch, tol) {
 }
 function agreement() {
   const [a, b] = S.span, k = S.keys.filter((t) => t >= a && t <= b), c = chews.map((x) => x.t).filter((t) => t >= a && t <= b);
-  const lags = matchPairs(k, c, S.match_tol), n = lags.length;
+  const lead = S.key_lead || 0, lags = matchPairs(k.map((t) => t - lead), c, S.match_tol).map((x) => x + lead), n = lags.length;
   const med = n ? median(lags) : 0, mean = n ? lags.reduce((s, x) => s + x, 0) / n : 0;
   const sd = n > 1 ? Math.sqrt(lags.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1)) : 0;
   const rsd = n ? median(lags.map((x) => Math.abs(x - med))) * 1.4826 : 0;
@@ -208,7 +219,21 @@ function updatePlayBtn() { $("#btnPlay").textContent = vid.paused ? "▶" : "❚
 // every flag is one individual mismatch (server order = time order). Items of a run of same-kind
 // mismatches carry run / run_n / run_t / run_t_end for the bulk actions (⇧D / ⇧A / ⇧S).
 const items = () => (S ? S.items : []);
-const isDone = (it) => !!decisions[it.id];
+// a flag is done when you decided it, it lies in a stretch you marked reviewed (R), or your own chews
+// already settle it (same rules as core.resolved_by_chews on the server)
+const inReviewed = (t) => reviewed.some(([a, b]) => t >= a - 1e-6 && t <= b + 1e-6);
+// placed or moved by the reviewer (not an untouched prediction): only these can settle a mismatch
+const touched = (c) => { if (!/^o\d+$/.test(c.id)) return true; const i = +c.id.slice(1); const o = S.chews[i]; return !o || Math.abs(c.t - o.t) > 0.001; };
+function resolvedByChews(it) {
+  const lead = S.key_lead || 0, tol = S.match_tol || 0.25;
+  const nearKey = (w) => it.key_t != null && chews.some((c) => touched(c) && Math.abs(c.t - (it.key_t - lead)) <= w);
+  if (it.kind === "nochew") return nearKey(tol);
+  const oc = it.chew != null ? chews.find((c) => c.id === "o" + it.chew) : null;
+  const goneOrMoved = it.chew != null && (!oc || Math.abs(oc.t - it.chew_t) > 0.001);
+  return it.kind === "nokey" ? goneOrMoved : goneOrMoved || nearKey(0.08);
+}
+const doneWhy = (it) => (!it ? null : decisions[it.id] ? "decided" : inReviewed(it.t) ? "reviewed" : resolvedByChews(it) ? "resolved" : null);
+const isDone = (it) => !!doneWhy(it);
 const unitOfChew = (id) => { if (!id || id[0] !== "o") return null; const it = items().find((x) => x.chew === +id.slice(1)); return it ? it.id : null; };
 const runMembers = (it) => (it && it.run ? items().filter((x) => x.run === it.run) : []);
 const curItem = () => items()[fi] || null;
@@ -238,11 +263,11 @@ function decide(it, d) { if (it) decideId(it.id, d); }
 function decideId(id, d) { if (id) decisions[id] = { ...d, by: WHO, at: new Date().toISOString() }; }
 
 // ------------------------------------------------------------------ edits (all need initials)
-function snapState() { return JSON.stringify([chews, decisions, fi, sel, flagNotes, ulog]); }
+function snapState() { return JSON.stringify([chews, decisions, fi, sel, flagNotes, ulog, reviewed]); }
 function pushUndo() { undoStack.push(snapState()); if (undoStack.length > 300) undoStack.shift(); }
 function undo() {
   if (!undoStack.length || !needWho()) return;
-  const [c, d, f, s, fn, lg] = JSON.parse(undoStack.pop()); chews = c; decisions = d; sel = s; flagNotes = fn || {}; ulog = lg || []; closeNote(false);
+  const [c, d, f, s, fn, lg, rv] = JSON.parse(undoStack.pop()); chews = c; decisions = d; sel = s; flagNotes = fn || {}; ulog = lg || []; reviewed = rv || []; closeNote(false);
   changed(); if (f !== fi && f >= 0) goto(f, false); else refresh();
   toast("Undone", 900);
 }
@@ -257,7 +282,7 @@ function actAccept() {
 function actSnap() {
   const it = curItem(); if (!it || it.key_t == null || !needWho()) return;
   pushUndo();
-  const p = place(it.key_t - KEY_LEAD), to = p.t, c = chewOf(it);
+  const p = place(it.key_t - keyLead()), to = p.t, c = chewOf(it);
   if (c) { decide(it, { a: "snap", from: c.t, to }); c.t = to; c.anchor = p.anchor; c.by = WHO; sel = c.id; }
   else { const n = mkChew(p); chews.push(n); sel = n.id; decide(it, { a: "add", to }); }
   changed(); advance();
@@ -268,10 +293,10 @@ function actDelete() {
   const target = chews.find((c) => c.id === sel) || chewOf(it); if (!target) return;
   pushUndo();
   chews = chews.filter((c) => c !== target); sel = null;
-  const unit = unitOfChew(target.id) || (it && it.t != null && Math.abs(target.t - it.t) < 0.3 ? it.id : null);
+  const unit = unitOfChew(target.id);       // only the flag of this very chew is decided
   if (unit) decideId(unit, { a: "delete", from: target.t });
   changed();
-  if (unit && it && unit === it.id) advance();
+  if (it && isDone(it)) advance();
 }
 // bulk: decide every still-undecided item of the current run at once (one undo step); decisions stay per item
 function bulk(kind) {
@@ -281,7 +306,7 @@ function bulk(kind) {
   for (const x of M) {
     if (kind === "keep") decide(x, { a: "accept", bulk: x.run });
     else if (kind === "delete") { const c = chewOf(x); if (c) { chews = chews.filter((y) => y !== c); decide(x, { a: "delete", from: c.t, bulk: x.run }); } }
-    else { const p = place(x.key_t - KEY_LEAD); chews.push(mkChew(p)); decide(x, { a: "add", to: p.t, bulk: x.run }); }
+    else { const p = place(x.key_t - keyLead()); chews.push(mkChew(p)); decide(x, { a: "add", to: p.t, bulk: x.run }); }
   }
   sel = null; changed();
   toast(`${kind === "keep" ? "Kept" : kind === "delete" ? "Deleted" : "Added chews at"} ${M.length} ${kind === "add" ? "key presses" : "items"}`, 1500);
@@ -292,9 +317,24 @@ function addChewAt(t0, how, exact = false) {
   pushUndo();
   const p = exact ? place(t0) : placePeak(t0), t = p.t;
   const n = mkChew(p); chews.push(n); sel = n.id;
-  const it = curItem();
-  if (it && Math.abs(t - it.t) <= 1.5 && !decisions[it.id]) decide(it, { a: "add", to: t, how });
+  const it = curItem();      // decide the current flag only if this chew answers its key press
+  if (it && !decisions[it.id] && it.key_t != null && it.kind !== "nokey" && Math.abs(t - (it.key_t - keyLead())) <= (S.match_tol || 0.25))
+    decide(it, { a: "add", to: t, how });
   changed();
+}
+// R: everything from the start up to the red line counts as reviewed (one undo step)
+function actReviewed() {
+  if (!S || !needWho()) return;
+  const t = vid.currentTime;
+  const nOpen = items().filter((x) => x.t <= t && !isDone(x)).length;
+  if (nOpen >= 3 && !confirm(`Mark everything up to ${fmtT(t)} as reviewed?\n${nOpen} open flags before this point will count as done (Z undoes).`)) return;
+  pushUndo();
+  const start = S.span[0];
+  reviewed = reviewed.filter(([a, b]) => b > t + 1e-3 || a < start - 1e-3);   // swallowed by the new stretch
+  reviewed.push([Math.min(start, t), t]); reviewed.sort((x, y) => x[0] - y[0]);
+  const m = []; for (const r of reviewed) { if (m.length && r[0] <= m[m.length - 1][1] + 1e-3) m[m.length - 1][1] = Math.max(m[m.length - 1][1], r[1]); else m.push([...r]); }
+  reviewed = m; logU("reviewed", null, `0–${t.toFixed(2)} s`);
+  toast(`Marked reviewed up to ${fmtT(t)}`); changed();
 }
 const actInsert = () => addChewAt(vid.currentTime, "playhead-exact", true);   // I = exactly at the red line (no peak snap)
 
@@ -307,7 +347,7 @@ function unsureTarget() {
 }
 const isUnsure = (tg) => (tg.chew ? !!tg.chew.unsure : !!flagNotes[tg.flag.id]);
 const noteOf = (tg) => (tg.chew ? tg.chew.note || "" : (flagNotes[tg.flag.id] || {}).note || "");
-const tgName = (tg) => (tg.chew ? tg.chew.id : tg.flag.id);
+const tgName = (tg) => (!tg ? "" : tg.chew ? tg.chew.id : tg.flag.id);
 let noteTg = null;
 function logU(a, tg, note) { ulog.push({ a, target: tgName(tg), note: note || "", by: WHO, at: new Date().toISOString() }); }
 function actUnsure() {
@@ -381,19 +421,31 @@ function buttonLoop() {
 
 // ------------------------------------------------------------------ saving
 function setSave(s, msg) { const e = $("#save"); e.className = s === "saved" ? "" : s; e.textContent = msg || (s === "dirty" ? "saving…" : s === "err" ? "not saved" : WHO ? `saved · ${WHO}` : "saved"); }
+let conflict = false;       // the file changed elsewhere (409): never overwrite it, ask to reload
 async function saveNow() {
-  if (!S || !dirty || saving || !WHO) return;
+  if (!S || !dirty || saving || !posWho || conflict) return;
   saving = true; dirty = false; clearTimeout(saveTimer);
-  const sid = S.sid;
+  const sid = S.sid, who = posWho;           // the reviewer this session was opened for, even if initials change
   try {
-    const r = await api("PUT", `/api/annotation/${sid}`, { rev, by: WHO, chews, decisions, flag_notes: flagNotes, log: ulog });
+    const r = await api("PUT", `/api/annotation/${sid}?who=${who}`, { rev, by: who, chews, decisions, flag_notes: flagNotes, log: ulog, reviewed });
     if (S && S.sid === sid) { rev = r.rev; } updateOption(r.summary); setSave(dirty ? "dirty" : "saved");
   } catch (e) {
-    dirty = true; setSave("err", e.status === 409 ? "changed in another tab — reload" : "not saved");
+    dirty = true; if (e.status === 409) conflict = true;
+    setSave("err", e.status === 409 ? "changed elsewhere — reload the page" : "not saved — retrying");
+    if (e.status === 409) toast("This video's file was changed elsewhere (another tab?). Reload the page; edits made here since the last save will not be saved.", 8000);
     if (e.status !== 409) saveTimer = setTimeout(saveNow, 3000);
   } finally { saving = false; if (dirty && $("#save").className !== "err") saveTimer = setTimeout(saveNow, 300); }
 }
-async function flushSave() { if (dirty) await saveNow(); while (saving) await new Promise((r) => setTimeout(r, 50)); }
+// save until nothing is pending; returns true when everything is on disk
+async function flushSave() {
+  for (let i = 0; i < 200 && (dirty || saving); i++) {
+    if (saving) { await new Promise((r) => setTimeout(r, 50)); continue; }
+    if (conflict) break;
+    await saveNow();
+    if (dirty && !saving && $("#save").className === "err") break;   // server refused / unreachable
+  }
+  return !dirty && !saving;
+}
 window.addEventListener("beforeunload", (e) => { if (dirty) { saveNow(); e.preventDefault(); } });
 
 async function exportCsv() {
@@ -413,7 +465,11 @@ function refresh() {
   $("#left").textContent = n ? `${nLeft} left` : "";
   $("#what").textContent = !n ? "No flags in this session" : it ? it.text : "";
   const d = it && decisions[it.id];
-  $("#state").textContent = d ? `✓ ${VERB[d.a] || d.a}${d.bulk ? " (all in a row)" : ""}${d.by ? " · " + d.by : ""}` : "";
+  const why = doneWhy(it);
+  $("#state").textContent = d ? `✓ ${VERB[d.a] || d.a}${d.bulk ? " (all in a row)" : ""}${d.by ? " · " + d.by : ""}` :
+    why === "reviewed" ? "✓ in your reviewed stretch" : why === "resolved" ? "✓ settled by your edits" : "";
+  const rTo = reviewed.length ? Math.max(...reviewed.map((r) => r[1])) : null;
+  $("#revLine").textContent = rTo != null ? `Reviewed up to ${fmtT(rTo)}` : "";
   const c = chewOf(it), selC = chews.find((x) => x.id === sel);
   const lab = (id, txt) => { $(id).querySelector("span").textContent = txt; };
   $("#bAccept").disabled = !it || !WHO;
@@ -436,7 +492,7 @@ function refresh() {
   lab("#bUnsure", !ut ? "? Unsure" : un ? "? Edit note" : ut.chew ? "? Unsure chew" : "? Unsure flag");
   const ul = $("#unsureLine"); ul.hidden = !un || !$("#noteBox").hidden;
   if (un) ul.textContent = `? unsure ${ut.chew ? "chew" : "flag"}${noteOf(ut) ? " — " + noteOf(ut) : " (no note)"}  ✎`;
-  $("#bInsert").disabled = !S || !WHO;
+  $("#bInsert").disabled = !S || !WHO; $("#bReviewed").disabled = !S || !WHO;
   $("#bPrev").disabled = $("#bNext").disabled = !n;
   $("#bUndo").disabled = !undoStack.length || !WHO;
   $("#bLoop").classList.toggle("on", !!(loop && loopOn));
@@ -502,6 +558,8 @@ function draw() {
   g.fillStyle = "rgba(0,0,0,.35)";   // outside the part where video and earring audio overlap
   if (S.span[0] > view.t0) g.fillRect(0, 0, X(S.span[0]), H);
   if (S.span[1] < view.t0 + view.span) g.fillRect(X(S.span[1]), 0, W - X(S.span[1]), H);
+  g.fillStyle = "rgba(80,200,120,.55)";   // stretches you marked reviewed (R): green bar along the bottom
+  for (const [a, b] of reviewed) if (b > view.t0 && a < view.t0 + view.span) g.fillRect(X(Math.max(a, view.t0)), H - 4, X(Math.min(b, view.t0 + view.span)) - X(Math.max(a, view.t0)), 4);
   const step = view.span > 40 ? 10 : view.span > 15 ? 5 : 1;
   g.font = "10px -apple-system, sans-serif";
   for (let s = Math.ceil(view.t0 / step) * step; s < view.t0 + view.span; s += step) {
@@ -613,6 +671,7 @@ cv.addEventListener("pointermove", (e) => {
   cv.title = hc && hc.unsure ? `Unsure${hc.note ? ": " + hc.note : ""}` : hfi && flagNotes[hfi.id] ? `Unsure flag${flagNotes[hfi.id].note ? ": " + flagNotes[hfi.id].note : ""}` : "";
   cv.style.cursor = hf >= 0 ? "pointer" : hitLoop(x) ? "col-resize" : hc ? "ew-resize" : "crosshair";
 });
+cv.addEventListener("pointercancel", () => { if (drag) { const d = drag; drag = null; const c = chews.find((c) => c.id === d.id); if (c && d.moved) { c.t = d.t0; chewVer++; } } pan = null; loopDrag = null; refresh(); });
 cv.addEventListener("pointerup", (e) => {
   const [x] = pos(e);
   if (loopDrag) { loopDrag = null; refresh(); return; }
@@ -726,7 +785,7 @@ function openSettings() {
     const st = await api("GET", "/api/settings");
     $("#sK").value = st.k; $("#sF").value = st.floor_ms; $("#sP").value = st.peak_offset_ms; $("#sL").value = st.loop_s;
     $("#sApply").onclick = async () => {
-      await api("PUT", "/api/settings", { k: parseFloat($("#sK").value), floor_ms: parseFloat($("#sF").value), peak_offset_ms: parseFloat($("#sP").value), loop_s: clamp(parseFloat($("#sL").value) || 1.2, 0.6, 4) });
+      await api("PUT", "/api/settings", { k: parseFloat($("#sK").value), floor_ms: parseFloat($("#sF").value), peak_offset_ms: parseFloat($("#sP").value), loop_s: clamp(parseFloat($("#sL").value) || 1.2, 0.6, 4), by: WHO });
       $("#pop").hidden = true;
       const sid = S && S.sid; await loadSessionList(sid); if (sid) await openSession(sid);
       toast("Flags recomputed");
@@ -821,7 +880,7 @@ function openMine() {
 // ------------------------------------------------------------------ wiring
 const on = (id, f) => $(id).addEventListener("click", (e) => { e.currentTarget.blur(); f(); });
 on("#btnPlay", togglePlay);
-on("#bBulkDel", () => bulk("delete")); on("#bBulkKeep", () => bulk("keep")); on("#bBulkAdd", () => bulk("add")); on("#bUnsure", actUnsure); on("#bAccept", actAccept); on("#bSnap", actSnap); on("#bDelete", actDelete); on("#bInsert", actInsert);
+on("#bBulkDel", () => bulk("delete")); on("#bBulkKeep", () => bulk("keep")); on("#bBulkAdd", () => bulk("add")); on("#bUnsure", actUnsure); on("#bAccept", actAccept); on("#bSnap", actSnap); on("#bDelete", actDelete); on("#bInsert", actInsert); on("#bReviewed", actReviewed);
 const nextF = () => items().length && goto((fi + 1) % items().length), prevF = () => items().length && goto((fi - 1 + items().length) % items().length);
 on("#bNext", nextF); on("#bPrev", prevF);
 on("#bUndo", undo); on("#bLoop", buttonLoop); on("#bExport", exportCsv);
@@ -848,7 +907,7 @@ document.addEventListener("keydown", (e) => {
   const map = {
     " ": togglePlay, ArrowRight: nextF, ArrowLeft: prevF,
     ",": () => step(-FRAME), ".": () => step(FRAME), "<": () => step(-0.1), ">": () => step(0.1),
-    a: actAccept, s: actSnap, d: actDelete, Delete: actDelete, Backspace: actDelete, i: actInsert, z: undo, l: keyLoop,
+    a: actAccept, s: actSnap, d: actDelete, Delete: actDelete, Backspace: actDelete, i: actInsert, r: actReviewed, z: undo, l: keyLoop,
     "1": () => applyRate(0.25), "2": () => applyRate(0.5), "3": () => applyRate(1),
     v: openMine, c: () => setCueMode(CUE_MODES[(CUE_MODES.indexOf(cueMode) + 1) % 4]), "?": openHelp, Escape: () => { $("#pop").hidden = true; loopPending = null; draw(); },
   };

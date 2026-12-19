@@ -330,8 +330,117 @@ def compute_flags(keys_v, chews, bouts, span, k=DEFAULTS["k"], floor_ms=DEFAULTS
 CATEGORY = {"accept": "accept", "snap": "snap/move", "move": "snap/move", "delete": "delete", "add": "add"}
 
 
-def item_done(it, dec):
+RESOLVE_MOVED_S = 0.001   # an original chew further than this from its predicted time counts as moved
+
+
+def in_reviewed(t, reviewed):
+    return any(a - 1e-6 <= t <= b + 1e-6 for a, b in (reviewed or []))
+
+
+def resolved_by_chews(it, chews_t, orig_ids):
+    """True when the reviewer's chews already settle this mismatch, so it needs no separate decision:
+    nochew   - a reviewer chew now matches the key press
+    nokey    - the predicted chew was deleted or moved
+    lag/far  - the predicted chew was moved or deleted, or a reviewer chew now sits on the key press
+    chews_t: sorted times of chews the reviewer placed or moved; orig_ids: {'o<i>': t} of reviewer chews still carrying a prediction id."""
+    kt = it.get("key_t")
+    # only chews the reviewer placed or moved count (an untouched prediction near the key is what was flagged)
+    near_key = kt is not None and any(abs(t - (kt - KEY_LEAD)) <= MATCH_TOL for t in chews_t)
+    if it["kind"] == "nochew":
+        return near_key
+    ct = it.get("chew_t"); oid = f"o{it['chew']}" if it.get("chew") is not None else None
+    gone_or_moved = oid is not None and (oid not in orig_ids or abs(orig_ids[oid] - ct) > RESOLVE_MOVED_S)
+    if it["kind"] == "nokey":
+        return gone_or_moved
+    return gone_or_moved or (kt is not None and any(abs(t - (kt - KEY_LEAD)) <= 0.08 for t in chews_t))
+
+
+def done_checker(a):
+    """item -> done? for reviewer annotation `a` (None = not started): explicitly decided, inside a stretch
+    the reviewer marked as reviewed, or already resolved by the reviewer's own chews."""
+    if not a:
+        return lambda it: False
+    dec = a.get("decisions") or {}
+    rev = a.get("reviewed") or []
+    orig = {c["id"]: float(c["t"]) for c in a.get("chews") or [] if str(c.get("id", "")).startswith("o")}
+    pred = session_data(a["sid"])["chews"] if a.get("sid") in sessions() else np.array([])
+
+    def touched(c):            # placed or moved by the reviewer, i.e. not an untouched prediction
+        cid = str(c.get("id", ""))
+        if not cid.startswith("o") or not cid[1:].isdigit():
+            return True
+        i = int(cid[1:])
+        return i >= len(pred) or abs(float(c["t"]) - pred[i]) > RESOLVE_MOVED_S
+    chews_t = sorted(float(c["t"]) for c in a.get("chews") or [] if touched(c))
+    return lambda it: it["id"] in dec or in_reviewed(it["t"], rev) or resolved_by_chews(it, chews_t, orig)
+
+
+def item_done(it, dec, a=None):
+    if a is not None:
+        return done_checker(a)(it)
     return it["id"] in dec
+
+
+def outcomes_all(items, a):
+    """flag id -> outcome category for every flag that is done for reviewer annotation `a`: explicit decisions,
+    plus flags inside a reviewed stretch (= accepted as predicted) or settled by the reviewer's own chews
+    (nochew -> add, nokey -> delete, lag/far -> snap/move, or delete if the chew is gone)."""
+    if not a:
+        return {}
+    dec = a.get("decisions") or {}
+    out = outcomes(items, dec)
+    done = done_checker(a)
+    ids = {c["id"] for c in a.get("chews") or []}
+    for it in items:
+        if it["id"] in out or not done(it):
+            continue
+        if in_reviewed(it["t"], a.get("reviewed")):
+            out[it["id"]] = "accept"
+        elif it["kind"] == "nochew":
+            out[it["id"]] = "add"
+        elif it["kind"] == "nokey" or f"o{it['chew']}" not in ids:
+            out[it["id"]] = "delete"
+        else:
+            out[it["id"]] = "snap/move"
+    return out
+
+
+def pred_sig(sid):
+    """Fingerprint of the predictions a reviewer's chew / flag ids (o<i>, c<i>) index into."""
+    import hashlib
+    t = session_data(sid)["chews"]
+    return f"{len(t)}:" + hashlib.sha1(np.round(t, 3).tobytes()).hexdigest()[:12]
+
+
+def rebase(a, sid):
+    """Carry a reviewer's annotation over to NEW predictions (after a model retrain) without re-pointing ids:
+      * chews inside reviewed stretches, and chews the reviewer placed or moved, are kept (prediction ids
+        become r<i>, so they no longer point at a prediction);
+      * untouched old predictions outside reviewed stretches are replaced by the new predictions there;
+      * index-based decisions are moved to decisions_stale (their flags are recomputed; flags settled by the
+        kept chews or inside reviewed stretches stay done).
+    Needs the old prediction times stored in the file (preds_t); without them every old prediction id
+    outside reviewed stretches counts as untouched."""
+    old_t = a.get("preds_t") or []
+    rev = a.get("reviewed") or []
+    new_t = session_data(sid)["chews"]
+    keep = []
+    for c in a.get("chews") or []:
+        cid = str(c.get("id", ""))
+        is_pred = cid.startswith("o") and cid[1:].isdigit()
+        moved = is_pred and (int(cid[1:]) >= len(old_t) or abs(float(c["t"]) - old_t[int(cid[1:])]) > RESOLVE_MOVED_S) if old_t else False
+        if not is_pred or moved or in_reviewed(float(c["t"]), rev):
+            c = dict(c)
+            if is_pred:
+                c["id"] = "r" + cid[1:] + "_" + (a.get("preds_sig") or "old").split(":")[-1][:6]
+            keep.append(c)
+    add = [dict(id=f"o{i}", t=float(t)) for i, t in enumerate(new_t) if not in_reviewed(float(t), rev)]
+    b = dict(a)
+    b["chews"] = sorted(keep + add, key=lambda c: c["t"])
+    stale = dict(b.get("decisions_stale") or {}); stale[a.get("preds_sig") or "unknown"] = a.get("decisions") or {}
+    b["decisions_stale"] = stale; b["decisions"] = {}
+    b["preds_sig"] = pred_sig(sid); b["preds_t"] = [round(float(t), 4) for t in new_t]
+    return b
 
 
 def outcomes(items, dec):
@@ -361,6 +470,9 @@ def _export_rows(sid, corrected):
     rows = d["chew_rows"]
     j = jaw_data(sid)
     t0, dtf = (j["t0"], j["dt"]) if j else (0.0, 1 / 30)
+    # trough offset of this session's predictions (rule detector: +0.08 s; learned model's reviewer-convention t: larger)
+    sh = [float(r["trough_t"]) - float(r["t"]) for r in rows if r.get("trough_t")]
+    shift = float(np.median(sh)) if sh else CHEW_SHIFT
     out = []
     for c in sorted(corrected, key=lambda c: c["t"]):
         t = float(c["t"])
@@ -370,7 +482,7 @@ def _export_rows(sid, corrected):
                   anchor=c.get("anchor", "") if c.get("anchor") in ("peak", "exact") else "")
         if r is not None and abs(float(r["t"]) - t) < 5e-5:
             r.update(_t=t, edit="original", t_original=r["t"], by=c.get("by", ""), **un); out.append(r); continue
-        tr = t + CHEW_SHIFT
+        tr = t + shift
         nr = dict(frame=str(int(round((tr - t0) / dtf))), t=_f4(t), trough_t=_f4(tr), burst_t=_f4(tr - BURST_SHIFT),
                   open_t="", prominence="", rate_hz="", _t=t, edit="added", t_original="", by=c.get("by", ""), **un)
         if r is not None:      # moved original chew

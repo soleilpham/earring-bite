@@ -44,6 +44,7 @@ initials are kept per browser, and are recorded on the file, on every decision a
 | ← / → | previous / next flag | S | snap the chew to the key press (or add one there) |
 | , / . | 1 frame back / forward (Shift 0.1 s) | D | delete the chew |
 | L | loop: 1st press = start here, 2nd = end here | I | add a chew at the playhead |
+| R | everything up to the red line is reviewed (green bar; asks first if it closes 3+ open flags) | | |
 | 1 2 3 | speed ¼× ½× 1× | Z | undo |
 | V | my videos (your assigned list; click one to open) | ? | help |
 | C | CHEW cue: Video · Key · Both · None | U | mark the chew (or flag) unsure + note; again = edit note |
@@ -74,6 +75,30 @@ no chew, as unsure, and opens a one-line note (Enter saves, Esc skips). U again,
 note line, edits the note; **Not unsure** removes the mark. Undo covers all of it. ⇧U jumps to the next
 unsure one. The on-video cue shows "CHEW?" for an unsure chew. My videos and the overview show the count
 ("? 2"). Notes are your own: nobody else (and no other reviewer) ever sees them.
+
+## When a flag counts as done
+A flag is done when any of these holds (the panel says which):
+1. you **decided** it (A / S / D / bulk, or an add that answers its key press);
+2. your own chews **already settle it** ("✓ settled by your edits"): a chew you placed now answers the key
+   press (nochew), the predicted chew was deleted or moved (nokey / lag / far). Untouched predictions never count;
+3. it lies in a stretch you marked **reviewed** with **R** ("Reviewed up to m:ss", green bar under the wave).
+
+So after a model update your earlier work keeps counting, and you are not asked again about places you fixed.
+
+## Prediction updates (retrained model)
+Predictions come from `chew_detection/video/experiments/learned_model/preds/tcn_ann+audio_fill/`
+(`CHEW_PREDS=rule` = the rule detector's `outputs/<sid>/chews.csv`). Each saved file records a fingerprint of
+the predictions it was made on (`preds_sig`, `preds_t`). If the predictions change, opening the video carries
+your work over automatically: chews you placed or moved and everything inside reviewed stretches are kept,
+the new predictions fill the rest, old decisions move to `decisions_stale`, and a
+`<INITIALS>.before_rebase_<time>.json.bak` backup is written first.
+
+## Saving safeguards
+* Saves go to the reviewer the video was opened for, even if initials change mid-save; switching video or
+  initials waits for pending saves and asks before discarding anything unsaved.
+* A file changed elsewhere (another tab, a rebase) is never overwritten: the app asks you to reload.
+* Initials that are not an assigned reviewer get a warning (they are not blind).
+* Flag sensitivity (⚙ k / floor) can only be changed by the coordinator, not by assigned reviewers.
 
 ## What a flag is
 Key presses (wav time + sync offset = video time) are matched one-to-one to the original video chews:

@@ -105,8 +105,9 @@ def merge(sid, write=False):
     d = core.session_data(sid)
     _, items = core.compute_flags(d["keys"], orig, d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"])
     flags = []
+    outc = {w: core.outcomes_all(items, anns[w]) for w in who}
     for it in items:
-        dec = {w: core.outcomes([it], anns[w].get("decisions", {})).get(it["id"]) for w in who}
+        dec = {w: outc[w].get(it["id"]) for w in who}
         fu = {w: anns[w]["flag_notes"][it["id"]].get("note", "") for w in who if it["id"] in (anns[w].get("flag_notes") or {})}
         done = [v for v in dec.values() if v]
         f = dict(id=it["id"], t=it["t"], text=it["text"], decisions=dec,

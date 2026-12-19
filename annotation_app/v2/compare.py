@@ -95,14 +95,14 @@ def compare(a, b, sessions=None):
         d = core.session_data(sid)
         _, items = core.compute_flags(d["keys"], d["chews"], d["bouts"], d["span"], k=st["k"], floor_ms=st["floor_ms"])
         fa, fb = _load(sid, a), _load(sid, b)
-        done = lambda f: f is not None and all(core.item_done(it, f.get("decisions", {})) for it in items)
+        done = lambda f: f is not None and all(map(core.done_checker(f), items))
         status[["none", "one", "both"][done(fa) + done(fb)]] += 1
         orig = d["chews"]
         row = dict(sid=sid, n_flags=len(items), started={a: fa is not None, b: fb is not None},
                    completed={a: done(fa), b: done(fb)}, original_vs_keys=core.agreement(d["keys"], orig, d["span"])[0])
         if fa is None or fb is None:
             rows.append(row); continue
-        oa, ob = core.outcomes(items, fa.get("decisions", {})), core.outcomes(items, fb.get("decisions", {}))
+        oa, ob = core.outcomes_all(items, fa), core.outcomes_all(items, fb)
         pairs = [(oa[u], ob[u]) for u in oa if u in ob]
         pairs_all += pairs
         k = kappa(pairs)

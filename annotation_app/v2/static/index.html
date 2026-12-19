@@ -51,7 +51,9 @@
       <button id="bDelete"><b>D</b><span>Delete chew</span></button>
       <button id="bInsert"><b>I</b>Add chew at playhead</button>
       <button id="bUnsure"><b>U</b><span>? Unsure</span></button>
+      <button id="bReviewed" title="Everything up to the red line counts as reviewed: its flags are done"><b>R</b>Reviewed up to here</button>
     </div>
+    <div id="revLine"></div>
     <div id="runLine" hidden><div id="runTxt"></div>
       <div class="bulk"><button id="bBulkDel">Delete all <kbd>⇧D</kbd></button><button id="bBulkAdd">Add at all <kbd>⇧S</kbd></button><button id="bBulkKeep">Keep all <kbd>⇧A</kbd></button></div></div>
     <div id="unsureLine" hidden title="Click to edit the note"></div>
@@ -112,6 +114,7 @@
     <tr><td><kbd>A</kbd></td><td>accept — the video chew is right as it is</td></tr>
     <tr><td><kbd>S</kbd></td><td>snap the chew to the key press (or add one there): the mouth-open peak nearest key − 0.16 s</td></tr>
     <tr><td><kbd>D</kbd></td><td>delete the chew</td></tr>
+    <tr><td><kbd>R</kbd></td><td>mark everything up to the red line as reviewed (green bar under the wave)</td></tr>
     <tr><td><kbd>I</kbd></td><td>add a chew exactly at the playhead (red line)</td></tr>
     <tr><td><kbd>⇧D</kbd> <kbd>⇧S</kbd> <kbd>⇧A</kbd></td><td>for a run of mismatches in a row (faint orange bar): delete all its video chews · add chews at all its key presses · keep all</td></tr>
     <tr><td><kbd>U</kbd></td><td>mark the selected chew (or this flag) unsure, with a short note · U again edits the note</td></tr>

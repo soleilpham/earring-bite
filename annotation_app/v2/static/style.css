@@ -130,3 +130,5 @@ kbd { background: #eef0f4; border: 1px solid #d0d4dc; border-radius: 4px; paddin
 #runLine .bulk { display: flex; gap: 5px; margin-top: 4px; flex-wrap: wrap; }
 #runLine button { font-size: 11.5px; padding: 3px 7px; }
 #runLine kbd { font-size: 10px; color: #888; }
+
+#revLine { color: #3a9a5b; font-size: 12px; min-height: 16px; margin: 4px 0 2px; }
